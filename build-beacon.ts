@@ -9,7 +9,8 @@ import { execFileSync } from "node:child_process";
    What counts as OURS:
      - Vercel, building SonNguyen2914/namson-dev (VERCEL_GIT_REPO_OWNER /
        VERCEL_GIT_REPO_SLUG), or a project whose production domain is
-       namson.dev;
+       namson.dev or trivela.namson.dev (2026-12-08: Trivela is moving
+       to its own subdomain; the bare domain becomes Son's portfolio);
      - GitHub Actions running in SonNguyen2914/namson-dev (this covers
        pull requests from forks too: their GITHUB_REPOSITORY is ours);
      - any build with NAMSON_BEACON=off — Son's own machine and his
@@ -24,7 +25,7 @@ import { execFileSync } from "node:child_process";
 
 const OWNER = "SonNguyen2914";
 const REPO = "namson-dev";
-const OUR_DOMAINS = new Set(["namson.dev", "www.namson.dev"]);
+const OUR_DOMAINS = new Set(["namson.dev", "www.namson.dev", "trivela.namson.dev"]);
 export const BEACON_URL =
   "https://wc26-bet-suggester-production.up.railway.app/api/site/beacon";
 
