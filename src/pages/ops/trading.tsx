@@ -19,6 +19,11 @@
 // the board's watch panel is already here after the Trading chip's
 // client-side hop: it is used at once, with no debounce wait.
 //
+// THE TRADING SECRET (2026-12-20, security item 8). A second password
+// field beside the token, under the same rules (components/OperatorToken
+// .tsx). It is the backend's TRADING_OPERATOR_SECRET, sent only with the
+// presses that RAISE risk (lib/tradingSecondFactor.ts) — never on a read.
+//
 // THE POLL. The status every 15 s while a token is held, through
 // lib/usePoll: no overlap, nothing while the tab is hidden, backoff after
 // failures. A 403 stops the poll until the token changes. The last good
@@ -36,7 +41,7 @@
 import Head from "next/head";
 import { useEffect, useState } from "react";
 import { NavChip, RouteProgress, TopBar } from "../../components/chrome";
-import { useOperatorToken } from "../../components/OperatorToken";
+import { useOperatorToken, useTradingSecret } from "../../components/OperatorToken";
 import { ConsoleApp } from "../../components/console/ConsoleApp";
 import { ago } from "../../components/console/primitives";
 import { useNow, useStatusRead } from "../../components/console/useConsoleData";
@@ -47,6 +52,9 @@ const STALE_MS = 45_000;
 export default function TradingConsole() {
   // the TAB's token, shared with the board (components/OperatorToken.tsx)
   const [token, setToken] = useOperatorToken();
+  // the SECOND FACTOR (2026-12-20, security item 8), typed separately and
+  // held under the token's rules; only the risk-raising presses send it
+  const [secret, setSecret] = useTradingSecret();
   const typed = token.trim();
   // ARRIVING WITH A TOKEN IS NOT TYPING ONE: armed from the first render
   const [armed, setArmed] = useState(typed);
@@ -84,6 +92,16 @@ export default function TradingConsole() {
           autoComplete="off" spellCheck={false}
           onChange={(e) => onToken(e.target.value)}
           className="h-7 w-44 max-w-full rounded-md border border-tc-line-strong bg-tc-raised px-2 font-mono text-[12px] text-ink-hi outline-none transition-colors hover:border-ink-faint focus-visible:ring-2 focus-visible:ring-accent" />
+      </label>
+      <label htmlFor="trading-secret" className="flex items-center gap-2"
+        title="TRADING_OPERATOR_SECRET — sent only with hand-over, competition on, and lifting a kill or halt; held in this tab only">
+        <span className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-low">
+          trading secret
+        </span>
+        <input id="trading-secret" data-testid="trading-secret" type="password"
+          value={secret} autoComplete="off" spellCheck={false}
+          onChange={(e) => setSecret(e.target.value)}
+          className="h-7 w-36 max-w-full rounded-md border border-tc-line-strong bg-tc-raised px-2 font-mono text-[12px] text-ink-hi outline-none transition-colors hover:border-ink-faint focus-visible:ring-2 focus-visible:ring-accent" />
       </label>
       <span data-testid="ops-state" data-stale={stale || undefined}
         title={armed === "" ? "held in this tab only — a reload forgets it" : undefined}
