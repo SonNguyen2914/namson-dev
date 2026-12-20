@@ -31,7 +31,11 @@ const CLONE_MULTIPLE = 3;
 const CLONE_FLOOR = 20;
 const HISTORY_DAYS = 28;
 // Referrers that are not "external": GitHub itself and our own site.
-const OWN_REFERRERS = new Set(["github.com", "namson.dev", "www.namson.dev"]);
+const OWN_REFERRERS = new Set([
+  "github.com", "namson.dev", "www.namson.dev",
+  // 2026-12-08: Trivela is moving to its own subdomain.
+  "trivela.namson.dev",
+]);
 
 if (!REPO || !TOKEN || !outPath) {
   console.error("need GITHUB_REPOSITORY, GITHUB_TOKEN and <prev> <out> arguments");
