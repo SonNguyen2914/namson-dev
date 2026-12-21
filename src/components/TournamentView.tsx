@@ -158,9 +158,17 @@ export default function TournamentView({ compKey, surface }: {
     }
     if (signal.aborted) return "stop";
     // THE SWITCH, AND NOTHING ELSE THROUGH IT.
+    // FINAL ONLY WHEN THE BACKEND ITSELF SAID IT: its 404s carry
+    // `detail`. One without it came from something in front of the
+    // backend, so nothing is drawn but the question is asked again.
     if (r.status === 404) {
-      ABSENT_TOURNAMENTS.add(compKey);
+      const b: unknown = await r.json().catch(() => null);
+      if (signal.aborted) return "stop";
       setRead({ s: "absent" });
+      if (typeof (b as { detail?: unknown } | null)?.detail !== "string") {
+        return "failed";
+      }
+      ABSENT_TOURNAMENTS.add(compKey);
       return "stop";
     }
     if (!r.ok) {

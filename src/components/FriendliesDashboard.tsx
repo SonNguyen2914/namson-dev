@@ -157,7 +157,9 @@ export default function FriendliesDashboard() {
     const { get, settled } = pollReads(signal);
     get("/api/friendlies/scoreboard")
       .then((r) => {
-        if (r.status === 404) { if (alive) setNotDeployed(true); return null; }
+        // set by every answer, so a later one that is not a 404 clears it
+        if (alive) setNotDeployed(r.status === 404);
+        if (r.status === 404) return null;
         return j(r);
       })
       .then((d) => { if (alive && d) { setToday(d.fixtures); setUnreachable(false); } })

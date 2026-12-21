@@ -114,7 +114,9 @@ function useStatus(armed: string, bump: number) {
       setLast(null);
       return "stop";
     }
-    if (r.status === 503) {
+    // a stopped backend is an unreachable one, not a plane warming up
+    if (r.status === 503
+        && !(isObj(body) && body.reason === "backend_unreachable")) {
       setRead({ kind: "not_ready", detail });
       return "failed";
     }

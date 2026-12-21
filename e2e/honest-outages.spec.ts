@@ -1,0 +1,86 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// WHAT A PAGE SAYS WHILE A READ IS DOWN, AND AFTER IT COMES BACK
+// (website review 2026-12-21). Every read is served here; none reaches a
+// backend.
+
+const json = (body: unknown, status = 200) => ({
+  status, contentType: "application/json", body: JSON.stringify(body),
+});
+/** lib/backendOffline's answer for a stopped backend. */
+const OFFLINE = json({ error: "backend_unreachable",
+  reason: "backend_unreachable", detail: "the server is offline right now" }, 503);
+const NOT_FOUND = json({ detail: "Not Found" }, 404);
+
+/** Everything under /api/ is `first` until `up()` is called; then each
+ *  pattern in `payloads` is served and the rest stays as it was. */
+async function outage(page: Page, first: ReturnType<typeof json>,
+                      payloads: Record<string, unknown>) {
+  let up = false;
+  await page.route("**/api/**", (r) => r.fulfill(first));
+  for (const [glob, body] of Object.entries(payloads)) {
+    await page.route(glob, (r) => r.fulfill(up ? json(body) : first));
+  }
+  return { up: () => { up = true; } };
+}
+
+const UCL = { key: "ucl", display: "Champions League", count: 0, fixtures: [],
+  tournament_surface: false, model: { state: "no_model_by_design", why: "WHY" } };
+
+// ------------------------------------------- 1. offline is not "not here"
+
+test("a competition page says the server is offline, and comes back",
+  async ({ page }) => {
+    const api = await outage(page, OFFLINE, { "**/api/comp/ucl/fixtures**": UCL });
+    await page.clock.install();
+    await page.goto("/trivela/comp/ucl");
+    await expect(page.getByTestId("comp-read-failed"))
+      .toContainText("the server is offline right now");
+    await expect(page.getByText("not served here")).toHaveCount(0);
+    api.up();
+    await page.clock.runFor(61_000);
+    await expect(page.locator("main h1")).toHaveText("Champions League");
+    await expect(page.getByTestId("comp-read-failed")).toHaveCount(0);
+  });
+
+test("a competition page that read a 404 recovers when a later read answers",
+  async ({ page }) => {
+    const api = await outage(page, NOT_FOUND, { "**/api/comp/ucl/fixtures**": UCL });
+    await page.clock.install();
+    await page.goto("/trivela/comp/ucl");
+    await expect(page.getByText("not served here")).toBeVisible();
+    api.up();
+    await page.clock.runFor(61_000);
+    await expect(page.locator("main h1")).toHaveText("Champions League");
+    await expect(page.getByText("not served here")).toHaveCount(0);
+  });
+
+test("the friendlies page clears 'not served yet' when the feed answers",
+  async ({ page }) => {
+    const api = await outage(page, NOT_FOUND,
+      { "**/api/friendlies/scoreboard": { fixtures: [] } });
+    await page.clock.install();
+    await page.goto("/trivela/friendlies");
+    await expect(page.getByText(/does not serve the friendlies api yet/i))
+      .toBeVisible();
+    api.up();
+    await page.clock.runFor(61_000);
+    await expect(page.getByText("no club friendlies in ESPN's bucket"))
+      .toBeVisible();
+  });
+
+test("a tournament read that met a 404 from in front of the backend is "
+  + "asked again", async ({ page }) => {
+    let asked = 0;
+    await outage(page, OFFLINE, {});
+    await page.route("**/api/comp/asean/tournament", (r) => {
+      asked += 1;
+      return r.fulfill(asked === 1 ? json({ message: "gone" }, 404)
+        : json({ available: false, reason: "THE FORECAST IS BACK" }));
+    });
+    await page.clock.install();
+    await page.goto("/trivela/comp/asean");
+    await expect.poll(() => asked).toBe(1);
+    await page.clock.runFor(301_000);
+    await expect(page.getByText(/THE FORECAST IS BACK/)).toBeVisible();
+  });

@@ -124,8 +124,10 @@ export default function RatingsBlock({ eventId }: { eventId: string }) {
       return "failed";
     }
     if (r.status === 404) {
+      // "no record for this match" can become one, so it is asked again,
+      // less and less often, and a later reading replaces this line
       setSt({ kind: "off" });
-      return "stop";
+      return "failed";
     }
     if (!r.ok) {
       setSt({ kind: "failed", why: await failureOf(r) });

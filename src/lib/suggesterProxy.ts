@@ -21,6 +21,9 @@
 // UPSTREAM STATUS — a 404 stays a 404, a 503 stays a 503 — with the
 // unparseable bytes carried as evidence rather than paraphrased.
 import type { NextApiRequest, NextApiResponse } from "next";
+// EVERY `fetch` IN THIS FILE IS A BACKEND READ, and goes through the one
+// that names a stopped backend: lib/backendOffline.
+import { backendFetch as fetch, relayOffline } from "./backendOffline";
 // The ONE table of competition display names this repo has. Imported so
 // a refusal can NAME the competition it is refusing instead of handing
 // the caller a bare slug; `pickerApi` imports nothing, so this is a
@@ -378,6 +381,7 @@ export async function proxy(
         + "unreachable backend, and the status above is what it said",
     });
   }
+  if (relayOffline(res, r)) return;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
