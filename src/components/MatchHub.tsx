@@ -483,7 +483,9 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
   // a failure here is silent, the card's own slot says it (above)
   const hasCard = Boolean(cfg.suggestion);
   useEffect(() => {
-    if (hasCard) loadSuggestionCard().catch(() => {});
+    if (hasCard) {
+      loadSuggestionCard().catch(() => { /* SWALLOWED(code-split:warm) */ });
+    }
   }, [hasCard]);
 
   // ONE POLLER (lib/usePoll): no overlap, paused in a hidden tab, backing

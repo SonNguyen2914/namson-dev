@@ -21,7 +21,9 @@ import { Eyebrow } from "./ui";
 const loadCards = () => import("./ReviewCard").then((m) => m.ReviewCards);
 /** Fetch the cards' code ahead of the click. A failure here is silent:
  *  the list below asks again and says so if it still cannot load. */
-const warmCards = () => { loadCards().catch(() => {}); };
+const warmCards = () => {
+  loadCards().catch(() => { /* SWALLOWED(code-split:warm) */ });
+};
 
 /* Until the code is here the tail says what it already says while the
    rows are out (`review-loading`), word for word. */

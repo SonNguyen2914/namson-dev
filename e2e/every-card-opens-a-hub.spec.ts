@@ -54,6 +54,9 @@ async function open(page: Page, t: Tab) {
   const toggles = page.locator('[data-testid="review-toggle"]');
   if (await toggles.count()) {
     await toggles.evaluateAll((bs) => bs.forEach((x) => (x as HTMLButtonElement).click()));
+    // the finished cards are a separate download: count them once they are
+    // drawn, or this test silently checks the ranked cards alone
+    await expect(page.getByTestId("review-loading")).toHaveCount(0);
   }
 }
 
