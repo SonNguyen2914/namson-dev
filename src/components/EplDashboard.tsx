@@ -8,7 +8,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // says so in words; nothing renders a zero that could read as a
 // forecast or a fabricated preseason table.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -72,20 +72,24 @@ export default function EplDashboard() {
   const [modelState, setModelState] = useState<ModelState>("loading");
   const [disco, setDisco] = useState<Load<Discovery>>({ s: "loading" });
 
-  // THE ONE-OFF READS: the week, the tables — fetched once per mount.
-  useEffect(() => {
+  // THE SLOW READS, every 5 minutes (2026-12-21), as on La Liga: the week and the table.
+  // Still a poll rather than one read per mount, so a failed one is asked
+  // again, which is what the page says.
+  usePoll(async (signal) => {
     let alive = true;
-    fetch("/api/epl/schedule?days=7").then(j)
+    signal.addEventListener("abort", () => { alive = false; });
+    const { get, settled } = pollReads(signal);
+    get("/api/epl/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch(() => alive && setWeek({ s: "error" }));
-    fetch("/api/epl/standings").then(j)
+    get("/api/epl/standings").then(j)
       .then((d) => alive && setTables(settle<LeagueTable[]>(d?.tables ?? [])))
       .catch(() => alive && setTables({ s: "error" }));
-    fetch("/api/epl/markets/discovery").then(j)
+    get("/api/epl/markets/discovery").then(j)
       .then((d) => alive && setDisco(settle<Discovery>(d)))
       .catch(() => alive && setDisco({ s: "error" }));
-    return () => { alive = false; };
-  }, []);
+    return settled();
+  }, 5 * 60_000, []);
 
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
@@ -238,7 +242,7 @@ export default function EplDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>premier league schedule feed unavailable — retrying every 60s</Empty>
+            <Empty>premier league schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days — season starts Aug 21</Empty>
           ) : (
@@ -272,7 +276,7 @@ export default function EplDashboard() {
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>premier league standings feed unavailable — retrying every 60s</Empty>
+            <Empty>premier league standings feed unavailable — retrying every 5 min</Empty>
           ) : tables.d.length === 0 ? (
             // ESPN serves 20 all-zero rows ranked ALPHABETICALLY before
             // a ball is kicked. Rendering that would crown Bournemouth —

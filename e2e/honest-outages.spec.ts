@@ -84,3 +84,43 @@ test("a tournament read that met a 404 from in front of the backend is "
     await page.clock.runFor(301_000);
     await expect(page.getByText(/THE FORECAST IS BACK/)).toBeVisible();
   });
+
+// ---------------------------- 2. "retrying every …" is what the page does
+
+const SLOW = [
+  { name: "epl", path: "/trivela/leagues?league=epl", reads: 2 },
+  { name: "mls", path: "/trivela/leagues?league=mls", reads: 2 },
+  { name: "ligamx", path: "/trivela/leagues?league=ligamx", reads: 2 },
+  { name: "laliga", path: "/trivela/leagues?league=laliga", reads: 2 },
+  { name: "friendlies", path: "/trivela/friendlies", reads: 1 },
+];
+for (const { name, path, reads } of SLOW) {
+  test(`${name}: a failed week or table is asked again in five minutes, as `
+    + "the page says, and not in a hidden tab", async ({ page }) => {
+      let week = 0;
+      await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
+      // the friendlies page draws its sections only off a scoreboard
+      await page.route("**/api/friendlies/scoreboard",
+        (r) => r.fulfill(json({ fixtures: [] })));
+      await page.route(`**/api/${name}/schedule**`, (r) => {
+        week += 1;
+        return r.fulfill(OFFLINE);
+      });
+      await page.clock.install();
+      await page.goto(path);
+      await expect(page.getByText(/feed unavailable — retrying every 5 min/))
+        .toHaveCount(reads);
+      expect(week).toBe(1);
+      await page.clock.runFor(200_000);
+      expect(week, "asked before the five minutes the page names").toBe(1);
+      await page.clock.runFor(101_000);
+      await expect.poll(() => week).toBe(2);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState",
+          { configurable: true, get: () => "hidden" });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.clock.runFor(900_000);
+      expect(week, "a hidden tab kept asking").toBe(2);
+    });
+}

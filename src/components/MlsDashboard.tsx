@@ -5,7 +5,7 @@
 // observational: every model number is labeled, none is a
 // recommendation, and real-money signals stay disabled server-side.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
@@ -55,17 +55,21 @@ export default function MlsDashboard() {
   // every fixture at once.
   const [odds, setOdds] = useState<Load<Record<string, OddsRow>>>({ s: "loading" });
 
-  // THE ONE-OFF READS: the week, the tables — fetched once per mount.
-  useEffect(() => {
+  // THE SLOW READS, every 5 minutes (2026-12-21), as on La Liga: the week and the table.
+  // Still a poll rather than one read per mount, so a failed one is asked
+  // again, which is what the page says.
+  usePoll(async (signal) => {
     let alive = true;
-    fetch("/api/mls/schedule?days=7").then(j)
+    signal.addEventListener("abort", () => { alive = false; });
+    const { get, settled } = pollReads(signal);
+    get("/api/mls/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch(() => alive && setWeek({ s: "error" }));
-    fetch("/api/mls/standings").then(j)
+    get("/api/mls/standings").then(j)
       .then((d) => alive && setTables(settle<Conference[]>(d?.conferences ?? [])))
       .catch(() => alive && setTables({ s: "error" }));
-    return () => { alive = false; };
-  }, []);
+    return settled();
+  }, 5 * 60_000, []);
 
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
@@ -185,7 +189,7 @@ export default function MlsDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>mls schedule feed unavailable — retrying every 60s</Empty>
+            <Empty>mls schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no mls fixtures inside seven days</Empty>
           ) : (
@@ -219,7 +223,7 @@ export default function MlsDashboard() {
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>mls standings feed unavailable — retrying every 60s</Empty>
+            <Empty>mls standings feed unavailable — retrying every 5 min</Empty>
           ) : tables.d.length === 0 ? (
             <Empty>no mls standings published yet</Empty>
           ) : (

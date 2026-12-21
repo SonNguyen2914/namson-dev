@@ -10,7 +10,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // every standings table carries the tournament ESPN names, and the
 // header states which tournament is being served.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -58,17 +58,21 @@ export default function LigamxDashboard() {
   const [odds, setOdds] = useState<Load<Record<string, OddsRow>>>({ s: "loading" });
   const [tournament, setTournament] = useState<Tournament>(null);
 
-  // THE ONE-OFF READS: the week, the tables — fetched once per mount.
-  useEffect(() => {
+  // THE SLOW READS, every 5 minutes (2026-12-21), as on La Liga: the week and the table.
+  // Still a poll rather than one read per mount, so a failed one is asked
+  // again, which is what the page says.
+  usePoll(async (signal) => {
     let alive = true;
-    fetch("/api/ligamx/schedule?days=7").then(j)
+    signal.addEventListener("abort", () => { alive = false; });
+    const { get, settled } = pollReads(signal);
+    get("/api/ligamx/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch(() => alive && setWeek({ s: "error" }));
-    fetch("/api/ligamx/standings").then(j)
+    get("/api/ligamx/standings").then(j)
       .then((d) => alive && setTables(settle<TournamentTable[]>(d?.tables ?? [])))
       .catch(() => alive && setTables({ s: "error" }));
-    return () => { alive = false; };
-  }, []);
+    return settled();
+  }, 5 * 60_000, []);
 
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
@@ -195,7 +199,7 @@ export default function LigamxDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>liga mx schedule feed unavailable — retrying every 60s</Empty>
+            <Empty>liga mx schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -240,7 +244,7 @@ export default function LigamxDashboard() {
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>liga mx standings feed unavailable — retrying every 60s</Empty>
+            <Empty>liga mx standings feed unavailable — retrying every 5 min</Empty>
           ) : tables.d.length === 0 ? (
             <Empty>no tournament has produced a result yet</Empty>
           ) : (
