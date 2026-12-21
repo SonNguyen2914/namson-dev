@@ -509,7 +509,7 @@ export const EDGE_CACHE_CONTROL = held(60, 600);
  *  counts, tables and fixture lists. The three field pages are NOT
  *  committed bytes: the backend reads its live ratings store and falls back
  *  to a frozen bundle, so they are held 10 minutes stale, not an hour, and
- *  a nightly refit (or a recovery from the fallback) shows within 15
+ *  a refit (or a recovery from the fallback) shows within 15
  *  minutes. Patterns, because the
  *  competition key and the league prefix are open sets. NOTHING LIVE
  *  BELONGS HERE: match hubs, minutes, live-performance, scoreboards,
@@ -1265,8 +1265,10 @@ const INTEGER_PARAMS = ["days", "back", "limit", "hours", "season"];
  *      `?nxtIanything=1`, `?nextInternalLocale=1`, and `?path=` or
  *      `?league=` (e2e/proxy-next-internal-params.spec.ts).
  *  Each costs one CDN miss and one backend request, but asks the backend
- *  for the same parameters, so it lands on the backend's own cache entry
- *  rather than buying a new board build. Closing it takes a rule in front
+ *  for the same parameters, so on the boards it meets the backend's own
+ *  cache entry rather than buying a new build. (The four `standings`-only
+ *  leagues, bundesliga to eredivisie, have no backend cache: there it is
+ *  one ESPN read each.) Closing it takes a rule in front
  *  of the CDN; nothing here can see a request the CDN has already keyed. */
 export const QUERY_KEYS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/^(mls|epl|ligamx|laliga|friendlies)\/schedule$/, ["days"]],
