@@ -1235,7 +1235,21 @@ const INTEGER_PARAMS = ["days", "back", "limit", "hours", "season"];
  *  fresh 75-157s build, for as long as somebody kept counting. A route
  *  absent here takes NO query at all; an unknown key, or a known one
  *  given twice, is the named 400. A route that gains a parameter gains
- *  it here. */
+ *  it here.
+ *
+ *  THIS NARROWS CACHE-BUSTING, IT DOES NOT CLOSE IT. The CDN keys on the
+ *  URL as it was typed and this check reads it parsed, so different
+ *  spellings of one accepted question are still different CDN keys:
+ *    - empty pairs: `?days=8&`, `?days=8&&&`, and a bare `?&&&`;
+ *    - percent-encoding: `?%64ays=8`, `?days=%38`, `leagues=a,b` / `a%2Cb`;
+ *    - order: `?days=8&leagues=ucl` / `?leagues=ucl&days=8`;
+ *    - what Next deletes before the handler runs: `?nxtPanything=1`,
+ *      `?nxtIanything=1`, `?nextInternalLocale=1`, and `?path=` or
+ *      `?league=` (e2e/proxy-next-internal-params.spec.ts).
+ *  Each costs one CDN miss and one backend request, but asks the backend
+ *  for the same parameters, so it lands on the backend's own cache entry
+ *  rather than buying a new board build. Closing it takes a rule in front
+ *  of the CDN; nothing here can see a request the CDN has already keyed. */
 export const QUERY_KEYS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/^(mls|epl|ligamx|laliga|friendlies)\/schedule$/, ["days"]],
   [/^friendlies\/fixtures(\/\d{1,12})?$/, ["days"]],

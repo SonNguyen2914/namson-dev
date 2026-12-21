@@ -145,6 +145,16 @@ test.describe("S1: a route takes its own query keys and no others", () => {
     });
   }
 
+  test("respelling an accepted query still passes: the limit QUERY_KEYS states",
+    async () => {
+      // not a wish: if one of these starts being refused, the comment on
+      // QUERY_KEYS is out of date and says so here
+      for (const q of ["days=8&&&", "%64ays=8", "days=%38", "leagues=ucl&days=8"]) {
+        expect(proxyLib.queryBreach("picker/board", q), q).toBeNull();
+      }
+      expect(proxyLib.queryBreach("epl/standings", "&&&")).toBeNull();
+    });
+
   test("the caller's own key is not quoted back", async () => {
     const r = await league("mls/schedule?%3Cscript%3E=1");
     expect(r.status).toBe(400);
