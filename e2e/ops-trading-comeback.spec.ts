@@ -255,3 +255,20 @@ test.describe("how old the money is", () => {
     await expect(page.getByTestId("money-old")).toHaveCount(0);
   });
 });
+
+test.describe("the two secret fields on a phone", () => {
+  test("16 px, so iPhone Safari does not zoom the page in; the second factor is not a password to save", async ({ page }) => {
+    await open(page, () => ({ body: st() }));
+    for (const id of ["#watch-token", "#trading-secret"]) {
+      expect(await page.locator(id).evaluate((e) => parseFloat(getComputedStyle(e).fontSize)), id).toBeGreaterThanOrEqual(16);
+    }
+    await expect(page.locator("#trading-secret")).toHaveAttribute("autocomplete", "one-time-code");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+  test("clearing the token clears the second factor with it", async ({ page }) => {
+    await open(page, () => ({ body: st() }));
+    await page.locator("#trading-secret").fill("made-up-second-factor");
+    await page.locator("#watch-token").fill("");
+    await expect(page.locator("#trading-secret")).toHaveValue("");
+  });
+});
