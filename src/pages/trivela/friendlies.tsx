@@ -1,6 +1,6 @@
 // Club Friendlies — market viewer. Same chrome as the league hubs; the
 // honest framing (no model here, ever) lives in FriendliesDashboard.
-import Head from "next/head";
+import Seo from "../../components/Seo";
 import AllFriendlies from "../../components/AllFriendlies";
 import FriendliesDashboard from "../../components/FriendliesDashboard";
 import { RouteProgress, TopBar } from "../../components/chrome";
@@ -9,7 +9,8 @@ import { Eyebrow } from "../../components/ui";
 export default function FriendliesPage() {
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head><title>Club Friendlies · market viewer · namson.dev</title></Head>
+      <Seo title="Club Friendlies · market viewer · namson.dev" path="/trivela/friendlies"
+        description="Club friendlies with live scores and the prices Kalshi lists for them. No model runs on friendlies; nothing here is advice." />
       <RouteProgress />
       <TopBar back={{ href: "/trivela", label: "board" }}
         title="Club friendlies" />

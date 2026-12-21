@@ -19,8 +19,9 @@
 // missing model with the numbers behind it, because an empty odds board
 // with no explanation is what reads as broken.
 import Head from "next/head";
+import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { usePoll } from "../../../lib/usePoll";
 import { failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
 import FieldAxes, { Ratings } from "../../../components/FieldAxes";
@@ -183,14 +184,13 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
   // NAMED, NOT A BOOLEAN (audit F10): the status and the backend's own
   // sentence, so a failed read says what failed.
   const [err, setErr] = useState<string | null>(null);
-  // A key the backend does not serve is PERMANENT, not a blip. Kept
-  // apart from `err` because the two need opposite behaviour: a
-  // transient failure should keep retrying, and a retired competition
-  // polled every 60s forever is an outage that never resolves.
+  // A key the backend does not serve is an answer, not a failed read, so
+  // it is kept apart from `err`. Any later answer that is not a 404
+  // clears it.
   const [gone, setGone] = useState<string | null>(null);
   /* THE CROSS-LEAGUE FIELD. Its own request, deliberately: it is a
      frozen artifact read and does not change on the 60s fixture poll,
-     so it is fetched once per key and never on the interval. */
+     so it is read once per key and never on that interval. */
   const [rat, setRat] = useState<Ratings | null>(null);
   /* A FAILED READ IS NOT AN ABSENT FIELD. Rendering nothing here would
      say this competition has no cross-league rating, which is a claim
@@ -199,10 +199,10 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
 
   // THE FIXTURES AND THE BOOK, every 60s through lib/usePoll (audit F5):
   // never overlapping, paused in a hidden tab, backing off while they
-  // fail. A 404 on the fixtures means this key is not served — a
-  // retirement or a typo, either way permanent — so the poll STOPS there;
-  // the backend sends the reason in `detail`. Anything else is a failure
-  // worth retrying, and it is named rather than folded into a boolean.
+  // fail. A 404 on the fixtures means this key is not served, and the
+  // backend sends the reason in `detail`. It is asked again at the backed-
+  // off pace rather than never (2026-12-21): a tab that met a 404 during a
+  // deploy or an outage stayed "not served" until it was reloaded.
   usePoll(async (signal) => {
     if (!key) return "stop";
     const markets = fetch(`/api/comp/${key}/markets`, { signal })
@@ -224,8 +224,9 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
       const body = await r.json().catch(() => null);
       const why = body && typeof body.detail === "string" ? body.detail : null;
       if (!signal.aborted) setGone(why || "this competition is not served here");
-      return "stop";
+      return "failed";
     }
+    if (!signal.aborted) setGone(null);
     if (!r.ok) {
       const why = await failureOf(r);
       if (!signal.aborted) setErr(why);
@@ -239,15 +240,11 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
     return "ok";
   }, 60000, [key, days]);
 
-  useEffect(() => {
-    if (!key) return;
-    let alive = true;
-    /* THE FIELD READ GETS AN ABORT OF ITS OWN. `alive` already stops a
-       late answer reaching setState, but it cannot stop the request, and
-       `fetchRatings` takes the signal the way the field page's own load
-       passes it. It is a frozen artifact read, so it is fetched once per
-       key and never on the fixtures poll. */
-    const ac = new AbortController();
+  // ONE GOOD READ AND IT STOPS: a frozen artifact does not change on a
+  // poll. A failed one is asked again, backing off, so the field comes
+  // back with the rest of the page after an outage.
+  usePoll(async (signal) => {
+    if (!key) return "stop";
     /* THE FIELD IS READ THROUGH `fetchRatings`, NOT BY HAND.
        ------------------------------------------------------------------
        This was its own `fetch(...).then(r => r.ok ? r.json() : reject)`,
@@ -270,21 +267,20 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
        body, the backend's own `detail` — where this branch could only
        ever say "answered 503". `readFailure` in the component is written
        against those sentences. */
-    void fetchRatings(key, ac.signal)
-      .then((j) => { if (alive) { setRat(j); setRatErr(null); } })
-      .catch((e) => {
-        if (!alive || (e instanceof DOMException && e.name === "AbortError")) {
-          return;
-        }
-        setRatErr(e instanceof Error ? e.message
-                                     : "the field read did not answer");
-      });
-    return () => {
-      alive = false;
-      ac.abort();
-    };
-  }, [key]);
+    try {
+      const j = await fetchRatings(key, signal);
+      if (signal.aborted) return "stop";
+      setRat(j); setRatErr(null);
+      return "stop";
+    } catch (e) {
+      if (signal.aborted) return "stop";
+      setRatErr(e instanceof Error ? e.message
+                                   : "the field read did not answer");
+      return "failed";
+    }
+  }, 60000, [key]);
 
+  const canonical = useCanonicalPath();
   const all = d?.fixtures || [];
   const shown = onlyRated ? all.filter((f) => f.strength?.available) : all;
   const ratedCount = all.filter((f) => f.strength?.available).length;
@@ -334,11 +330,8 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
 
   return (
     <div style={vars} className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head>
-        {/* ONE expression: next/head only renders a single-child <title>
-            at SSR, so the old juxtaposed children shipped no title tag */}
-        <title>{`${d?.display || "Competition"} · market viewer · namson.dev`}</title>
-      </Head>
+      <Seo title={`${d?.display || "Competition"} · market viewer · namson.dev`} path={canonical}
+        description={`${d?.display || "A competition"}'s fixtures, Kalshi prices and a cross-league strength read. Observational, not advice.`} />
       <RouteProgress />
       <TopBar left={<ArchiveMenu current={archiveKey} />}
         back={{ href: "/trivela", label: "board" }}
@@ -608,9 +601,13 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
           </Reveal>
         ))}
 
+        {/* "NOTHING SCHEDULED" IS AN ANSWER, so it waits for one. */}
         {!groups.length && !err && (
-          <p className="mt-6 rounded-xl border border-line px-4 py-6 text-center font-mono text-[11px] uppercase tracking-wide text-ink-faint">
-            no upcoming fixtures in this window
+          <p data-testid="comp-no-fixtures"
+            className="mt-6 rounded-xl border border-line px-4 py-6 text-center font-mono text-[11px] uppercase tracking-wide text-ink-faint">
+            {!d ? "reading fixtures…"
+              : all.length ? "no fixture in this window has a strength read"
+                : "no upcoming fixtures in this window"}
           </p>
         )}
 

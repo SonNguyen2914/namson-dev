@@ -10,7 +10,7 @@
 // helpers; MLS and Liga MX still carry an inline float approximation), and
 // a fourth page repeating the older mistake is not worth the copy-paste
 // convenience.
-import Head from "next/head";
+import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { usePoll } from "../../../lib/usePoll";
@@ -447,12 +447,13 @@ export default function FriendlyMatchPage() {
 
   const f = d?.fixture;
   const live = f?.status === "1H" || f?.status === "2H" || f?.status === "HT";
+  const canonical = useCanonicalPath();
   const title = f ? `${f.home?.name} v ${f.away?.name}` : "Friendly";
 
   return (
     <div style={VARS} className="min-h-screen bg-bs font-sans text-ink-mid">
-      {/* one expression — next/head drops multi-child <title> at SSR */}
-      <Head><title>{`${title} · club friendly · namson.dev`}</title></Head>
+      <Seo title={`${title} · club friendly · namson.dev`} path={canonical}
+        description="One club friendly: its live score, each club's form and what Kalshi's prices imply. No model runs on friendlies; not advice." />
       <RouteProgress />
       <TopBar back={{ href: "/trivela/friendlies", label: "friendlies" }}
         title="Club friendly" />

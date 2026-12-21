@@ -29,7 +29,7 @@
 // league phases are NOT derived, and each season says so by name with
 // the check that stopped the walk. A bracket slot filled by guesswork
 // would be a claim about the tournament made by a layout.
-import Head from "next/head";
+import Seo from "../../components/Seo";
 import { useState } from "react";
 
 import { ArchiveMenu } from "../../components/ArchiveMenu";
@@ -64,11 +64,8 @@ export default function LeaguesCupArchive() {
 
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head>
-        <title>Leagues Cup · archive · namson.dev</title>
-        <meta name="description"
-          content="Three archived Leagues Cup seasons, drawn as brackets derived from the fixture record." />
-      </Head>
+      <Seo title="Leagues Cup · archive · namson.dev" path="/trivela/leagues-cup"
+        description="Three archived Leagues Cup seasons, drawn as brackets derived from the fixture record." />
       <RouteProgress />
       <TopBar left={<ArchiveMenu current="leagues-cup" />}
         back={{ href: "/trivela", label: "board" }}

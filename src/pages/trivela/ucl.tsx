@@ -23,6 +23,8 @@ export default function UclBoard() {
     <PickerBoard
       only={["ucl"]}
       pageTitle="Champions League"
+      path="/trivela/ucl"
+      description="Champions League ties, ranked by what the tables say, with the model and the market side by side. Observational, not advice."
       backTo={{ href: "/trivela", label: "board" }}
     />
   );

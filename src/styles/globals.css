@@ -363,6 +363,8 @@
   }
   [data-tap-floor] :where(input, select, textarea) {
     min-height: var(--tap-floor);
+    /* iOS zooms the page when a field under 16px takes focus */
+    font-size: 16px;
   }
 
   /* A HIT AREA A SCROLLER CLIPS AWAY IS NOT A HIT AREA, and computed

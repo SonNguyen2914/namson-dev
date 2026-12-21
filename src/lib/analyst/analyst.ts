@@ -29,6 +29,7 @@ import { checkText, type CheckOptions, type Segment, type Violation } from "./ve
 import { getClient, PREVIEW_REQUEST, type ChatMessage, type LlmClient } from "./llm";
 import { ASK, FEW_SHOT, PERSONA, TEMPLATE, VERIFICATION_LADDER } from "./prompts";
 import { ANALYST_LEAGUES, DEMO_MATCHES, isAnalystLeague } from "./demos";
+import { isOffline, OFFLINE_DETAIL } from "../backendOffline";
 import { isTimeoutError, OUT_OF_TIME, roomForCall, timeLeft } from "./deadline";
 import { confinementBreach, leagueRouteAllowed, reach, readJson } from "../suggesterProxy";
 import arsenalEverton from "../../../public/analyst-demo/arsenal-everton.json";
@@ -88,6 +89,7 @@ async function readBackend(league: string, sub: string, ownTimeoutMs: number, de
   const timeoutMs = Math.min(ownTimeoutMs, timeLeft(deadlineAt));
   if (timeoutMs <= 0) return { ok: false, error: new LoadError(OUT_OF_TIME, 504) };
   const got = await reach(`${BACKEND}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
+  if (got.reached && isOffline(got.res)) return { ok: false, error: new LoadError(OFFLINE_DETAIL, 503) };
   if (!got.reached) {
     return { ok: false, error: new LoadError(got.timedOut ? "the backend did not answer in time" : "the backend could not be reached", got.timedOut ? 504 : 502) };
   }

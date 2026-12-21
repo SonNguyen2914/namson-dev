@@ -111,6 +111,15 @@ const nextConfig: NextConfig = {
         destination: "/trivela/leagues",
         permanent: false,
       },
+      // A LEAGUE'S OWN SHORT ADDRESS (2026-12-21). /trivela/epl is what a
+      // reader guesses, and it is the folder every EPL match page is in; it
+      // answered 404. Temporary: these may become pages of their own. The
+      // match pages below them (/trivela/epl/<id>) are not touched.
+      ...["laliga", "epl", "mls", "ligamx"].map((league) => ({
+        source: `/trivela/${league}`,
+        destination: `/trivela/leagues?league=${league}`,
+        permanent: false,
+      })),
       // The Trivela Analyst was renamed Trivela VAR (Verified Analyst Read)
       // on 2026-10-25 and its page moved to /trivela/var. The old
       // address may already be bookmarked or shared, so it stays a

@@ -12,6 +12,7 @@
 // explicitly, never silently pick a fixture). The backend's own card
 // statuses (404 unknown fixture, 503 plane dormant) pass through
 // unchanged so the client can render the real status.
+import { relayOffline } from "../../../../lib/backendOffline";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { reach, readJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
@@ -86,6 +87,7 @@ export default async function handler(
       });
     }
     const rr = rg.res;
+    if (relayOffline(res, rr)) return;
     if (!rr.ok) {
       return res.status(rr.status === 404 ? 404 : 502).json({
         error: `event ${eventId} did not resolve to a live-plane fixture `
@@ -150,6 +152,7 @@ export default async function handler(
       });
     }
     const cr = cg.res;
+    if (relayOffline(res, cr)) return;
     // Pass the backend's BYTES through untouched: content_hash is
     // sha256 over the backend's own serialization, and re-encoding here
     // (float formatting, accent escapes) made the hash unverifiable

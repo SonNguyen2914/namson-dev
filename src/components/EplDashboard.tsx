@@ -8,7 +8,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // says so in words; nothing renders a zero that could read as a
 // forecast or a fabricated preseason table.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -72,20 +72,24 @@ export default function EplDashboard() {
   const [modelState, setModelState] = useState<ModelState>("loading");
   const [disco, setDisco] = useState<Load<Discovery>>({ s: "loading" });
 
-  // THE ONE-OFF READS: the week, the tables — fetched once per mount.
-  useEffect(() => {
+  // THE SLOW READS, every 5 minutes (2026-12-21), as on La Liga: the week and the table.
+  // Still a poll rather than one read per mount, so a failed one is asked
+  // again, which is what the page says.
+  usePoll(async (signal) => {
     let alive = true;
-    fetch("/api/epl/schedule?days=7").then(j)
+    signal.addEventListener("abort", () => { alive = false; });
+    const { get, settled } = pollReads(signal);
+    get("/api/epl/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch(() => alive && setWeek({ s: "error" }));
-    fetch("/api/epl/standings").then(j)
+    get("/api/epl/standings").then(j)
       .then((d) => alive && setTables(settle<LeagueTable[]>(d?.tables ?? [])))
       .catch(() => alive && setTables({ s: "error" }));
-    fetch("/api/epl/markets/discovery").then(j)
+    get("/api/epl/markets/discovery").then(j)
       .then((d) => alive && setDisco(settle<Discovery>(d)))
       .catch(() => alive && setDisco({ s: "error" }));
-    return () => { alive = false; };
-  }, []);
+    return settled();
+  }, 5 * 60_000, []);
 
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
@@ -217,13 +221,11 @@ export default function EplDashboard() {
             <Empty>kalshi book feed unavailable — retrying every 60s</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>
-              no open premier league books
-              {disc?.series_exists
-                ? ` — ${disc.game_series} exists but lists no 2026-27 events yet`
-                : disco.s === "error"
-                  ? " — and the series probe failed, so whether kalshi lists "
-                    + "the series at all is unknown here"
-                  : ""}
+              no open premier league books right now
+              {disco.s === "error"
+                ? " — and the series probe failed, so whether kalshi lists "
+                  + "the series at all is unknown here"
+                : ""}
             </Empty>
           ) : (
             <BookGrid games={books.d} unavailable={unavail} />
@@ -238,15 +240,15 @@ export default function EplDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>premier league schedule feed unavailable — retrying every 60s</Empty>
+            <Empty>premier league schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
-            <Empty>no fixtures in the next seven days — season starts Aug 21</Empty>
+            <Empty>no fixtures in the next seven days</Empty>
           ) : (
             <div className="divide-y divide-line rounded-2xl border border-line">
               {week.d.slice(0, 30).map((f) => (
                 <Link key={f.id} href={`/trivela/epl/${f.id}`}
                   className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-accent/5">
-                  <span className="w-28 shrink-0 font-mono text-[11px] uppercase tracking-wide text-ink-faint">
+                  <span className="w-28 shrink-0 font-mono text-[11px] uppercase tracking-wide text-ink-low">
                     {isNotPlayed(f) ? "postponed" : fmtDate(f.date)}
                   </span>
                   <span className="flex-1 truncate text-ink-hi">
@@ -272,14 +274,13 @@ export default function EplDashboard() {
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>premier league standings feed unavailable — retrying every 60s</Empty>
+            <Empty>premier league standings feed unavailable — retrying every 5 min</Empty>
           ) : tables.d.length === 0 ? (
             // ESPN serves 20 all-zero rows ranked ALPHABETICALLY before
             // a ball is kicked. Rendering that would crown Bournemouth —
-            // the backend withholds the table and this states why.
-            <Empty>
-              season not started — no standings until a match is played
-            </Empty>
+            // the backend withholds the table. It also sends none when its
+            // own read came back empty, so this names no reason.
+            <Empty>the standings feed carried no table</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6">
               {tables.d.map((t) => <StandingsTable key={t.table} t={t} />)}
@@ -304,9 +305,8 @@ function ModelStatus({ state }: { state: ModelState }) {
       body: "The engine is wired end-to-end (fixtures, identity, market "
         + "discovery, lock machinery) but the model is unapproved and "
         + "produces no output. Approval is earned through the same "
-        + "evaluation ladder MLS passed — on real 2026-27 results, which "
-        + "don't exist yet. Until then this hub shows data, never "
-        + "predictions.",
+        + "evaluation ladder MLS passed, on real results. Until then this "
+        + "hub shows data, never predictions.",
     },
     approved_no_runs: {
       head: "model status · epl-2026-v0 — approved / no runs",
@@ -340,7 +340,7 @@ function ModelStatus({ state }: { state: ModelState }) {
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
+    <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-low">
       {children}
     </p>
   );
@@ -448,7 +448,7 @@ function FixtureCard({ f, o }: { f: Fixture; o?: OddsRow }) {
       <div className="my-1.5 h-px bg-line" />
       <TeamLine s={f.away} live={live} notPlayed={notPlayed} />
       <div className="mt-2 flex justify-between font-mono text-[10px] uppercase tracking-wide text-ink-faint">
-        <span className={live ? "text-accent" : undefined}>
+        <span className={live ? "text-accent" : "text-ink-low"}>
           {live ? `LIVE ${f.minute ?? ""}` : when}
         </span>
         <span className="truncate pl-2">{f.venue}</span>

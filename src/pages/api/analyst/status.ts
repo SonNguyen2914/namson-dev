@@ -25,6 +25,7 @@ import { budgetUsed } from "../../../lib/analyst/limits";
 import { cacheStats } from "../../../lib/analyst/cache";
 import { errorStats } from "../../../lib/analyst/health";
 import { OPERATOR_BACKEND, operatorHeaders } from "../../../lib/operatorRelay";
+import { isOffline, OFFLINE_DETAIL } from "../../../lib/backendOffline";
 import { reach } from "../../../lib/suggesterProxy";
 
 export const STATUS_CACHE_CONTROL = "public, max-age=0, s-maxage=60";
@@ -35,6 +36,7 @@ async function tokenRefusal(req: NextApiRequest): Promise<{ status: number; erro
   if (!headers["x-admin-token"]) return { status: 401, error: "an operator token is needed" };
   const got = await reach(`${OPERATOR_BACKEND}/api/admin/trading/status`, { headers });
   if (!got.reached) return { status: got.timedOut ? 504 : 502, error: "the token could not be checked" };
+  if (isOffline(got.res)) return { status: 503, error: OFFLINE_DETAIL };
   const { status } = got.res;
   // only the status is read; the trading figures are dropped unread
   await got.res.body?.cancel().catch(() => { /* SWALLOWED(var-status:drain) nothing is read from it */ });

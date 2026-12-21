@@ -6,7 +6,7 @@
 // removed with the rest of the WC26 backend. The ledger below is that
 // route's last answer, verbatim, in src/data/wc26/bots.json — every
 // position was already closed, so nothing on it could still move.
-import Head from "next/head";
+import Seo from "../../components/Seo";
 import { pct, BotLedger, BotPositionRow, BotsResponse } from "../../lib/suggesterApi";
 import { Eyebrow, Reveal } from "../../components/ui";
 import { RouteProgress, TopBar } from "../../components/chrome";
@@ -152,7 +152,8 @@ export default function BotArena() {
 
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head><title>Bot Arena · WC26 Bet Suggester · namson.dev</title></Head>
+      <Seo title="Bot Arena · WC26 Bet Suggester · namson.dev" path="/trivela/bots"
+        description="Twelve paper-trading bots and how each one's ledger ended over the 2026 World Cup. An archive: no real money, not advice." />
       <RouteProgress />
       <TopBar back={{ href: "/trivela/wc26", label: "wc26" }}
         title="WC26 · Bot Arena" />

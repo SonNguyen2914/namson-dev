@@ -48,6 +48,8 @@ export default function EflCupBoard() {
     <PickerBoard
       only={["eflcup"]}
       pageTitle="EFL Cup"
+      path="/trivela/efl-cup"
+      description="EFL Cup ties across four tiers, ranked on one scale, with the model and the market side by side. Observational, not advice."
       backTo={{ href: "/trivela", label: "board" }}
     />
   );

@@ -14,8 +14,8 @@
 //   2. standings are preseason — ESPN serves 20 all-zero rows ranked
 //      alphabetically, the backend suppresses that, and rendering it
 //      would fabricate an order;
-//   3. Kalshi lists the KXLALIGAGAME series but no 2026-27 game books;
-//   4. no fixtures inside the window — the season has not started.
+//   3. Kalshi carries no open game books;
+//   4. no fixtures inside the window.
 //
 // Two further states are deliberately distinct from all four: a feed
 // still in flight, and one that FAILED. A permanent "loading…" is a lie,
@@ -28,6 +28,7 @@ import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchd
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
+import { ModelStateNote, modelStateOf, type ModelState } from "./ModelStateNote";
 import { BookGrid, unavailableOf, type GameBook, type UnavailableBook } from "./BookCard";
 
 type Side = { name?: string; short?: string; abbrev?: string; logo?: string;
@@ -42,8 +43,6 @@ type StandingEntry = { team: string; abbrev?: string; rank?: number;
   points?: number; goal_diff?: number };
 type LeagueTable = { conference: string; entries: StandingEntry[] };
 type StandingsPayload = { tables: LeagueTable[]; preseason?: boolean };
-type KalshiProbe = { series?: string; series_exists?: boolean | null;
-  open_events?: number | null; coverage_verified?: boolean };
 type OddsRow = { espn_event_id: string; run_type?: string; locked?: boolean;
   outcomes?: Record<string, number> };
 type OddsPayload = { odds?: OddsRow[]; model_state?: string;
@@ -68,7 +67,6 @@ export default function LaligaDashboard() {
   const [standings, setStandings] = useState<Load<StandingsPayload>>({ s: "loading" });
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
-  const [probe, setProbe] = useState<KalshiProbe | null>(null);
   // THE ODDS MAP IS A READ, NOT A DEFAULT.
   //
   // This file invented `settle()` and the sentence above it, and then
@@ -147,7 +145,6 @@ export default function LaligaDashboard() {
       setToday(settle<Fixture[]>(sb ? sb.fixtures ?? [] : null));
       setBooks(settle<GameBook[]>(mkt ? mkt.games ?? [] : null));
       setUnavail(unavailableOf(mkt));
-      setProbe(mkt?.kalshi ?? null);
       setModel(od ?? null);
       // `null` here can only be the catch above: a 200 with an empty
       // body still lands as an object.
@@ -174,6 +171,12 @@ export default function LaligaDashboard() {
   const showDayLabels = days.length > 1 || !allToday;
   const dark = model?.model_state === "dark" || model?.model_dark
     || status?.model_dark;
+  // the odds read's own word; the status read stands in for "dark" only
+  const modelState: ModelState = odds.s === "loading" ? "loading"
+    : dark ? "dark" : modelStateOf(model?.model_state);
+  const stateNote = status?.model_dark_note || (dark
+    ? "No odds render until an approval is earned through the evaluation "
+      + "ladder on real results." : null);
   const blockers = status?.counts?.blockers ?? [];
   const nr = model?.no_runs_reason;
   // A FAILED ODDS READ IS NOT AN ABSENT PREDICTION. The map is handed
@@ -214,13 +217,15 @@ export default function LaligaDashboard() {
                 ? "Approved, no runs yet"
                 : model?.model_state === "approved"
                   ? "Approved · shadow"
-                  : "State unavailable"}
+                  : modelState === "loading"
+                    ? "Reading the model's state"
+                    : "State unavailable"}
           </h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-ink-low">
-            {status?.model_dark_note
-              || "No odds render until an approval is earned through the "
-               + "evaluation ladder on real 2026-27 results."}
-          </p>
+          {stateNote && (
+            <p className="max-w-2xl text-sm leading-relaxed text-ink-low">
+              {stateNote}
+            </p>
+          )}
           {blockers.length > 0 && (
             <ul className="mt-4 flex flex-wrap gap-2">
               {blockers.map((b) => (
@@ -311,14 +316,8 @@ export default function LaligaDashboard() {
             </span>
           </h2>
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
-            {/* JSX strips the leading space of a text chunk that follows
-                an element, so the dash needs an explicit one or it renders
-                as "dark— it has". */}
-            Raw exchange prices. laliga-2026-v0 is <em>dark</em>{" "}— it has
-            no approval decision, so no model number renders anywhere on
-            this board. A model earns its way onto the page through
-            prospective validation, the way MLS&apos;s did; until then
-            the absence of a prediction is shown as exactly that.
+            Raw exchange prices.{" "}
+            <ModelStateNote state={modelState} version="laliga-2026-v0" />{" "}
             Real-money signals are disabled server-side.
           </p>
           {books.s === "loading" ? (
@@ -326,11 +325,7 @@ export default function LaligaDashboard() {
           ) : books.s === "error" ? (
             <Empty>kalshi book feed unavailable — retrying every 60s</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
-            <Empty>
-              {probe?.series_exists
-                ? `no open la liga books — kalshi lists the ${probe.series ?? "KXLALIGAGAME"} series but no 2026-27 events yet`
-                : "no open la liga books right now"}
-            </Empty>
+            <Empty>no open la liga books right now</Empty>
           ) : (
             <BookGrid games={books.d} unavailable={unavail} />
           )}
@@ -346,16 +341,13 @@ export default function LaligaDashboard() {
           ) : week.s === "error" ? (
             <Empty>la liga schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
-            <Empty>
-              no fixtures inside seven days — the 2026-27 season has not
-              started
-            </Empty>
+            <Empty>no fixtures in the next seven days</Empty>
           ) : (
             <div className="divide-y divide-line rounded-2xl border border-line">
               {week.d.slice(0, 30).map((f) => (
                 <Link key={f.id} href={`/trivela/laliga/${f.id}`}
                   className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-accent/5">
-                  <span className="w-28 shrink-0 font-mono text-[11px] uppercase tracking-wide text-ink-faint">
+                  <span className="w-28 shrink-0 font-mono text-[11px] uppercase tracking-wide text-ink-low">
                     {isNotPlayed(f) ? "postponed" : fmtDate(f.date)}
                   </span>
                   <span className="flex-1 truncate text-ink-hi">
@@ -385,10 +377,9 @@ export default function LaligaDashboard() {
           ) : standings.d.preseason || standings.d.tables.length === 0 ? (
             <Empty>
               {standings.d.preseason
-                ? "no standings yet — the 2026-27 season kicks off "
-                  + "mid-august. ESPN serves 20 all-zero rows ranked "
-                  + "alphabetically here, and rendering that would "
-                  + "fabricate an order"
+                ? "no standings yet — no match has been played this season. "
+                  + "ESPN serves 20 all-zero rows ranked alphabetically "
+                  + "here, and rendering that would fabricate an order"
                 // AN ANSWERED EMPTY READ MUST NOT BORROW THE FAILURE'S
                 // WORD. This branch said "standings unavailable", which
                 // is what the `error` branch two lines up says about a
@@ -415,7 +406,7 @@ export default function LaligaDashboard() {
  *  panel and a deliberately-empty panel must not look the same. */
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
+    <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-low">
       {children}
     </p>
   );
@@ -519,7 +510,7 @@ function FixtureCard({ f, o }: { f: Fixture; o?: OddsRow }) {
       <div className="my-1.5 h-px bg-line" />
       <TeamLine s={f.away} live={live} notPlayed={notPlayed} />
       <div className="mt-2 flex justify-between font-mono text-[10px] uppercase tracking-wide text-ink-faint">
-        <span className={live ? "text-accent" : undefined}>
+        <span className={live ? "text-accent" : "text-ink-low"}>
           {live ? `LIVE ${f.minute ?? ""}` : when}
         </span>
         <span className="truncate pl-2">{f.venue}</span>

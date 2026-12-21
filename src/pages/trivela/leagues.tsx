@@ -1,6 +1,6 @@
 // League carousel — namson.dev/trivela/leagues
 //
-// The four leagues that are actually in season, each with its own drive
+// Four leagues, each with its own drive
 // mode: crest colour, wordmark face, entrance effect, dashboard.
 //
 // MOVED HERE 2026-08-30, from /trivela. Two things changed with the
@@ -17,7 +17,7 @@
 // here by next.config.ts (and ?league=wc26 to the archive page), and the
 // guard below catches the client-side navigations a config redirect does
 // not see.
-import Head from "next/head";
+import Seo from "../../components/Seo";
 import { Baloo_2, Exo_2, Poppins } from "next/font/google";
 import { useRouter } from "next/router";
 import { CSSProperties, useEffect, useRef, useState } from "react";
@@ -28,6 +28,7 @@ import LigamxDashboard from "../../components/LigamxDashboard";
 import { Eyebrow, Reveal } from "../../components/ui";
 import { ArchiveMenu } from "../../components/ArchiveMenu";
 import { NavChip, RouteProgress, Toaster, TopBar } from "../../components/chrome";
+import { useLeagueSwipe } from "../../lib/leagueSwipe";
 
 // Wordmark-adjacent faces: Exo 2 heavy italic for MLS's slanted crest
 // letters, Poppins for the Premier League's rounded geometric, Baloo 2
@@ -44,12 +45,12 @@ const ligamxFont = { className: "[font-family:var(--font-archivo)] font-extrabol
 // League "drive modes": each carries the primary color of its competition's
 // logo (tuned where needed so the accent reads on the near-black canvas).
 //
-// FOUR ENTRIES, ALL IN SEASON. Anything finished belongs in the Archive
+// FOUR ENTRIES. A finished tournament belongs in the Archive
 // dropdown, not here — a carousel of live leagues with a dead one wedged
 // in it is how the site spent six weeks opening on a July tournament.
 const LEAGUES = [
   { id: "mls", name: "MLS", top: "MLS",
-    eyebrow: "engine adaptation · in season",
+    eyebrow: "engine adaptation",
     accent: "#d50032", dim: "rgba(213,0,50,0.35)", faint: "rgba(213,0,50,0.10)",
     ambient: "rgba(213,0,50,0.07)", modeMs: 600,
     logo: "/leagues/mls.svg", glyph: "soft",
@@ -69,15 +70,17 @@ const LEAGUES = [
     ambient: "rgba(255,75,68,0.07)", modeMs: 1000,
     logo: "/leagues/laliga.png", glyph: "soft",
     font: laligaFont,
-    tagline: "Crest coral. Fixtures, books and the table are live — the model stays dark until it earns approval." },
+    tagline: "Crest coral. Fixtures, books and the table, live." },
   { id: "ligamx", name: "Liga MX", top: "Liga MX",
-    eyebrow: "engine adaptation · apertura 2026 · in season",
+    eyebrow: "engine adaptation",
     accent: "#0fbe66", dim: "rgba(15,190,102,0.35)", faint: "rgba(15,190,102,0.10)",
     ambient: "rgba(15,190,102,0.07)", modeMs: 900,
     logo: "/leagues/ligamx.svg", glyph: "soft",
     font: ligamxFont,
-    tagline: "Eagle green. Two tournaments a year, open Kalshi books tonight — the model stays dark until it earns approval." },
+    tagline: "Eagle green. Two tournaments a year, each with its own table." },
 ];
+
+const LEAGUE_IDS = LEAGUES.map((l) => l.id);
 
 // Every league id with a real dashboard below. Kept beside the dispatch so
 // the two cannot drift. Every entry qualifies today; the set stays because
@@ -213,7 +216,6 @@ export default function LeagueCarousel() {
   const [fxOn, setFxOn] = useState(false);
   const [fxKey, setFxKey] = useState(0);
   const switching = useRef(false);
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const league = LEAGUES[leagueIdx];
   // curtain-up: play the landing league's transition once on page load.
   // ?league=<id> deep-links a mode (the match hubs' "back to board" links
@@ -294,14 +296,18 @@ export default function LeagueCarousel() {
   };
   const switchLeague = (delta: number) =>
     goLeague((leagueIdx + delta + LEAGUES.length) % LEAGUES.length);
+  // the board's own gesture and its guards: one finger, and never one that
+  // is scrolling a table sideways (lib/leagueSwipe)
+  const swipe = useLeagueSwipe({ enabled: true, slugs: LEAGUE_IDS,
+    picked: league.id, onPick: (id) => goLeague(LEAGUE_IDS.indexOf(id)) });
 
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid"
       style={{ "--accent": league.accent, "--accent-dim": league.dim,
                "--accent-faint": league.faint,
                "--accent-ambient": league.ambient } as CSSProperties}>
-      {/* one expression — next/head drops multi-child <title> at SSR */}
-      <Head><title>{`${league.name} Bet Suggester · namson.dev`}</title></Head>
+      <Seo title={`${league.name} Bet Suggester · namson.dev`} path="/trivela/leagues"
+        description="Fixtures, tables, Kalshi prices and, where a model runs, its shadow odds for MLS, the Premier League, La Liga and Liga MX. Observational, not advice." />
 
       <RouteProgress />
       <Toaster />
@@ -319,20 +325,7 @@ export default function LeagueCarousel() {
       {fxOn && <LeagueFX key={fxKey} id={league.id} />}
       {/* ============ MODE STAGE: the whole page is the cluster ============ */}
       <div className={`mode-stage ${swapClass}`}
-        onTouchStart={(e) => {
-          touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        }}
-        onTouchEnd={(e) => {
-          const t = touchStart.current;
-          touchStart.current = null;
-          if (!t) return;
-          const dx = e.changedTouches[0].clientX - t.x;
-          const dy = e.changedTouches[0].clientY - t.y;
-          // horizontal-dominant swipes only — vertical scroll stays free
-          if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-            switchLeague(dx < 0 ? 1 : -1);
-          }
-        }}>
+        {...swipe}>
       <div className="hero-ambient">
         <div className="mx-auto max-w-5xl px-5 pb-16 pt-20 sm:pt-24">
           {/* Title lockup */}

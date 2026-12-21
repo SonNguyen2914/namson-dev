@@ -138,6 +138,9 @@ export default function AllFriendlies() {
     count?: number; registry?: boolean; finishedHidden?: number;
     kalshiTradeable?: number | null; kalshiListed?: number | null;
   }>({});
+  // MISSING IS NOT ZERO: no count and no "nothing scheduled" until a read
+  // has answered.
+  const [read, setRead] = useState(false);
   const [kalshiOnly, setKalshiOnly] = useState<KalshiOnly[]>([]);
   const [err, setErr] = useState<string | null>(null);
   // Defaults to TRUE. Chronological order puts the obscure
@@ -166,6 +169,7 @@ export default function AllFriendlies() {
     }
     const d = await r.json();
     if (signal.aborted) return "stop";
+    setRead(true);
     setRows(d.fixtures || []);
     setKalshiOnly(d.kalshi_only || []);
     setMeta({ count: d.count, registry: d.kalshi_registry_read,
@@ -190,6 +194,8 @@ export default function AllFriendlies() {
   // ratings coverage rather than an absence of the match
   const bookNoRead = rows.filter(
     (r) => hasBook(r) && !r.strength?.available).length;
+  /** a count for a label, once there is one */
+  const counted = (n: number, sep = " · ") => (read ? `${sep}${n}` : "");
   // groupByDay wants {id, date}; the row travels alongside so the render
   // does not have to look it up again.
   const groups = groupByDay(shown.map((r) => ({
@@ -208,7 +214,9 @@ export default function AllFriendlies() {
 
       <div className="mt-4 flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-wide">
         <span className="text-ink-faint">
-          {meta.count ?? 0} upcoming · {ratedCount} with a strength read
+          {read
+            ? `${meta.count ?? rows.length} upcoming · ${ratedCount} with a strength read`
+            : "fixture counts not read"}
           {meta.finishedHidden
             ? ` · ${meta.finishedHidden} finished hidden` : ""}
           {meta.kalshiTradeable != null
@@ -222,12 +230,13 @@ export default function AllFriendlies() {
         <button onClick={() => setOnlyRated((v) => !v)}
           aria-pressed={onlyRated}
           aria-label={`rated or priced only — showing ${onlyRated
-            ? `rated or priced · ${shown.length}` : `all ${meta.count ?? 0}`}`}
+            ? `rated or priced${counted(shown.length)}`
+            : `all${counted(meta.count ?? rows.length, " ")}`}`}
           className={`rounded-md border px-2 py-1 ${onlyRated
             ? "border-accent/50 text-accent" : "border-line text-ink-faint"}`}>
           {onlyRated
-            ? `rated or priced · ${shown.length}`
-            : `all ${meta.count ?? 0}`}
+            ? `rated or priced${counted(shown.length)}`
+            : `all${counted(meta.count ?? rows.length, " ")}`}
         </button>
         {[1, 2, 4, 8].map((d) => (
           <button key={d} onClick={() => setDays(d)}
@@ -321,8 +330,11 @@ export default function AllFriendlies() {
         </div>
       ))}
       {!groups.length && !err && (
-        <p className="mt-4 rounded-xl border border-line px-4 py-6 text-center font-mono text-[11px] uppercase tracking-wide text-ink-faint">
-          no upcoming friendlies in this window
+        <p data-testid="friendlies-none"
+          className="mt-4 rounded-xl border border-line px-4 py-6 text-center font-mono text-[11px] uppercase tracking-wide text-ink-faint">
+          {!read ? "reading fixtures…"
+            : rows.length ? "no friendly in this window has a strength read or a book"
+              : "no upcoming friendlies in this window"}
         </p>
       )}
 

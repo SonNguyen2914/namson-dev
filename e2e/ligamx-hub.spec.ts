@@ -115,7 +115,8 @@ async function serve(page: Pg, overrides: {
   await page.route("**/api/ligamx/odds", (r) =>
     r.fulfill({ status: 200, contentType: "application/json",
                 body: JSON.stringify({ odds: [], shadow: true,
-                                       model_dark: true }) }));
+                                       model_dark: true,
+                                       model_state: "dark" }) }));
 }
 
 test.describe("Liga MX board", () => {
@@ -143,7 +144,7 @@ test.describe("Liga MX board", () => {
       await serve(page, { standings: { tables: [] } });
       await page.goto("/trivela?league=ligamx");
       await expect(
-        page.getByText(/no tournament has produced a result yet/i)
+        page.getByText(/the standings feed carried no table/i)
       ).toBeVisible();
     });
 

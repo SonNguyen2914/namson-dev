@@ -31,7 +31,7 @@
 //   - a stale book's numbers are visibly stale; an incomplete book shows
 //     no probabilities at all, and a below-$1 book shows the anomaly in
 //     words with nothing normalized.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { TZ, dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { CrestImage } from "./CrestImage";
@@ -139,14 +139,18 @@ export default function FriendliesDashboard() {
   // of skeleton-loading forever.
   const [notDeployed, setNotDeployed] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
-  // THE ONE-OFF READ: the week — fetched once per mount.
-  useEffect(() => {
+  // THE SLOW READ, every 5 minutes (2026-12-21), as on La Liga: the week.
+  // Still a poll rather than one read per mount, so a failed one is asked
+  // again, which is what the page says.
+  usePoll(async (signal) => {
     let alive = true;
-    fetch("/api/friendlies/schedule?days=7").then(j)
+    signal.addEventListener("abort", () => { alive = false; });
+    const { get, settled } = pollReads(signal);
+    get("/api/friendlies/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch(() => alive && setWeek({ s: "error" }));
-    return () => { alive = false; };
-  }, []);
+    return settled();
+  }, 5 * 60_000, []);
 
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
@@ -157,7 +161,9 @@ export default function FriendliesDashboard() {
     const { get, settled } = pollReads(signal);
     get("/api/friendlies/scoreboard")
       .then((r) => {
-        if (r.status === 404) { if (alive) setNotDeployed(true); return null; }
+        // set by every answer, so a later one that is not a 404 clears it
+        if (alive) setNotDeployed(r.status === 404);
+        if (r.status === 404) return null;
         return j(r);
       })
       .then((d) => { if (alive && d) { setToday(d.fixtures); setUnreachable(false); } })
@@ -361,7 +367,7 @@ export default function FriendliesDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>friendlies schedule feed unavailable — retrying every 60s</Empty>
+            <Empty>friendlies schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no club friendlies in the next seven days</Empty>
           ) : (
