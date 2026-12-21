@@ -97,6 +97,7 @@ import {
 } from "../lib/suggesterApi";
 import { useWatchedStrip } from "../lib/watchedStripFeed";
 import { clubColors } from "../lib/teamColors";
+import { CrestImage } from "./CrestImage";
 import ErrorBoundary from "./ErrorBoundary";
 import { ScoreAnnouncer } from "./ScoreAnnouncer";
 import { RowRead, hueOf } from "./PickerColumn";
@@ -441,10 +442,8 @@ function Crest({ name, fill, url }: {
   const code = codeOf(name);
   if (url && !broken) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img data-testid="live-crest" data-form="image" src={url} alt=""
-        onError={() => setBroken(true)}
-        className="h-[26px] w-[26px] flex-none object-contain" />
+      <CrestImage data-testid="live-crest" data-form="image" src={url} size={26}
+        onError={() => setBroken(true)} />
     );
   }
   return (

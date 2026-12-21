@@ -68,7 +68,7 @@ const WC26 = {
   eyebrow: "live model · kalshi markets",
   accent: "#f5c542", dim: "rgba(245,197,66,0.35)", faint: "rgba(245,197,66,0.10)",
   ambient: "rgba(245,197,66,0.07)", modeMs: 3200,
-  logo: "/leagues/wc26-official.png",
+  logo: "/leagues/wc26-official.webp",
   tracking: "0.025em",
 };
 

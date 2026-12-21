@@ -14,12 +14,13 @@
 //
 // A body that fails the check is answered `400 {"ok":false,
 // "error":"bad_request"}` and the backend is never called. Everything
-// else is lib/operatorRelay.ts: one header across (`x-admin-token`),
+// else is lib/operatorRelay.ts: `x-admin-token` across (and, for the
+// writes that raise risk, `x-trading-operator-secret` — writeHeaders),
 // status and body through unedited, a missing backend route as 404
 // `{"available":false}`, `Cache-Control: private, no-store`.
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
-  OPERATOR_BACKEND, OPERATOR_WRITE_PATHS, operatorHeaders, relayOperator,
+  OPERATOR_BACKEND, OPERATOR_WRITE_PATHS, relayOperator, writeHeaders,
 } from "../../../lib/operatorRelay";
 
 export const config = { api: { bodyParser: { sizeLimit: "2kb" } } };
@@ -84,7 +85,10 @@ export default async function handler(
   }
   return relayOperator(res, `${OPERATOR_BACKEND}${BACKEND_PATH}`, {
     method: "POST",
-    headers: { ...operatorHeaders(req), "content-type": "application/json" },
+    // promote / competition_on raise risk: the second factor too
+    // (writeHeaders); demote / competition_off go on the token alone
+    headers: { ...writeHeaders(req, BACKEND_PATH, p.payload.op),
+      "content-type": "application/json" },
     body: JSON.stringify(p.payload),
   }, "the careful switch");
 }

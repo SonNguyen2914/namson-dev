@@ -211,6 +211,16 @@ export const REGISTERED_SWALLOWS: Record<string, Swallow> = {
       "a non-2xx or unparseable answer is ever reported as a lift, or the "
       + "result line stops naming the status.",
   },
+  "careful:post-body-parse": {
+    finding:
+      "A refused careful switch whose body is not JSON is folded to null; "
+      + "the line still says the switch was refused with its HTTP status "
+      + "(the body is read only to spot the backend's second-factor 403, "
+      + "2026-12-20), and the switch is not flipped.",
+    closes_when:
+      "a refused or unparseable answer is ever shown as the switch "
+      + "flipped, or the line stops naming the status.",
+  },
   "killlift:post-no-answer": {
     finding:
       "A kill-lift POST that throws (network, abort) is NAMED in the result "

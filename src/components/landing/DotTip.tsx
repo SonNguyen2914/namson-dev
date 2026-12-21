@@ -8,8 +8,8 @@
 //
 // WHAT IT READS. Every dot on both planes carries `data-n` (the team as
 // the page prints it), `data-v` (its rating, as the baked field served
-// it), `data-c` (its competition's index into COMPS) and, when lit,
-// `data-lit`. Nothing here knows a rating: it reads the attribute the
+// it) and `data-c` (its competition's index into COMPS); the plane says
+// which competition is lit in `data-sel`. Nothing here knows a rating: it reads the attribute the
 // dot was drawn from, so the card cannot disagree with the dot.
 //
 // THE CARD IS DECORATION FOR A POINTER. It is `aria-hidden` and the
@@ -47,9 +47,9 @@ export default function DotTip({ stage, enabled }: {
     const cands = () => {
       if (!enabled) return [];
       const all = [...st.querySelectorAll<HTMLElement>("[data-n]")];
-      const lit = all.some((el) => el.dataset.lit != null);
+      const lit = st.querySelector<HTMLElement>("[data-sel]")?.dataset.sel;
       return all.filter((el) => el.style.visibility !== "hidden"
-        && (!lit || el.dataset.lit != null));
+        && (lit === undefined || el.dataset.c === lit));
     };
     const show = (x: number, y: number) => {
       let best: { el: HTMLElement; cx: number; cy: number; top: number } | null = null;

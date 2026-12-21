@@ -18,7 +18,7 @@
 // guard below catches the client-side navigations a config redirect does
 // not see.
 import Head from "next/head";
-import { Archivo, Baloo_2, Exo_2, Poppins } from "next/font/google";
+import { Baloo_2, Exo_2, Poppins } from "next/font/google";
 import { useRouter } from "next/router";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import MlsDashboard from "../../components/MlsDashboard";
@@ -32,10 +32,14 @@ import { NavChip, RouteProgress, Toaster, TopBar } from "../../components/chrome
 // Wordmark-adjacent faces: Exo 2 heavy italic for MLS's slanted crest
 // letters, Poppins for the Premier League's rounded geometric, Baloo 2
 // for LaLiga's rounded quirk, Archivo 800 for Liga MX's heavy geometric.
-const mlsFont = Exo_2({ weight: "800", style: "italic", subsets: ["latin"] });
-const eplFont = Poppins({ weight: "600", subsets: ["latin"] });
-const laligaFont = Baloo_2({ weight: "700", subsets: ["latin"] });
-const ligamxFont = Archivo({ weight: "800", subsets: ["latin"] });
+//
+// NOT PRELOADED (2026-12-21, review P5): one league is on screen at a
+// time, and a preload fetched all of them on every visit. Archivo is the
+// copy _app.tsx already bundles, not a second download of the same face.
+const mlsFont = Exo_2({ weight: "800", style: "italic", subsets: ["latin"], preload: false });
+const eplFont = Poppins({ weight: "600", subsets: ["latin"], preload: false });
+const laligaFont = Baloo_2({ weight: "700", subsets: ["latin"], preload: false });
+const ligamxFont = { className: "[font-family:var(--font-archivo)] font-extrabold" };
 
 // League "drive modes": each carries the primary color of its competition's
 // logo (tuned where needed so the accent reads on the near-black canvas).

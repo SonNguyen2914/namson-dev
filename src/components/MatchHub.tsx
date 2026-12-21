@@ -38,6 +38,7 @@ import { usePoll } from "../lib/usePoll";
 import ModelVsMarket from "./ModelVsMarket";
 import { FEE_NOT_MODELED, maxContractsForStake, orderCostDollars,
   unitFeeDollars } from "../lib/fee";
+import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
 import { Collapse, NavChip, TopBar, useScrollSpy } from "./chrome";
 import RatingsBlock from "./RatingsBlock";
@@ -1114,8 +1115,7 @@ function TeamBlock({ s, right, form }: {
     <div className={`flex min-w-0 items-center gap-3 ${
       right ? "flex-row-reverse text-right" : ""}`}>
       {s.logo && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={s.logo} alt="" className="h-10 w-10 shrink-0 object-contain" />
+        <CrestImage src={s.logo} size={40} eager />
       )}
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold text-ink-hi [font-family:var(--font-archivo)] [font-stretch:97%] sm:text-base">
