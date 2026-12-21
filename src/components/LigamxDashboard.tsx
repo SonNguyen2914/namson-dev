@@ -3,9 +3,9 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // Liga MX dashboard — split-season league surface (Jul 29, 2026).
 // Live ESPN fixtures/scores/standings for mex.1, Kalshi's real
 // KXLIGAMXGAME 3-way books (both sides shown — ask to buy, bid to
-// exit). The MODEL IS DARK: liga-mx-2026-v0 is unapproved, no odds
-// exist server-side, and this surface says so in words instead of
-// rendering a zero that could read as a forecast. SPLIT SEASONS:
+// exit). THE MODEL'S STATE IS READ, not assumed: the market section says
+// what the odds read answered (ModelStateNote), and no number is ever
+// drawn as a zero that could read as a forecast. SPLIT SEASONS:
 // Apertura and Clausura are separate tournaments with separate tables —
 // every standings table carries the tournament ESPN names, and the
 // header states which tournament is being served.
@@ -14,6 +14,7 @@ import { useState } from "react";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
+import { ModelStateNote, modelStateOf, type ModelState } from "./ModelStateNote";
 import { BookGrid, unavailableOf, type GameBook, type UnavailableBook } from "./BookCard";
 
 type Side = { name?: string; short?: string; abbrev?: string; logo?: string;
@@ -56,6 +57,7 @@ export default function LigamxDashboard() {
   // number for this fixture", which a failed read produced for every
   // fixture at once.
   const [odds, setOdds] = useState<Load<Record<string, OddsRow>>>({ s: "loading" });
+  const [modelState, setModelState] = useState<ModelState>("loading");
   const [tournament, setTournament] = useState<Tournament>(null);
 
   // THE SLOW READS, every 5 minutes (2026-12-21), as on La Liga: the week and the table.
@@ -96,7 +98,12 @@ export default function LigamxDashboard() {
         const map: Record<string, OddsRow> = {};
         for (const o of d.odds ?? []) map[o.espn_event_id] = o;
         setOdds({ s: "ok", d: map });
-      }).catch(() => alive && setOdds({ s: "error" }));
+        setModelState(modelStateOf(d.model_state));
+      }).catch(() => {
+        if (!alive) return;
+        setOdds({ s: "error" });
+        setModelState("unavailable");
+      });
     return settled();
   }, 60000, []);
 
@@ -173,12 +180,10 @@ export default function LigamxDashboard() {
             </span>
           </h2>
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
-            Raw exchange prices only. liga-mx-2026-v0 is <em>dark</em> —
-            scaffolded but unapproved, so no model number exists or
-            renders anywhere on this surface until it earns approval
-            through prospective evaluation. Nothing here is a
-            recommendation, and real-money signals are disabled
-            server-side.
+            Raw exchange prices.{" "}
+            <ModelStateNote state={modelState} version="liga-mx-2026-v0" />{" "}
+            Nothing here is a recommendation, and real-money signals are
+            disabled server-side.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>

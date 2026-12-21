@@ -69,14 +69,14 @@ const LEAGUES = [
     ambient: "rgba(255,75,68,0.07)", modeMs: 1000,
     logo: "/leagues/laliga.png", glyph: "soft",
     font: laligaFont,
-    tagline: "Crest coral. Fixtures, books and the table are live — the model stays dark until it earns approval." },
+    tagline: "Crest coral. Fixtures, books and the table, live." },
   { id: "ligamx", name: "Liga MX", top: "Liga MX",
     eyebrow: "engine adaptation",
     accent: "#0fbe66", dim: "rgba(15,190,102,0.35)", faint: "rgba(15,190,102,0.10)",
     ambient: "rgba(15,190,102,0.07)", modeMs: 900,
     logo: "/leagues/ligamx.svg", glyph: "soft",
     font: ligamxFont,
-    tagline: "Eagle green. Two tournaments a year, each with its own table — the model stays dark until it earns approval." },
+    tagline: "Eagle green. Two tournaments a year, each with its own table." },
 ];
 
 // Every league id with a real dashboard below. Kept beside the dispatch so

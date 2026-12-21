@@ -28,6 +28,7 @@ import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchd
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
+import { ModelStateNote, modelStateOf, type ModelState } from "./ModelStateNote";
 import { BookGrid, unavailableOf, type GameBook, type UnavailableBook } from "./BookCard";
 
 type Side = { name?: string; short?: string; abbrev?: string; logo?: string;
@@ -170,6 +171,12 @@ export default function LaligaDashboard() {
   const showDayLabels = days.length > 1 || !allToday;
   const dark = model?.model_state === "dark" || model?.model_dark
     || status?.model_dark;
+  // the odds read's own word; the status read stands in for "dark" only
+  const modelState: ModelState = odds.s === "loading" ? "loading"
+    : dark ? "dark" : modelStateOf(model?.model_state);
+  const stateNote = status?.model_dark_note || (dark
+    ? "No odds render until an approval is earned through the evaluation "
+      + "ladder on real results." : null);
   const blockers = status?.counts?.blockers ?? [];
   const nr = model?.no_runs_reason;
   // A FAILED ODDS READ IS NOT AN ABSENT PREDICTION. The map is handed
@@ -210,13 +217,15 @@ export default function LaligaDashboard() {
                 ? "Approved, no runs yet"
                 : model?.model_state === "approved"
                   ? "Approved · shadow"
-                  : "State unavailable"}
+                  : modelState === "loading"
+                    ? "Reading the model's state"
+                    : "State unavailable"}
           </h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-ink-low">
-            {status?.model_dark_note
-              || "No odds render until an approval is earned through the "
-               + "evaluation ladder on real 2026-27 results."}
-          </p>
+          {stateNote && (
+            <p className="max-w-2xl text-sm leading-relaxed text-ink-low">
+              {stateNote}
+            </p>
+          )}
           {blockers.length > 0 && (
             <ul className="mt-4 flex flex-wrap gap-2">
               {blockers.map((b) => (
@@ -307,14 +316,8 @@ export default function LaligaDashboard() {
             </span>
           </h2>
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
-            {/* JSX strips the leading space of a text chunk that follows
-                an element, so the dash needs an explicit one or it renders
-                as "dark— it has". */}
-            Raw exchange prices. laliga-2026-v0 is <em>dark</em>{" "}— it has
-            no approval decision, so no model number renders anywhere on
-            this board. A model earns its way onto the page through
-            prospective validation, the way MLS&apos;s did; until then
-            the absence of a prediction is shown as exactly that.
+            Raw exchange prices.{" "}
+            <ModelStateNote state={modelState} version="laliga-2026-v0" />{" "}
             Real-money signals are disabled server-side.
           </p>
           {books.s === "loading" ? (

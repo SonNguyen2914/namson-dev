@@ -222,3 +222,31 @@ for (const c of NONE) {
       await expect(page.getByText(/^1 upcoming/)).toBeVisible();
     });
 }
+
+// ------------------- 7. the model paragraph follows the state that was read
+
+for (const [league, version] of [["laliga", "laliga-2026-v0"],
+                                 ["ligamx", "liga-mx-2026-v0"]]) {
+  const CASES: [string, ReturnType<typeof json>, RegExp][] = [
+    ["dark", json({ odds: [], model_state: "dark" }),
+      new RegExp(`${version} is dark — unapproved`)],
+    ["approved", json({ odds: [], model_state: "approved" }),
+      new RegExp(`Any model number shown beside them is ${version} shadow output`)],
+    ["approved_no_runs", json({ odds: [], model_state: "approved_no_runs" }),
+      new RegExp(`${version} is approved for shadow collection`)],
+    ["failed", OFFLINE, /model's state could not be read/],
+  ];
+  for (const [name, odds, says] of CASES) {
+    test(`${league}: a ${name} model read is what the market section says`,
+      async ({ page }) => {
+        await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
+        await page.route(`**/api/${league}/odds`, (r) => r.fulfill(odds));
+        await page.goto(`/trivela/leagues?league=${league}`);
+        const stage = page.locator(".mode-stage");
+        await expect(stage).toContainText(says);
+        if (name !== "dark") {
+          await expect(stage).not.toContainText(/is dark|stays dark|until it earns/);
+        }
+      });
+  }
+}

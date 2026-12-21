@@ -115,7 +115,8 @@ async function serve(page: Pg, overrides: {
   await page.route("**/api/ligamx/odds", (r) =>
     r.fulfill({ status: 200, contentType: "application/json",
                 body: JSON.stringify({ odds: [], shadow: true,
-                                       model_dark: true }) }));
+                                       model_dark: true,
+                                       model_state: "dark" }) }));
 }
 
 test.describe("Liga MX board", () => {
