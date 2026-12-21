@@ -474,7 +474,8 @@ export async function proxy(
  *  stale for 10 more minutes while ONE request revalidates it.
  *
  *  ONLY THE ROUTES NAMED HERE, ONLY UNDATED, ONLY ANONYMOUS, ONLY A 200.
- *  A `date` board is a different question; a request carrying a cookie, an
+ *  A `date` board is a different question (no route takes the key today, and
+ *  if one ever does it is not held); a request carrying a cookie, an
  *  Authorization or an operator token is never cached even though this
  *  proxy forwards none of them; an error is never cached, so a 503 is
  *  not replayed for a minute after the backend recovered. Admin, ops,
@@ -1258,9 +1259,9 @@ export const QUERY_KEYS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/^comp\/[a-z][a-z-]{1,20}\/drift$/, ["event", "hours"]],
   [/^picker\/board$/, ["days", "leagues"]],
   [/^picker\/review$/, ["back", "leagues", "shots"]],
-  // a dated championships board is counted against its caller by the
-  // backend (`_dated_charged`) and never held at the edge
-  [/^championships\/board$/, ["days", "date"]],
+  // no `date`: the site never asks for a dated board, and each date would
+  // be a build of its own that no cache holds
+  [/^championships\/board$/, ["days"]],
   [/^championships\/review$/, ["back"]],
   [/^board\/soon$/, ["days"]],
 ];
@@ -1314,8 +1315,6 @@ export function queryBreach(route: string, query: string): string | null {
       if (b && (Number(value) < b[0] || Number(value) > b[1]))
         return `\`${key}\` must be between ${b[0]} and ${b[1]}`;
     }
-    if (key === "date" && !/^\d{8}$/.test(value))
-      return "`date` must be YYYYMMDD";
     if (values[key] && !values[key].includes(value))
       return `\`${key}\` is not a value this site asks for`;
   }

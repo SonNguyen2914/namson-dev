@@ -123,7 +123,7 @@ test.describe("S1: a route takes its own query keys and no others", () => {
     "picker/board?days=8&leagues=uel", "picker/board?days=8&leagues=eflcup,ucl",
     "picker/board?days=8&leagues=", "picker/board?days=9", "picker/board?days=08",
     "picker/board?=1", "picker/review?back=30", "picker/review?back=8&shots=1",
-    "championships/board?days=7", "championships/board?days=8&date=today",
+    "championships/board?days=7", "championships/board?days=8&date=20261221",
     "championships/review?back=8&date=20261221",
     "board/soon?days=4&_=17", "mls/schedule?days=7&cb=1", "mls/standings?days=7",
     "epl/scoreboard?t=1", "field/leagues?v=2", "site/stats?x=1",
@@ -350,7 +350,6 @@ test.describe("P3: slow-changing public reads may be held at the edge", () => {
     "live-performance/401878768", "epl/scoreboard", "epl/markets",
     "epl/markets/discovery", "epl/odds", "laliga/status",
     "friendlies/fixtures?days=2", "news/fixture/401878768",
-    "championships/board?days=8&date=20261221",
   ];
   for (const path of LIVE_READS) {
     test(`${path} is never held`, async () => {

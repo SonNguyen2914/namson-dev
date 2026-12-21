@@ -48,10 +48,18 @@ test.describe("the edge may hold a public board read", () => {
     expect(r.headers()["cache-control"] ?? "").not.toMatch(/s-maxage/);
   });
 
-  test("a dated read, a cookie, a token or another route is never held",
+  test("a dated read is refused, and nothing holds the refusal",
+    async ({ request }) => {
+      const r = await request.get(
+        "/api/championships/board?days=8&date=20261115&__standin_delay_ms=0");
+      expect(r.status()).toBe(400);
+      expect((await r.json()).reason).toBe("invalid_parameter");
+      expect(r.headers()["cache-control"] ?? "").not.toMatch(/s-maxage/);
+    });
+
+  test("a cookie, a token or another route is never held",
     async ({ request }) => {
       const cases: Array<[string, Record<string, string>]> = [
-        ["/api/championships/board?days=8&date=20261115", {}],
         ["/api/championships/board?days=8", { cookie: "a=b" }],
         ["/api/championships/board?days=8", { authorization: "Bearer x" }],
         ["/api/championships/board?days=8", { "x-admin-token": "x" }],
