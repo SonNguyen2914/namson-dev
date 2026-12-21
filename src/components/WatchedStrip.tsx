@@ -1274,7 +1274,8 @@ function GateNotice({ r }: { r: WatchedStripRefusal }) {
   const kind = gated ? (r.sentToken ? "token_refused" : "needs_token")
     : r.status === 404 ? "no_route"
     : r.code === "proxy_body_unreadable" ? "body_unreadable"
-    : r.status == null || r.code === "proxy_unreachable" ? "unreachable"
+    : r.status == null || r.code === "proxy_unreachable"
+      || r.code === "backend_unreachable" ? "unreachable"
     : "unexpected_status";
   const headline =
     kind === "needs_token"

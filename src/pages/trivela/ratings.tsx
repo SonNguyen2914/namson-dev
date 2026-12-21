@@ -35,7 +35,7 @@
 //
 // NOTHING HERE IS A RECOMMENDATION, and the page adds no verb the reader
 // could act on. It shows; it does not decide.
-import Head from "next/head";
+import Seo from "../../components/Seo";
 import { useRouter } from "next/router";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -300,11 +300,8 @@ export default function FieldPage() {
 
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head>
-        <title>The field, at the pinned pass · namson.dev</title>
-        <meta name="description"
-          content="Every current-season club of the eight board leagues on one cross-league scale, and the three cup fields one table each — with bridges, 95% intervals and tier sets." />
-      </Head>
+      <Seo title="The field, at the pinned pass · namson.dev" path="/trivela/ratings"
+        description="Every current-season club of the eight board leagues on one cross-league scale, and the three cup fields one table each — with bridges, 95% intervals and tier sets." />
       <RouteProgress />
       <TopBar left={<ArchiveMenu />} title="the field">
         <NavChip href="/trivela">board</NavChip>

@@ -26,6 +26,7 @@
 // that the backend records either as a removal or as a REFUSAL, and a
 // refusal is a 200 with `recorded: true`. This route never rewrites
 // that into an error.
+import { relayOffline } from "../../../../lib/backendOffline";
 import type { NextApiRequest, NextApiResponse } from "next";
 import { reach, readJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
@@ -134,6 +135,7 @@ export default async function handler(
       });
     }
     const rr = rg.res;
+    if (relayOffline(res, rr)) return;
     if (!rr.ok) {
       return res.status(rr.status === 404 ? 404 : 502).json({
         error: `event ${eventId} did not resolve to a live-plane fixture `
@@ -192,6 +194,7 @@ export default async function handler(
       });
     }
     const wr = wg.res;
+    if (relayOffline(res, wr)) return;
     const wp = await readJson(wr);
     const raw = wp.raw ?? "";
     // The resolved identity rides BESIDE the backend's own bytes so the

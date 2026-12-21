@@ -27,7 +27,7 @@
 // none (W1.4).
 import { TZ } from "../lib/matchday";
 import dynamic from "next/dynamic";
-import Head from "next/head";
+import Seo, { useCanonicalPath } from "./Seo";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
 import AnalystPanel from "./analyst/AnalystPanel";
@@ -541,13 +541,15 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
     ...(cfg.suggestion ? ["card"] : []),
     "prediction", "strategy", "markets", "stats"]);
 
+  const canonical = useCanonicalPath();
+  const docTitle = m ? (!notPlayed && m.home.score != null && m.away.score != null
+      ? `${m.home.abbrev} ${m.home.score}–${m.away.score} ${m.away.abbrev} · ${cfg.tag}`
+      : `${m.home.abbrev} vs ${m.away.abbrev} · ${cfg.tag}`) : `${cfg.tag} match`;
+
   return (
     <div style={cfg.accentVars} className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head><title>
-        {m ? (!notPlayed && m.home.score != null && m.away.score != null
-          ? `${m.home.abbrev} ${m.home.score}–${m.away.score} ${m.away.abbrev} · ${cfg.tag}`
-          : `${m.home.abbrev} vs ${m.away.abbrev} · ${cfg.tag}`) : `${cfg.tag} match`}
-      </title></Head>
+      <Seo title={docTitle} path={canonical}
+        description={`${m ? `${m.home.name} v ${m.away.name}` : `One ${cfg.tag} match`}: live score, line-ups, Kalshi prices and, where a model runs, its shadow output. Observational, not advice.`} />
 
       <TopBar back={cfg.back ?? {
           href: `/trivela/leagues?league=${cfg.boardQuery}`,

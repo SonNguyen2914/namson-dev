@@ -49,7 +49,7 @@
 //     are not drawn, and the note under the bracket says so.
 // Refresh-all, Watch / Unwatch and every other write are gone with them:
 // an archive has nothing to refresh and nothing to declare.
-import Head from "next/head";
+import Seo from "../../components/Seo";
 import { Anton } from "next/font/google";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import BracketView, { WC26_CHAMPION } from "../../components/BracketView";
@@ -151,8 +151,8 @@ export default function WC26Archive() {
       style={{ "--accent": WC26.accent, "--accent-dim": WC26.dim,
                "--accent-faint": WC26.faint,
                "--accent-ambient": WC26.ambient } as CSSProperties}>
-      {/* one expression — next/head drops multi-child <title> at SSR */}
-      <Head><title>{`${WC26.name} Bet Suggester · namson.dev`}</title></Head>
+      <Seo title={`${WC26.name} Bet Suggester · namson.dev`} path="/trivela/wc26"
+        description="The 2026 World Cup, archived: the bracket, every match and what the model and the market said before each one. Not advice." />
 
       <RouteProgress />
       <TopBar left={<ArchiveMenu current="wc26" />}

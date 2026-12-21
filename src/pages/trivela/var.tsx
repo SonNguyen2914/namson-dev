@@ -16,7 +16,7 @@
 //
 // DECISION SAFETY (AGENTS.md §2): analysis, never advice. Every surface
 // here carries the label, and nothing on it is wired to an order.
-import Head from "next/head";
+import Seo from "../../components/Seo";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
@@ -101,10 +101,8 @@ export default function VarPage() {
 
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head>
-        <title>Trivela VAR · namson.dev</title>
-        <meta name="description" content="Trivela VAR (Verified Analyst Read): an AI soccer analyst that explains Trivela's match predictions in plain English. Every number goes to VAR: each one is checked against Trivela's data." />
-      </Head>
+      <Seo title="Trivela VAR · namson.dev" path="/trivela/var"
+        description="Trivela VAR (Verified Analyst Read): an AI soccer analyst that explains Trivela's match predictions in plain English. Every number goes to VAR: each one is checked against Trivela's data." />
       <TopBar back={{ href: "/trivela", label: "board" }} title="var" />
 
       <main className="mx-auto max-w-5xl px-5 pb-24 pt-10">

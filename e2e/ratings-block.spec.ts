@@ -266,6 +266,19 @@ for (const width of [375, 1280]) {
   });
 }
 
+test("collection off is asked again, and a reading that arrives replaces it",
+  async ({ page }) => {
+    await page.clock.install();
+    const { block } = await openHub(page, { status: 404,
+      body: { detail: `no live-performance record for event ${EVENT}` } });
+    await expect(block.getByTestId("ratings-off")).toBeVisible();
+    await page.route(`**/api/live-performance/${EVENT}`, (r) =>
+      r.fulfill(json(perf())));
+    await page.clock.runFor(61_000);
+    await expect(block.getByTestId("ratings-home")).toBeVisible();
+    await expect(block.getByTestId("ratings-off")).toHaveCount(0);
+  });
+
 test("the block is not on a hub before kickoff", async ({ page }) => {
   await page.route("**/api/card/**", (r) =>
     r.fulfill(json({ detail: "not served in this spec" }, 404)));

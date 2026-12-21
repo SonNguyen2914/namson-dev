@@ -138,7 +138,7 @@ test.describe("La Liga hub", () => {
       await serve(page);
       await page.goto("/trivela?league=laliga");
       await expect(
-        page.getByText(/no standings yet.*season kicks off/i)
+        page.getByText(/no standings yet.*no match has been played/i)
       ).toBeVisible();
       // no standings table may exist (the fixture list is a list, not
       // a table — so an accidental zero-row TABLE is detectable)
@@ -161,13 +161,14 @@ test.describe("La Liga hub", () => {
       await expect(page.getByText(/\bTAKE\b/)).toHaveCount(0);
     });
 
-  test("books empty state carries the probe's verified answer",
+  test("no open books is said plainly, with no claim about the season",
     async ({ page }) => {
       await serve(page);
       await page.goto("/trivela?league=laliga");
       await expect(
-        page.getByText(/kalshi lists the KXLALIGAGAME series but no 2026-27 events yet/i)
+        page.getByText(/no open la liga books right now/i)
       ).toBeVisible();
+      await expect(page.getByText(/no 2026-27 events yet/i)).toHaveCount(0);
     });
 
   test("fixture card shows WHEN it kicks off and accented names intact",
