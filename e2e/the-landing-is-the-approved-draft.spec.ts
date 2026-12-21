@@ -11,8 +11,8 @@ import type { Page } from "@playwright/test";
    this spec is the same checks mapped onto the React components, where
    class names are hashed and the stable hooks are roles, ids and data-
    attributes: tabs `role=tab` in the "Competitions" tablist, panels
-   `#cp1..#cp12`, dots `[data-c]` with `data-lit` when their competition
-   is lit, the hover card `role=tooltip`.
+   `#cp1..#cp12`, dots `[data-c]`, lit when their plane's `data-sel` is
+   that same competition (P6, 2026-12-21; it was a `data-lit` per dot), the hover card `role=tooltip`.
 
    Hermetic: the page's one read (/api/site/stats) is answered here; the
    field, nations and derby are baked. Nothing reads a board route. */
@@ -38,12 +38,14 @@ async function open(page: Page) {
 const state = (page: Page) => page.evaluate(() => {
   const club = document.querySelector('[role=img][aria-label^="Club plane"]')!;
   const nat = document.querySelector('[role=img][aria-label^="National plane"]')!;
+  const litIn = (plane: Element) => plane.querySelectorAll(
+    `[data-n][data-c="${(plane as HTMLElement).dataset.sel ?? "none"}"]`).length;
   const pp = [...document.querySelectorAll("button[data-state]")][0] as HTMLElement;
   return {
     sel: document.querySelector('[role=tablist][aria-label=Competitions] [aria-selected=true]')!.textContent,
     pp: pp.textContent, ppState: pp.dataset.state,
-    lit: club.querySelectorAll("[data-c][data-lit]").length,
-    natLit: nat.querySelectorAll("[data-c][data-lit]").length,
+    lit: litIn(club),
+    natLit: litIn(nat),
     panel: document.querySelector("[role=tabpanel]:not([inert]) h2")!.textContent,
   };
 });
@@ -103,8 +105,8 @@ test("hover a dot: its team and its Elo, read from the dot itself", async ({ pag
   await page.getByRole("tab", { name: "La Liga", exact: true }).click();
   await page.waitForTimeout(1_700);
   const dot = await page.evaluate(() => {
-    const el = [...document.querySelectorAll<HTMLElement>(
-      '[role=img][aria-label^="Club plane"] [data-c][data-lit]')]
+    const club = document.querySelector<HTMLElement>('[role=img][aria-label^="Club plane"]')!;
+    const el = [...club.querySelectorAll<HTMLElement>(`[data-c="${club.dataset.sel}"]`)]
       .find((e) => e.style.visibility !== "hidden" && e.getBoundingClientRect().width > 0)!;
     const r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2, n: el.dataset.n!, v: Number(el.dataset.v) };
