@@ -26,7 +26,9 @@ const warmCards = () => {
 };
 
 /* Until the code is here the tail says what it already says while the
-   rows are out (`review-loading`), word for word. */
+   rows are out, word for word. The MARKER differs: `review-loading` is
+   the DATA still out, `review-code-loading` is the rows in hand and only
+   the card's code missing, so a wait that sticks says which one stuck. */
 const ReviewCards = dynamic(loadCards, {
   loading: ({ error }) => error ? (
     <p data-testid="review-code-error"
@@ -34,7 +36,7 @@ const ReviewCards = dynamic(loadCards, {
       The finished cards could not be loaded. Reload the page to try again.
     </p>
   ) : (
-    <p data-testid="review-loading"
+    <p data-testid="review-code-loading"
       className="mt-3 font-mono text-[11px] text-ink-faint">
       reading the last {DEFAULT_BACK} days…
     </p>
