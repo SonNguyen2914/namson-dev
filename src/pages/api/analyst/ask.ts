@@ -8,7 +8,7 @@
 // 404 unless ANALYST_ENABLED=true. The site's only Analyst POST, and a
 // site route, not a backend proxy: nothing here is forwarded anywhere.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { analystEnabled, isLoadError, loadMatch, runAsk } from "../../../lib/analyst/analyst";
+import { analystEnabled, forVisitor, isLoadError, loadMatch, runAsk } from "../../../lib/analyst/analyst";
 import {
   allowAsk, ASK_CAP_MESSAGE, BUDGET_MESSAGE, takeDailyCall,
 } from "../../../lib/analyst/limits";
@@ -43,5 +43,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const out = await runAsk(sheet, q, undefined, { charge: () => takeDailyCall(), deadlineAt });
   if (out.budgetSpent) return res.status(429).json({ error: BUDGET_MESSAGE });
   if (!out.ok) noteError("ask", out.fallbackReason ?? "the reply could not be used");
-  return res.status(200).json(out);
+  return res.status(200).json(forVisitor(out));
 }
