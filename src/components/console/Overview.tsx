@@ -7,7 +7,7 @@
 // carry a class tag (ACCT / AGENT).
 import type { ReactNode } from "react";
 import {
-  BADGES, KILL_UNREAD_WORDS, type AttentionItem, type Severity, holdInForce, killUnread, tickSummary,
+  BADGES, DRAWDOWN_FIRST, KILL_UNREAD_WORDS, type AttentionItem, type Severity, holdInForce, killUnread, tickSummary,
 } from "../../lib/consoleModel";
 import { compLabel, isObj, liveTotals, num, str } from "../../lib/tradingConsole";
 import { TradingKillLift } from "../TradingKillLift";
@@ -130,7 +130,7 @@ export function SafetyPanel({ d, now, token, bumpStatus, triggers, emergency, on
         <SafetyCell testid="safety-halt" label="Loss halt"
           value={halted ? (str(halt?.reason) ?? "ACTIVE").replace(/_/g, " ") : halt?.active === false ? "None" : "Not stated"}
           state={halted ? "bad" : halt?.active === false ? "info" : "warn"}
-          inline={halted ? <>since {when(halt?.since)}</> : undefined}
+          inline={halted ? <>since {when(halt?.since)}{halt?.reason === "drawdown_halt" ? <span className="block">{DRAWDOWN_FIRST}.</span> : null}</> : undefined}
           sub={halted ? <>re-arm: {str(halt?.rearm) ?? "not sent"}</> : "daily loss or drawdown"} />
         <SafetyCell testid="safety-env" label="Environment" value={(str(d.env) ?? "not stated").toUpperCase()}
           state="info" sub={<>strategy <Tech>{str(d.strategy) ?? DASH}</Tech></>} />

@@ -321,6 +321,8 @@ export function tickSummary(status: Obj | null, c: Candidates | null): TickSumma
 export function killUnread(d: Obj): boolean {
   return d.kill === true && d.kill_unreadable === true && str(d.kill_until) === null;
 }
+/** before anyone lifts a drawdown halt after an outage */
+export const DRAWDOWN_FIRST = "Check that every settled market is counted before lifting it";
 export const KILL_UNREAD_WORDS = "Nobody pressed it: the trader could not read the kill switch from its database,"
   + " so it cancels its own orders and places nothing. It clears by itself on the first tick that can read it;"
   + " lifting the kill does not help.";
@@ -351,7 +353,7 @@ const HOLD: Record<string, Omit<TickHold, "code">> = {
   fill_gap_open: { value: "CATCHING UP", severity: "warning",
     title: "Not trading yet: reading the fills made while the app was off",
     detail: "Its own orders are cancelled and nothing is placed until they are all read."
-      + " Normal for the first few minutes after a restart. If it lasts longer, Kalshi is refusing the reads."
+      + " Normal for the first few minutes after a restart; over 10 minutes is not, and usually means Kalshi is refusing the reads."
       + TOO_HIGH },
   pnl_unreadable: { value: "CATCHING UP", severity: "warning",
     title: "Not trading yet: the trader's own P&L is not complete",
@@ -493,7 +495,8 @@ export function attention(i: AttentionInput): AttentionItem[] {
     if (halt?.active === true) {
       push({ id: "halt", severity: "critical", subsystem: "safety",
         title: `Trading halted — ${str(halt.reason) ?? "reason not sent"}`,
-        detail: str(halt.rearm) ?? undefined, at: str(halt.since),
+        detail: halt.reason === "drawdown_halt" ? `${DRAWDOWN_FIRST} · ${str(halt.rearm) ?? "re-arm not sent"}`
+          : str(halt.rearm) ?? undefined, at: str(halt.since),
         link: { view: "overview", params: { focus: "safety" } } });
     }
     if (d.enabled === false) {

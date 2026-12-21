@@ -280,3 +280,10 @@ test("before the first tick the live feed is not called healthy from last week's
   await expect(page.getByTestId("rail-feed")).toContainText("NOT READ YET");
   await expect(page.getByTestId("rail-inplay")).not.toContainText("ACTIVE");
 });
+
+test("a drawdown halt says to check the settled markets before how to lift it", async ({ page }) => {
+  await open(page, () => ({ body: st({ last_tick: tick(-0.1, "halted"), drawdown: { used: "25.40", limit: "25" },
+    halt: { active: true, reason: "drawdown_halt", since: at(-3), rearm: "change TRADING_REARM_TOKEN" } }) }));
+  await expect(page.getByTestId("safety-halt")).toContainText("Check that every settled market is counted before lifting it");
+  await expect(page.locator('[data-testid="attention-item"][data-id="halt"]')).toContainText(/Check that every settled market.*TRADING_REARM_TOKEN/);
+});
