@@ -117,6 +117,37 @@ test.describe("S1: a route takes its own query keys and no others", () => {
     }
   });
 
+  /** What the e2e specs ask and the site does not: refused on an app the
+   *  harness did not start, which is every deployment. */
+  const HARNESS_ONLY = [
+    "mls/schedule?days=7&__holdout_probe=1",
+    "picker/board?days=2", "picker/board?days=8&leagues=mls",
+    "picker/review?back=1", "picker/review?back=7",
+    "picker/review?back=8&leagues=mls", "picker/review?back=8&shots=false",
+  ];
+  test("the harness's keys and values pass only under its own variable",
+    async () => {
+      const was = process.env.SUGGESTER_E2E_QUERY_KEYS;
+      try {
+        for (const [value, status] of [["on", 200], ["1", 400], ["", 400]] as const) {
+          process.env.SUGGESTER_E2E_QUERY_KEYS = value;
+          for (const path of HARNESS_ONLY) {
+            expect((await league(path)).status, `${path} under "${value}"`)
+              .toBe(status);
+          }
+        }
+        // and it opens nothing else
+        process.env.SUGGESTER_E2E_QUERY_KEYS = "on";
+        for (const path of ["picker/board?days=3", "picker/board?days=8&shots=true",
+                            "picker/review?back=8&shots=1", "mls/schedule?cb=1"]) {
+          expect((await league(path)).status, path).toBe(400);
+        }
+      } finally {
+        if (was === undefined) delete process.env.SUGGESTER_E2E_QUERY_KEYS;
+        else process.env.SUGGESTER_E2E_QUERY_KEYS = was;
+      }
+    });
+
   const REFUSED = [
     "picker/board?days=8&x=1", "picker/board?days=8&date=20261221",
     "picker/board?days=8&leagues=ucl&leagues=mls",
@@ -129,8 +160,7 @@ test.describe("S1: a route takes its own query keys and no others", () => {
     "epl/scoreboard?t=1", "field/leagues?v=2", "site/stats?x=1",
     "comp/ucl/match/401915416?x=1", "comp/ucl/ratings?days=1",
     "friendlies/fixtures/12345?x=1",
-    // the harness's own keys, on an app not started by the harness
-    "mls/schedule?days=7&__holdout_probe=1",
+    ...HARNESS_ONLY,
   ];
   for (const path of REFUSED) {
     test(`refuses ${path}, asking no backend`, async () => {

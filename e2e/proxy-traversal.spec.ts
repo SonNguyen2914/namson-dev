@@ -119,7 +119,7 @@ test.describe("proxy traversal", () => {
       expect(queryBreach("mls/schedule", "days=36500")).not.toBeNull();
       expect(queryBreach("mls/schedule", "days=7")).toBeNull();
       expect(queryBreach("picker/review", "back=99999")).not.toBeNull();
-      expect(queryBreach("picker/review", "back=7&leagues=mls")).toBeNull();
+      expect(queryBreach("picker/review", "back=8&leagues=ucl")).toBeNull();
       expect(queryBreach("mls/schedule", "days=1&days=99")).not.toBeNull();
       expect(queryBreach("comp/ucl/fixtures", "days=3")).toBeNull();
       expect(queryBreach("comp/ucl/fixtures", "days=61")).not.toBeNull();

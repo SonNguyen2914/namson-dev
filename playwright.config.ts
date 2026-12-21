@@ -131,7 +131,8 @@ export default defineConfig({
       // when the app is talking to anything else.
       reuseExistingServer: !process.env.CI,
       // SUGGESTER_E2E_QUERY_KEYS lets the harness's own `__holdout_*` and
-      // `__standin_*` parameters past the proxy's query allowlist
+      // `__standin_*` parameters, and the few board values only the specs
+      // ask (HARNESS_QUERY_VALUES), past the proxy's query allowlist
       // (suggesterProxy.queryBreach). It is set nowhere else.
       env: { SUGGESTER_BACKEND_URL: BACKEND, SUGGESTER_E2E_QUERY_KEYS: "on" },
     },

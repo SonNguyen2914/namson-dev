@@ -1258,7 +1258,7 @@ export const QUERY_KEYS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/^comp\/[a-z][a-z-]{1,20}\/fixtures$/, ["days", "season"]],
   [/^comp\/[a-z][a-z-]{1,20}\/drift$/, ["event", "hours"]],
   [/^picker\/board$/, ["days", "leagues"]],
-  [/^picker\/review$/, ["back", "leagues", "shots"]],
+  [/^picker\/review$/, ["back", "leagues"]],
   // no `date`: the site never asks for a dated board, and each date would
   // be a build of its own that no cache holds
   [/^championships\/board$/, ["days"]],
@@ -1270,26 +1270,34 @@ export const QUERY_KEYS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
  *  board build on the backend, so these four routes answer the questions
  *  the site asks and no others. `leagues` is the Cups tab's list and the
  *  two narrowed pages (`/trivela/ucl`, `/trivela/efl-cup`); the windows are
- *  DEFAULT_DAYS. The rest is what the e2e specs ask through the real proxy:
- *  2 days, 1 and 7 back, `mls`, `shots`.
- *  e2e/proxy-hardening.spec.ts reads the pages and holds the two equal. */
-const BOARD_LEAGUES = ["ucl", "eflcup", CUP_BOARD_COLUMNS.join(","), "mls"];
+ *  DEFAULT_DAYS. e2e/proxy-hardening.spec.ts reads the pages and holds the
+ *  two equal. What only the e2e specs ask is in HARNESS_QUERY_VALUES. */
+const BOARD_LEAGUES = ["ucl", "eflcup", CUP_BOARD_COLUMNS.join(",")];
 export const QUERY_VALUES: Readonly<
   Record<string, Readonly<Record<string, readonly string[]>>>
 > = {
-  "picker/board": { days: [String(DEFAULT_DAYS), "2"], leagues: BOARD_LEAGUES },
-  "picker/review": { back: [String(DEFAULT_DAYS), "1", "7"],
-                     leagues: BOARD_LEAGUES, shots: ["true", "false"] },
+  "picker/board": { days: [String(DEFAULT_DAYS)], leagues: BOARD_LEAGUES },
+  "picker/review": { back: [String(DEFAULT_DAYS)], leagues: BOARD_LEAGUES },
   "championships/board": { days: [String(DEFAULT_DAYS)] },
   "championships/review": { back: [String(DEFAULT_DAYS)] },
 };
 
-/** The e2e harness's own keys (`__holdout_probe`, `__standin_delay_ms`, …),
- *  answered by its local servers. Admitted only where playwright.config.ts
- *  starts the app with this variable; unset in every deployment. */
+/** WHAT ONLY THE E2E SPECS ASK through the real proxy, on top of the site's
+ *  own values; a key absent from QUERY_KEYS is admitted with these values.
+ *  Read only when `harness()`, so a deployment refuses every one. */
+export const HARNESS_QUERY_VALUES: typeof QUERY_VALUES = {
+  "picker/board": { days: ["2"], leagues: ["mls"] },
+  "picker/review": { back: ["1", "7"], leagues: ["mls"], shots: ["true", "false"] },
+};
+
+/** Was this app started by playwright.config.ts? It is the only thing that
+ *  sets the variable; it is unset in every deployment. */
+const harness = () => process.env.SUGGESTER_E2E_QUERY_KEYS === "on";
+
+/** The harness's own keys (`__holdout_probe`, `__standin_delay_ms`, …),
+ *  answered by its local servers. */
 const harnessKey = (key: string) =>
-  process.env.SUGGESTER_E2E_QUERY_KEYS === "on"
-  && /^__(holdout|standin)_[a-z0-9_]{1,40}$/.test(key);
+  harness() && /^__(holdout|standin)_[a-z0-9_]{1,40}$/.test(key);
 
 /** Null when the query string is acceptable for this route, or the
  *  reason it is not. The caller's own bytes are never quoted back. */
@@ -1298,9 +1306,10 @@ export function queryBreach(route: string, query: string): string | null {
   const bounds = QUERY_BOUNDS.find(([re]) => re.test(route))?.[1] ?? {};
   const known = QUERY_KEYS.find(([re]) => re.test(route))?.[1] ?? [];
   const values = ownEntry(QUERY_VALUES, route) ?? {};
+  const extra = (harness() && ownEntry(HARNESS_QUERY_VALUES, route)) || {};
   for (const key of new Set(params.keys())) {
     if (harnessKey(key)) continue;
-    if (!known.includes(key)) {
+    if (!known.includes(key) && !ownEntry(extra, key)) {
       return "the query carries a parameter this route does not take ("
         + (known.length ? `it takes ${known.map((k) => `\`${k}\``).join(", ")}`
           : "it takes none") + ")";
@@ -1315,7 +1324,8 @@ export function queryBreach(route: string, query: string): string | null {
       if (b && (Number(value) < b[0] || Number(value) > b[1]))
         return `\`${key}\` must be between ${b[0]} and ${b[1]}`;
     }
-    if (values[key] && !values[key].includes(value))
+    const allowed = [...(values[key] ?? []), ...(ownEntry(extra, key) ?? [])];
+    if (allowed.length > 0 && !allowed.includes(value))
       return `\`${key}\` is not a value this site asks for`;
   }
   return null;
