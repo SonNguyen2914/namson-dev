@@ -315,6 +315,104 @@ export function tickSummary(status: Obj | null, c: Candidates | null): TickSumma
   };
 }
 
+// ------------------------------------------------- why it is not trading
+
+/** past this the newest tick is old: the loop ticks at least once a
+ *  minute, and a slow tick still lands inside two */
+export const TICK_OLD_MS = 120_000;
+
+/** SWITCHED ON IS NOT TRADING (2026-12-21). The status route says whether
+ *  trading is enabled, killed or halted; whether the newest tick got as far
+ *  as trading is its `outcome`, and only `traded` did. Every other one
+ *  placed nothing, and until now four of them read as "LIVE, all clear". */
+export interface TickHold {
+  /** the backend's outcome, or `no_tick` when there is none recent enough */
+  code: string;
+  /** the rail's word */
+  value: string;
+  title: string; detail: string;
+  severity: "critical" | "warning";
+}
+
+const TOO_HIGH = " Until then the drawdown and the day's loss can read too high:"
+  + " don't start the drawdown fresh because of them.";
+
+const HOLD: Record<string, Omit<TickHold, "code">> = {
+  fill_gap_open: { value: "CATCHING UP", severity: "warning",
+    title: "Not trading yet: reading the fills made while the app was off",
+    detail: "Its own orders are cancelled and nothing is placed until they are all read."
+      + " Normal for the first few minutes after a restart. If it lasts longer, Kalshi is refusing the reads."
+      + TOO_HIGH },
+  pnl_unreadable: { value: "CATCHING UP", severity: "warning",
+    title: "Not trading yet: the trader's own P&L is not complete",
+    detail: "Markets that settled while the app was off are still being checked, or a fill could not be read."
+      + " Its own orders are cancelled and nothing is placed. Normal for the first few minutes after a restart."
+      + TOO_HIGH },
+  reconcile_failed: { value: "KALSHI NOT READ", severity: "warning",
+    title: "Not trading: the Kalshi account could not be read on the newest tick",
+    detail: "Nothing is placed until it reads again. One right after a restart is normal;"
+      + " several in a row mean Kalshi's limits or the API key." },
+  journal_unwritable: { value: "CAN'T SAVE", severity: "critical",
+    title: "Not trading: the trader cannot write to its database",
+    detail: "It cancels its own orders and places nothing until it can. This is not normal after a restart." },
+  locked_by_another_process: { value: "OTHER COPY", severity: "warning",
+    title: "This copy is waiting: another copy of the app holds the trader's lock",
+    detail: "Normal for a minute or two while a new version replaces the old one. Only one copy ever trades." },
+  halted: { value: "HOLDING", severity: "warning",
+    title: "Not trading: the newest tick stopped at the loss limits, and no halt is recorded",
+    detail: "Usually the drawdown is over its limit only because results are not checked yet."
+      + " It clears by itself when they are." + TOO_HIGH },
+  killed: { value: "KILLED ON LAST TICK", severity: "warning",
+    title: "The newest tick still ran under a kill",
+    detail: "No kill is in force now; the next tick reads that." },
+};
+const OFF_TICK: Omit<TickHold, "code"> = { value: "OFF ON LAST TICK", severity: "warning",
+  title: "The newest tick ran with trading switched off",
+  detail: "Trading is switched on now; the next tick reads that." };
+for (const c of ["observed", "cancel_only", "paper_inplay", "disabled"]) HOLD[c] = OFF_TICK;
+
+/** how many ticks ended that way today, when the backend counted them */
+function ticksToday(d: Obj, code: string): string {
+  const n = num(obj(obj(obj(d.today)?.by_reason)?.tick)?.[code]);
+  return n !== null && n > 0 ? ` ${n} tick${n === 1 ? "" : "s"} ended this way today.` : "";
+}
+
+/** Why the newest tick did not trade, or null when it did. An outcome this
+ *  page has no words for is said by its code, never passed over. */
+export function tickHold(d: Obj, now: number): TickHold | null {
+  const last = obj(d.last_tick);
+  const at = str(last?.at);
+  const age = at ? now - Date.parse(at) : NaN;
+  if (!last || (Number.isFinite(age) && age > TICK_OLD_MS)) {
+    return { code: "no_tick", value: "NO RECENT TICK", severity: "warning",
+      title: last ? `Not trading: the trader's last tick was ${span(age)} ago` : "Not trading: the trader has no tick on record",
+      detail: "Trading is switched on, but nothing is placed while it is not ticking."
+        + " After a restart the first tick can take about 4 minutes. The figures below are from its last ticks." };
+  }
+  const code = str(last.outcome);
+  if (code === null || code === "traded") return null;
+  const h = HOLD[code];
+  return h ? { code, ...h, detail: h.detail + ticksToday(d, code) }
+    : { code, value: "NOT CONFIRMED", severity: "warning",
+      title: `Not known whether it is trading: the newest tick ended "${code}"`,
+      detail: "This page has no words for that outcome yet. Only a tick that ends \"traded\" went as far as trading." };
+}
+
+/** the hold that answers "why is nothing placed", or null when the kill, a
+ *  halt or the switch already does */
+export function holdInForce(d: Obj, now: number): TickHold | null {
+  if (d.enabled !== true || d.kill === true || obj(d.halt)?.active === true) return null;
+  return tickHold(d, now);
+}
+
+/** "3 min", "7 h", "6 days" */
+function span(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (m < 120) return `${m} min`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} hours` : `${Math.floor(h / 24)} days`;
+}
+
 // ------------------------------------------------------------ attention
 
 export type Severity = "critical" | "warning" | "info";
@@ -403,12 +501,19 @@ export function attention(i: AttentionInput): AttentionItem[] {
       const age = i.now - Date.parse(lastAt);
       if (Number.isFinite(age) && age > 120_000) {
         push({ id: "tick-old", severity: "warning", subsystem: "agent",
-          title: `Last tick ${Math.round(age / 60_000)} min ago`,
-          detail: "The loop ticks every 15 s; this console flags a tick older than 2 minutes.",
+          title: `Last tick ${span(age)} ago`,
+          detail: d.enabled === false ? "Normal while trading is disabled: a tick with nothing to cancel is not recorded."
+            : "The trader normally ticks at least once a minute; this console flags a tick older than 2 minutes.",
           at: lastAt, link: { view: "system" } });
       }
+      // the outcome, whatever the tick's age; under a kill, a halt or the
+      // switch being off, that item already says it
+      const hold = holdInForce(d, Date.parse(lastAt));
       const oc = str(last.outcome) ?? "";
-      if (/error|fail|refus|unreadable|exception/i.test(oc)) {
+      if (hold) {
+        push({ id: "tick-outcome", severity: hold.severity, subsystem: "agent",
+          title: hold.title, detail: `${oc} · ${hold.detail}`, at: lastAt, link: { view: "system" } });
+      } else if (/error|fail|refus|unreadable|exception/i.test(oc)) {
         push({ id: "tick-outcome", severity: "warning", subsystem: "agent",
           title: `Newest tick outcome: ${oc}`, at: lastAt, link: { view: "system" } });
       }
@@ -574,7 +679,8 @@ export function safetyTriggers(d: Obj, o: {
   const last = obj(d.last_tick);
   const at = str(last?.at);
   const age = at ? o.now - Date.parse(at) : NaN;
-  if (!last || !Number.isFinite(age) || age > 120_000) out.push("agent not ticking");
+  if (!last || !Number.isFinite(age) || age > TICK_OLD_MS) out.push("agent not ticking");
+  else if (holdInForce(d, o.now)) out.push("newest tick did not trade");
   if (o.statusFailed) out.push("status read failing");
   else if (o.statusStale) out.push("status stale");
   for (const r of o.readsFailed) out.push(`${r} read failing`);

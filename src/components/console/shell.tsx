@@ -7,7 +7,7 @@
 // distinct dot shape (degraded ◆, broken ■, off ○). Each item is a link to
 // where it is looked into.
 import { type ReactNode, useEffect, useRef } from "react";
-import type { AttentionItem } from "../../lib/consoleModel";
+import { type AttentionItem, holdInForce } from "../../lib/consoleModel";
 import { isObj, num, str } from "../../lib/tradingConsole";
 import { Dot, StatusPill, type State, agoIso, whenShort } from "./primitives";
 import { operatorHalt } from "./Emergency";
@@ -32,12 +32,15 @@ export function railItems(d: Obj, now: number): RailItem[] {
   // TRADING: what stops it first
   const oh = operatorHalt(d, now);
   const hm = (iso: string | null) => (iso ? ` · until ${whenShort(iso, now)}` : "");
+  // switched on, and the newest tick did not get as far as trading
+  const hold = holdInForce(d, now);
   let trading: [string, State, string];
   if (killed) trading = ["KILLED", "bad", "A kill is in force: nothing is placed."];
   else if (oh.active) trading = ["HALTED", "bad", "An operator halt holds: no new buys; positions held, protective sells continue."];
   else if (halted) trading = ["HALTED", "bad", `A loss halt holds (${str(halt?.reason) ?? "reason not sent"}).`];
   else if (d.enabled === false) trading = ["DISABLED", "warn", "TRADING_ENABLED is not true: the cancel-first pass only."];
   else if (d.paper_only === true) trading = ["PAPER ONLY", "warn", "TRADING_PAPER_ONLY: it runs and learns and sends no real order."];
+  else if (hold) trading = [hold.value, hold.severity === "critical" ? "bad" : "warn", `${hold.title}. ${hold.detail}`];
   else if (d.enabled === true) trading = ["LIVE", "info", "Real orders may be placed inside the caps."];
   else trading = ["NOT STATED", "warn", "The status route did not say whether trading is enabled."];
   items.push({ key: "trading", label: "Trading", value: trading[0], state: trading[1], title: trading[2],

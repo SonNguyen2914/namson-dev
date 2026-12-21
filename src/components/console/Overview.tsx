@@ -7,7 +7,7 @@
 // carry a class tag (ACCT / AGENT).
 import type { ReactNode } from "react";
 import {
-  BADGES, type AttentionItem, type Severity, tickSummary,
+  BADGES, type AttentionItem, type Severity, holdInForce, tickSummary,
 } from "../../lib/consoleModel";
 import { compLabel, isObj, liveTotals, num, str } from "../../lib/tradingConsole";
 import { TradingKillLift } from "../TradingKillLift";
@@ -92,6 +92,7 @@ export function SafetyPanel({ d, now, token, bumpStatus, triggers, emergency }: 
   const day = obj(d.trading_day);
   const ip = obj(d.in_play_trading);
   const loud = killed || halted;
+  const hold = d.paper_only === true ? null : holdInForce(d, now);
   return (
     <section data-testid="ops-safety" data-focus="safety" aria-labelledby="safety-h"
       data-collapsed="false" data-locked="true"
@@ -113,9 +114,9 @@ export function SafetyPanel({ d, now, token, bumpStatus, triggers, emergency }: 
       <div id="safety-body">
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 px-4 py-2.5 lg:grid-cols-6">
         <SafetyCell testid="safety-trading" label="Real trading"
-          value={loud ? "Blocked" : operatorHalt(d, now).active ? "Buys halted" : d.enabled === true ? (d.paper_only === true ? "Paper only" : "Enabled")
+          value={loud ? "Blocked" : operatorHalt(d, now).active ? "Buys halted" : d.enabled === true ? (d.paper_only === true ? "Paper only" : hold ? "On, not trading" : "Enabled")
             : d.enabled === false ? "Disabled" : "Not stated"}
-          state={loud || operatorHalt(d, now).active ? "bad" : d.enabled === false || d.paper_only === true ? "warn" : d.enabled === true ? "info" : "warn"}
+          state={loud || operatorHalt(d, now).active ? "bad" : d.enabled === false || d.paper_only === true || hold ? "warn" : d.enabled === true ? "info" : "warn"}
           sub={loud ? `${killed ? "the kill" : "a loss halt"} holds; TRADING_ENABLED is ${d.enabled === true ? "on" : "off"}`
             : d.paper_only === true ? (str(d.mode_banner) ?? "no real orders are sent")
             : d.enabled === false ? "TRADING_ENABLED is not true: cancel-first pass only" : "TRADING_ENABLED"} />

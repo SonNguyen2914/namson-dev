@@ -8,7 +8,7 @@
 // book, the candidates and the ledger are read from here
 // (useSectionReads), never for a plane that refused or is not ready.
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { attention, type ReadState, safetyTriggers } from "../../lib/consoleModel";
+import { attention, holdInForce, type ReadState, safetyTriggers } from "../../lib/consoleModel";
 import { TradingKillLift } from "../TradingKillLift";
 import { liveTotals } from "../../lib/tradingConsole";
 import { Freshness } from "./primitives";
@@ -153,6 +153,10 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
     trades: ledger ? String(reads.ledger.rows.length) : undefined,
   };
 
+  // WHY NOTHING IS PLACED, in words on every view (a phone has no hover).
+  // Not while the status itself is unread: that is said above instead.
+  const hold = statusStale || d.paper_only === true ? null : holdInForce(d, now);
+
   const statusFresh = (
     <Freshness testid="fresh-status" at={statusAt} now={now} cadenceMs={15_000}
       failed={statusRead.kind === "error" || statusRead.kind === "not_ready"} label="status" />
@@ -192,6 +196,15 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
             className="mb-4 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
             ◆ status read failed (HTTP {statusRead.status}) — {statusRead.detail} · showing the last good read, {Math.round((now - statusAt) / 1000)} s old
           </p>
+        )}
+
+        {hold && (
+          <div data-testid="tick-hold" data-code={hold.code} role="status"
+            className={`mb-4 rounded-md border px-3 py-2 text-[12.5px] leading-snug ${
+              hold.severity === "critical" ? "border-neg/40 text-neg" : "border-warn/40 text-warn"}`}>
+            <p className="font-semibold">{hold.severity === "critical" ? "■" : "◆"} {hold.title}</p>
+            <p className="mt-0.5 text-ink-mid">{hold.detail}</p>
+          </div>
         )}
 
         <CollapseProvider view={view}>
