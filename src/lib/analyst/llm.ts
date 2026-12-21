@@ -5,7 +5,8 @@
 // THE MOCK IS THE DEFAULT. A real model is used only when LLM_PROVIDER names
 // it AND its key is set, so CI, local runs and a preview deploy without the
 // key never reach a paid API. Neither real adapter sends `temperature`
-// (current Claude models reject it); both stop waiting after 55 s.
+// (current Claude models reject it); both stop waiting after 55 s, or sooner
+// when the request has less than that left (deadline.ts).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -13,7 +14,9 @@ export type LlmResult = { text: string; provider: string; model: string };
 
 export interface LlmClient {
   name: string;
-  complete(system: string, messages: ChatMessage[], maxTokens?: number): Promise<LlmResult>;
+  /** `timeoutMs` is what the request has left; the call never waits longer
+   *  than that, nor longer than LLM_TIMEOUT_MS. */
+  complete(system: string, messages: ChatMessage[], maxTokens?: number, timeoutMs?: number): Promise<LlmResult>;
 }
 
 export const LLM_TIMEOUT_MS = 55_000;
@@ -22,12 +25,12 @@ export const DEFAULT_CLAUDE_MODEL = "claude-haiku-5-5";
 class ClaudeClient implements LlmClient {
   name = "claude";
   constructor(private key: string, private model: string) {}
-  async complete(system: string, messages: ChatMessage[], maxTokens = 4000): Promise<LlmResult> {
+  async complete(system: string, messages: ChatMessage[], maxTokens = 4000, timeoutMs = LLM_TIMEOUT_MS): Promise<LlmResult> {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": this.key, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({ model: this.model, max_tokens: maxTokens, system, messages }),
-      signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.min(LLM_TIMEOUT_MS, timeoutMs)),
     });
     if (!r.ok) {
       const e = await r.json().catch(() => ({}));
@@ -42,7 +45,7 @@ class ClaudeClient implements LlmClient {
 class GeminiClient implements LlmClient {
   name = "gemini";
   constructor(private key: string, private model: string) {}
-  async complete(system: string, messages: ChatMessage[], maxTokens = 4000): Promise<LlmResult> {
+  async complete(system: string, messages: ChatMessage[], maxTokens = 4000, timeoutMs = LLM_TIMEOUT_MS): Promise<LlmResult> {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": this.key },
@@ -51,7 +54,7 @@ class GeminiClient implements LlmClient {
         contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
         generationConfig: { maxOutputTokens: maxTokens },
       }),
-      signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(Math.min(LLM_TIMEOUT_MS, timeoutMs)),
     });
     if (!r.ok) throw new Error(`Gemini API ${r.status}`);
     const j = await r.json();

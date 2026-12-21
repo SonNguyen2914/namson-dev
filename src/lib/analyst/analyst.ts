@@ -29,6 +29,7 @@ import { checkText, type CheckOptions, type Segment, type Violation } from "./ve
 import { getClient, PREVIEW_REQUEST, type ChatMessage, type LlmClient } from "./llm";
 import { ASK, FEW_SHOT, PERSONA, TEMPLATE, VERIFICATION_LADDER } from "./prompts";
 import { ANALYST_LEAGUES, DEMO_MATCHES, isAnalystLeague } from "./demos";
+import { isTimeoutError, OUT_OF_TIME, roomForCall, timeLeft } from "./deadline";
 import { confinementBreach, leagueRouteAllowed, reach, readJson } from "../suggesterProxy";
 import arsenalEverton from "../../../public/analyst-demo/arsenal-everton.json";
 import montrealNashville from "../../../public/analyst-demo/montreal-nashville.json";
@@ -78,12 +79,14 @@ export type Loaded = { sheet: FactSheet; runId: string };
 
 /** A backend read made through the same two walls the league proxy puts
  *  in front of the backend: the prefix's own allowlist and confinement. */
-async function readBackend(league: string, sub: string, timeoutMs: number):
+async function readBackend(league: string, sub: string, ownTimeoutMs: number, deadlineAt?: number):
     Promise<{ ok: true; body: any } | { ok: false; error: LoadError }> {
   const path = `/api/${league}/${sub}`;
   if (!leagueRouteAllowed(league, sub) || confinementBreach(path, `/api/${league}/`)) {
     return { ok: false, error: new LoadError("bad match id", 400) };
   }
+  const timeoutMs = Math.min(ownTimeoutMs, timeLeft(deadlineAt));
+  if (timeoutMs <= 0) return { ok: false, error: new LoadError(OUT_OF_TIME, 504) };
   const got = await reach(`${BACKEND}${path}`, { signal: AbortSignal.timeout(timeoutMs) });
   if (!got.reached) {
     return { ok: false, error: new LoadError(got.timedOut ? "the backend did not answer in time" : "the backend could not be reached", got.timedOut ? 504 : 502) };
@@ -146,7 +149,7 @@ export function chooseSheet(
 export const FROZEN_UNAVAILABLE =
   "the frozen pre-kickoff read is unavailable for this match, and VAR does not read in-play prices";
 
-export async function loadMatch(league: string, eventId: string, demo?: string): Promise<Loaded> {
+export async function loadMatch(league: string, eventId: string, demo?: string, deadlineAt?: number): Promise<Loaded> {
   if (demo) {
     const d = demoPayload(demo);
     if (!d) throw new LoadError("unknown demo match", 400);
@@ -158,12 +161,12 @@ export async function loadMatch(league: string, eventId: string, demo?: string):
   // a second uncached backend read + LLM call. ESPN ids never start
   // with 0, so a padded id is refused rather than canonicalised.
   if (!/^[1-9]\d{0,11}$/.test(eventId)) throw new LoadError("bad match id", 400);
-  const live = await readBackend(league, `match/${eventId}`, MATCH_TIMEOUT_MS);
+  const live = await readBackend(league, `match/${eventId}`, MATCH_TIMEOUT_MS, deadlineAt);
   if (!live.ok && live.error.status === 400) throw live.error;
   // the rung is a small cached archive read; a failure here only means
   // VAR falls back to the live read
   const rung = wantsSavedRung(live)
-    ? await readBackend(league, `match/${eventId}/saved-rung`, RUNG_TIMEOUT_MS)
+    ? await readBackend(league, `match/${eventId}/saved-rung`, RUNG_TIMEOUT_MS, deadlineAt)
     : null;
   return chooseSheet(league, eventId, live, rung);
 }
@@ -185,8 +188,18 @@ const PREVIEW_CHECK: CheckOptions = { placeholderOnly: true };
 
 /** How a run pays for its LLM calls: asked once BEFORE each call (a retry
  *  is a second call and is charged as one). False means the budget is
- *  spent and the call is not made. Absent, nothing is charged. */
-export type RunOpts = { charge?: () => boolean };
+ *  spent and the call is not made. Absent, nothing is charged.
+ *  `deadlineAt` is the request's one clock (deadline.ts): a call that could
+ *  not finish is not started (nor charged), and a call that runs out of
+ *  time is stopped. Absent, only the LLM's own timeout applies. */
+export type RunOpts = { charge?: () => boolean; deadlineAt?: number };
+
+/** How long one LLM call may wait: undefined keeps the client's own. */
+const callTimeout = (opts: RunOpts) =>
+  opts.deadlineAt === undefined ? undefined : timeLeft(opts.deadlineAt);
+
+const llmFailure = (e: unknown): string => (isTimeoutError(e) ? OUT_OF_TIME
+  : `the language model did not answer (${String((e as Error | null)?.message ?? e).slice(0, 60)})`);
 
 export const BUDGET_SPENT = "today's analyst budget is used up";
 
@@ -232,15 +245,24 @@ export async function runPreview(sheet: FactSheet, client: LlmClient = getClient
     },
   });
   let last: any = null;
+  let callMs = 0;
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
+      if (!roomForCall(opts.deadlineAt, callMs)) {
+        // no time for the (re)write: the first reply, stripped and
+        // flagged, is still a reply
+        if (last) return done(last);
+        return { ok: false, sheet, trace, provider, model, system, fallbackReason: OUT_OF_TIME };
+      }
       if (opts.charge && !opts.charge()) {
         // the retry could not be paid for: the first reply, stripped and
         // flagged, is still a reply
         if (last) return done(last);
         return { ok: false, sheet, trace, provider, model, system, fallbackReason: BUDGET_SPENT, budgetSpent: true };
       }
-      const res = await client.complete(system, messages, PREVIEW_MAX_TOKENS);
+      const t0 = Date.now();
+      const res = await client.complete(system, messages, PREVIEW_MAX_TOKENS, callTimeout(opts));
+      callMs = Date.now() - t0;
       provider = res.provider; model = res.model;
       const p = parseJson(res.text);
       const violations: Violation[] = p
@@ -259,8 +281,9 @@ export async function runPreview(sheet: FactSheet, client: LlmClient = getClient
       });
     }
     return { ok: false, sheet, trace, provider, model, system, fallbackReason: "the reply could not be read as the required JSON" };
-  } catch (e: any) {
-    return { ok: false, sheet, trace, provider, model, system, fallbackReason: `the language model did not answer (${String(e?.message ?? e).slice(0, 60)})` };
+  } catch (e) {
+    if (last && isTimeoutError(e)) return done(last);
+    return { ok: false, sheet, trace, provider, model, system, fallbackReason: llmFailure(e) };
   }
 }
 
@@ -272,13 +295,20 @@ export async function runAsk(sheet: FactSheet, question: string, client: LlmClie
   const trace: Trace = [];
   let provider = client.name, model = "";
   let last: string | null = null;
+  let callMs = 0;
   try {
     for (let attempt = 1; attempt <= 2; attempt++) {
+      if (!roomForCall(opts.deadlineAt, callMs)) {
+        if (last !== null) return { ok: true, answer: render(last, sheet), trace, provider, model };
+        return { ok: false, trace, provider, model, fallbackReason: OUT_OF_TIME };
+      }
       if (opts.charge && !opts.charge()) {
         if (last !== null) return { ok: true, answer: render(last, sheet), trace, provider, model };
         return { ok: false, trace, provider, model, fallbackReason: BUDGET_SPENT, budgetSpent: true };
       }
-      const res = await client.complete(system, messages, ASK_MAX_TOKENS);
+      const t0 = Date.now();
+      const res = await client.complete(system, messages, ASK_MAX_TOKENS, callTimeout(opts));
+      callMs = Date.now() - t0;
       provider = res.provider; model = res.model;
       last = res.text;
       const { violations } = checkText(res.text, sheet);
@@ -287,8 +317,9 @@ export async function runAsk(sheet: FactSheet, question: string, client: LlmClie
       messages.push({ role: "assistant", content: res.text });
       messages.push({ role: "user", content: "Unverified numbers: " + violations.map((v) => `"${v.text}"`).join(", ") + ". Answer again using only {{F#}} placeholders." });
     }
-  } catch (e: any) {
-    return { ok: false, trace, provider, model, fallbackReason: `the language model did not answer (${String(e?.message ?? e).slice(0, 60)})` };
+  } catch (e) {
+    if (last !== null && isTimeoutError(e)) return { ok: true, answer: render(last, sheet), trace, provider, model };
+    return { ok: false, trace, provider, model, fallbackReason: llmFailure(e) };
   }
   return { ok: false, trace, provider, model };
 }

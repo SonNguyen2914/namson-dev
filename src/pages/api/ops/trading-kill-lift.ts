@@ -17,7 +17,7 @@
 // route as 404 `{"available":false}`, `Cache-Control: private, no-store`.
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
-  OPERATOR_BACKEND, OPERATOR_WRITE_PATHS, operatorHeaders, relayOperator,
+  OPERATOR_BACKEND, OPERATOR_WRITE_PATHS, relayOperator, writeHeaders,
 } from "../../../lib/operatorRelay";
 
 // nothing from the caller's body is used; read none of it
@@ -39,6 +39,7 @@ export default async function handler(
     });
   }
   return relayOperator(res, `${OPERATOR_BACKEND}${KILL_LIFT_BACKEND_PATH}`, {
-    method: "POST", headers: operatorHeaders(req),
+    // ending a kill raises risk: the second factor too (writeHeaders)
+    method: "POST", headers: writeHeaders(req, KILL_LIFT_BACKEND_PATH),
   }, "the kill lift");
 }

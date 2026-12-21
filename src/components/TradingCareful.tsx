@@ -37,6 +37,8 @@
 import { useState } from "react";
 import { compLabel } from "../lib/tradingConsole";
 import { Info, Panel } from "./console/primitives";
+import { useTradingSecret } from "./OperatorToken";
+import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 import { items as line, plain, warn } from "./console/summaries";
 import { type ColType, type SortVal, SortTh, sortRows, useTableSort } from "./console/sorting";
 
@@ -98,6 +100,9 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [local, setLocal] = useState<Record<string, boolean>>({});
+  // a competition back ON raises risk: the second factor rides along
+  // (2026-12-20); switching one OFF lowers it and never carries it
+  const [secret] = useTradingSecret();
   const sitSort = useTableSort("careful-situations");
   const resSort = useTableSort("careful-results");
 
@@ -107,7 +112,8 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
     try {
       const r = await fetch("/api/ops/trading-careful", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-admin-token": token },
+        headers: { "content-type": "application/json", "x-admin-token": token,
+          ...(on ? secondFactorHeader(secret) : {}) },
         body: JSON.stringify({ op: on ? "competition_on" : "competition_off",
           competition: comp }),
       });
@@ -115,7 +121,13 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
         setLocal((m) => ({ ...m, [comp]: on }));
         setSaid(`${compLabel(comp)} ${on ? "back on" : "paper only"} — the next tick reads it`);
       } else {
-        setSaid(`the switch was refused (HTTP ${r.status})`);
+        let body: unknown = null;
+        try { body = await r.json(); } catch {
+          /* SWALLOWED(careful:post-body-parse) — registered in
+             e2e/missing-is-not-zero.spec.ts with its closes_when. */
+        }
+        setSaid(secondFactorRefusal(r.status, body, secret.trim() !== "")
+          ?? `the switch was refused (HTTP ${r.status})`);
       }
     } catch {
       setSaid("the switch could not be sent");

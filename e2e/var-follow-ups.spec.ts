@@ -13,7 +13,7 @@ import { errorStats, noteError, resetErrors } from "../src/lib/analyst/health";
  *      switch is the one /api/analyst/status read the top bar already
  *      makes, so the board sends it once, however many cards carry it.
  *   2. VAR HEALTH IN THE OPS VIEW — budget, cache hits/misses and errors
- *      from /api/analyst/status, in the console's System view.
+ *      from /api/analyst/status?view=health, in the console's System view.
  *
  * Hermetic: the recorded eight-column board and the console's QA
  * payloads; the status is served here. */
@@ -80,7 +80,11 @@ async function console_(page: Page, status: unknown) {
   await page.route("**/api/ops/trading-book", (r) => r.fulfill(ok(qaBook())));
   await page.route("**/api/ops/trading-candidates", (r) => r.fulfill(ok(qaCandidates())));
   await page.route("**/api/ops/trading-ledger**", (r) => r.fulfill(ok(qaLedger())));
-  await page.route("**/api/analyst/status", (r) => r.fulfill(ok(status)));
+  // the plain read says only whether VAR is on; the counters need the token
+  await analystOn(page);
+  await page.route("**/api/analyst/status?view=health", (r) => (
+    r.request().headers()["x-admin-token"] === TOKEN
+      ? r.fulfill(ok(status)) : r.fulfill({ ...ok({ error: "an operator token is needed" }), status: 401 })));
   await page.goto("/ops/trading");
   await hydrated(page);
   await page.locator("#watch-token").fill(TOKEN);

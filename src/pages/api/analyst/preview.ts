@@ -22,10 +22,12 @@ import {
 import { cacheGet, cacheKey, cacheSet, inflightGet, inflightRun } from "../../../lib/analyst/cache";
 import { allowPreviewMiss, PREVIEW_CAP_REASON, takeDailyCall } from "../../../lib/analyst/limits";
 import { noteError } from "../../../lib/analyst/health";
+import { OUT_OF_TIME, startDeadline, withinDeadline } from "../../../lib/analyst/deadline";
 
 /** THE FUNCTION'S CLOCK (review finding 10, 2026-10-25). A cache miss is
- *  the match read, then an LLM call that may wait LLM_TIMEOUT_MS (55 s);
- *  without an explicit budget the platform default could cut it off. 60 s
+ *  the match read, then up to two LLM calls; without an explicit budget
+ *  the platform default could cut it off. All of them share one 55 s
+ *  deadline (lib/analyst/deadline.ts), so VAR answers before this. 60 s
  *  is the ceiling every other long route on this site already sets (the
  *  boards, the comp proxy), so it is one the plan is known to accept. */
 export const config = { maxDuration: 60 };
@@ -34,6 +36,7 @@ const fallback = (sheet: PreviewOut["sheet"], why: string): PreviewOut =>
   ({ ok: false, sheet, trace: [], provider: "", model: "", system: "", fallbackReason: why });
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const deadlineAt = startDeadline();
   res.setHeader("Cache-Control", "no-store");
   if (!analystEnabled()) return res.status(404).json({ error: "not found" });
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
@@ -41,7 +44,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const id = String(req.query.id ?? "");
   const demo = req.query.demo ? String(req.query.demo) : undefined;
   let loaded;
-  try { loaded = await loadMatch(league, id, demo); }
+  try { loaded = await loadMatch(league, id, demo, deadlineAt); }
   catch (e) {
     const status = isLoadError(e) ? e.status : 502;
     const why = e instanceof Error ? e.message : String(e);
@@ -55,14 +58,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const key = cacheKey(demo ? `demo-${sheet.league}` : sheet.league, sheet.eventId, runId);
   const hit = cacheGet<PreviewOut>(key);
   if (hit) return res.status(200).json({ ...hit, cached: true });
-  // the same preview already being written for another visitor: wait for it
+  // the same preview already being written for another visitor: wait for
+  // it, on THIS request's clock (that one may have started later)
   const pending = inflightGet<PreviewOut>(key);
-  if (pending) return res.status(200).json(await pending);
+  if (pending) {
+    return res.status(200).json(await withinDeadline(pending, deadlineAt) ?? fallback(sheet, OUT_OF_TIME));
+  }
   const ip = String(req.headers["x-forwarded-for"] ?? req.socket?.remoteAddress ?? "?").split(",")[0].trim();
   if (!allowPreviewMiss(ip)) return res.status(200).json(fallback(sheet, PREVIEW_CAP_REASON));
   const out = await inflightRun(key, async () => {
     // charged per LLM call, so a verification retry is counted too
-    const o = await runPreview(sheet, undefined, { charge: () => takeDailyCall() });
+    const o = await runPreview(sheet, undefined, { charge: () => takeDailyCall(), deadlineAt });
     if (o.ok) cacheSet(key, o);
     return o;
   });
