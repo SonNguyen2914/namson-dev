@@ -13,11 +13,13 @@ import {
   allowAsk, ASK_CAP_MESSAGE, BUDGET_MESSAGE, takeDailyCall,
 } from "../../../lib/analyst/limits";
 import { noteError } from "../../../lib/analyst/health";
+import { startDeadline } from "../../../lib/analyst/deadline";
 
-/** See preview.ts: the LLM's own 55 s timeout under the site's 60 s ceiling. */
+/** See preview.ts: one 55 s clock for every step, under the 60 s ceiling. */
 export const config = { maxDuration: 60 };
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const deadlineAt = startDeadline();
   res.setHeader("Cache-Control", "no-store");
   if (!analystEnabled()) return res.status(404).json({ error: "not found" });
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
@@ -29,7 +31,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!allowAsk(ip)) return res.status(429).json({ error: ASK_CAP_MESSAGE });
   let sheet;
   try {
-    sheet = (await loadMatch(String(body.league ?? ""), String(body.id ?? ""), body.demo ? String(body.demo) : undefined)).sheet;
+    sheet = (await loadMatch(String(body.league ?? ""), String(body.id ?? ""), body.demo ? String(body.demo) : undefined, deadlineAt)).sheet;
   } catch (e) {
     const status = isLoadError(e) ? e.status : 502;
     const why = e instanceof Error ? e.message : String(e);
@@ -38,7 +40,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   // the daily budget is charged per LLM call, AFTER the match loaded: a
   // bad id or a backend that did not answer spends nothing (finding 4)
-  const out = await runAsk(sheet, q, undefined, { charge: () => takeDailyCall() });
+  const out = await runAsk(sheet, q, undefined, { charge: () => takeDailyCall(), deadlineAt });
   if (out.budgetSpent) return res.status(429).json({ error: BUDGET_MESSAGE });
   if (!out.ok) noteError("ask", out.fallbackReason ?? "the reply could not be used");
   return res.status(200).json(out);
