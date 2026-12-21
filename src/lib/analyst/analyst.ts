@@ -200,8 +200,16 @@ export type RunOpts = { charge?: () => boolean; deadlineAt?: number };
 const callTimeout = (opts: RunOpts) =>
   opts.deadlineAt === undefined ? undefined : timeLeft(opts.deadlineAt);
 
+/** What a visitor reads when the LLM call failed. The provider's own words
+ *  (a refused key, an overload) follow it in brackets for the operator's
+ *  health view only: `forVisitor` takes them off every public answer. */
+export const LLM_DOWN = "the language model did not answer";
+
 const llmFailure = (e: unknown): string => (isTimeoutError(e) ? OUT_OF_TIME
-  : `the language model did not answer (${String((e as Error | null)?.message ?? e).slice(0, 60)})`);
+  : `${LLM_DOWN} (${String((e as Error | null)?.message ?? e).slice(0, 60)})`);
+
+export const forVisitor = <T extends { fallbackReason?: string }>(out: T): T =>
+  (out.fallbackReason?.startsWith(LLM_DOWN) ? { ...out, fallbackReason: LLM_DOWN } : out);
 
 export const BUDGET_SPENT = "today's analyst budget is used up";
 

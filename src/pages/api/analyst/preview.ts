@@ -17,7 +17,7 @@
 // lib/analyst/analyst.ts through the league proxy's allowlist.
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
-  analystEnabled, isLoadError, loadMatch, runPreview, type PreviewOut,
+  analystEnabled, forVisitor, isLoadError, loadMatch, runPreview, type PreviewOut,
 } from "../../../lib/analyst/analyst";
 import { cacheGet, cacheKey, cacheSet, inflightGet, inflightRun } from "../../../lib/analyst/cache";
 import { allowPreviewMiss, PREVIEW_CAP_REASON, takeDailyCall } from "../../../lib/analyst/limits";
@@ -62,7 +62,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // it, on THIS request's clock (that one may have started later)
   const pending = inflightGet<PreviewOut>(key);
   if (pending) {
-    return res.status(200).json(await withinDeadline(pending, deadlineAt) ?? fallback(sheet, OUT_OF_TIME));
+    return res.status(200).json(forVisitor(await withinDeadline(pending, deadlineAt) ?? fallback(sheet, OUT_OF_TIME)));
   }
   const ip = String(req.headers["x-forwarded-for"] ?? req.socket?.remoteAddress ?? "?").split(",")[0].trim();
   if (!allowPreviewMiss(ip)) return res.status(200).json(fallback(sheet, PREVIEW_CAP_REASON));
@@ -73,5 +73,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return o;
   });
   if (!out.ok && !out.budgetSpent) noteError("preview", out.fallbackReason ?? "the reply could not be used");
-  return res.status(200).json(out);
+  return res.status(200).json(forVisitor(out));
 }
