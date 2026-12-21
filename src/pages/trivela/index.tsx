@@ -108,7 +108,7 @@ import {
   offSeasonWhen, restLine, returnKickoff, slugsInWindow,
 } from "../../lib/offSeason";
 import { ColumnChooser } from "../../components/ColumnChooser";
-import LiveSection from "../../components/LiveCard";
+import LiveSection from "../../components/OperatorLiveSection";
 import { LeagueColumn, NotesPanel, hueOf } from "../../components/PickerColumn";
 import {
   LeagueRibbon, VIEW, VIEW_NARROW, useBoardLoop,
