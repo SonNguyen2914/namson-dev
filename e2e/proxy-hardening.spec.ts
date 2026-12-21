@@ -312,6 +312,37 @@ test("S4: a resolver that redirects is reported by its own status", async () => 
   expect((out.body as { error: string }).error).toContain("resolver returned 302");
 });
 
+// --------------------------------------------------------------- N-5
+
+test("N-5: Retry-After is relayed from a 429 or 503, well-formed only", async () => {
+  const DATE = "Mon, 21 Dec 2026 08:00:00 GMT";
+  const relays: [string, () => Promise<Out>][] = [
+    ["proxy()", () => league("epl/standings")],
+    ["relayJson", () => call(tradingStatus as Handler, { headers: TOKEN })],
+  ];
+  const cases: [number, string, string | undefined][] = [
+    [429, "30", "30"], [503, "120", "120"], [503, DATE, DATE],
+    [503, "1234567", undefined], [503, "-1", undefined], [503, "1.5", undefined],
+    [429, "soon", undefined], [503, `${DATE}, 5`, undefined],
+    [503, "2026-12-21T08:00:00Z", undefined],
+    [500, "30", undefined], [404, "30", undefined], [200, "30", undefined],
+  ];
+  for (const [name, ask] of relays) {
+    for (const [status, sent, want] of cases) {
+      const headers = { "retry-after": sent };
+      answer = () => Response.json({ detail: "no" }, { status, headers });
+      const out = await ask();
+      expect(out.status, name).toBe(status);
+      expect(out.headers["retry-after"], `${name} ${status} ${sent}`).toBe(want);
+    }
+    // a gateway's own 503 page says when to come back too
+    answer = () => new Response(HTML, { status: 503, headers: { "retry-after": "9" } });
+    expect((await ask()).headers["retry-after"], name).toBe("9");
+    answer = () => Response.json({}, { status: 503 });
+    expect((await ask()).headers["retry-after"], name).toBeUndefined();
+  }
+});
+
 // ---------------------------------------------------------------- P3
 
 test.describe("P3: slow-changing public reads may be held at the edge", () => {

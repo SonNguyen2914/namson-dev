@@ -133,6 +133,21 @@ export function notJsonAnswer(r: Response, raw: string) {
   };
 }
 
+/** WHEN TO ASK AGAIN, IN THE BACKEND'S OWN WORDS (2026-12-21, review N-5).
+ *  A 429 or 503 may carry `Retry-After`; dropped, a caller can only guess.
+ *  Copied only from those two statuses and only in the header's two forms,
+ *  whole seconds (at most 6 digits) or an HTTP date; anything else is left
+ *  out rather than repaired. */
+const RETRY_AFTER = new RegExp("^(?:\\d{1,6}"
+  + "|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \\d{2} "
+  + "(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \\d{4} "
+  + "\\d{2}:\\d{2}:\\d{2} GMT)$");
+export function relayRetryAfter(res: NextApiResponse, r: Response): void {
+  if (r.status !== 429 && r.status !== 503) return;
+  const v = r.headers.get("retry-after");
+  if (v !== null && RETRY_AFTER.test(v)) res.setHeader("Retry-After", v);
+}
+
 /** RELAY AN ANSWER'S BYTES, ALWAYS AS `application/json` (2026-12-21,
  *  review S7). The relays used to copy the upstream's own content-type,
  *  so an HTML page from anything in front of the backend was served as
@@ -142,6 +157,7 @@ export function notJsonAnswer(r: Response, raw: string) {
 export function relayJson(
   res: NextApiResponse, r: Response, raw: string,
 ): void {
+  relayRetryAfter(res, r);
   try {
     JSON.parse(raw);
   } catch {
@@ -426,6 +442,7 @@ export async function proxy(
     return res.status(502).json(redirectAnswer(r.status));
   }
   // REACHED. From here the upstream status is a FACT and is relayed.
+  relayRetryAfter(res, r);
   let raw: string;
   try {
     raw = await r.text();
