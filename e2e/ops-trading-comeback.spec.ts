@@ -287,3 +287,20 @@ test("a drawdown halt says to check the settled markets before how to lift it", 
   await expect(page.getByTestId("safety-halt")).toContainText("Check that every settled market is counted before lifting it");
   await expect(page.locator('[data-testid="attention-item"][data-id="halt"]')).toContainText(/Check that every settled market.*TRADING_REARM_TOKEN/);
 });
+
+test("the hand-over question, its market and its buttons are in view on a phone, wherever the table is scrolled", async ({ page }) => {
+  await open(page, () => ({ body: st() }));
+  await expect(page.getByTestId("ops-console")).toBeVisible();
+  await page.evaluate(() => { window.location.hash = "#portfolio"; });
+  await page.getByTestId("book-positions").getByRole("button", { name: /hand/i }).first().click();
+  const row = page.getByTestId("book-edit");
+  await expect(row).toContainText(/ vs .* · YES/);
+  for (const left of [0, 9_999]) {
+    await page.getByTestId("book-positions").evaluate((t, x) => { t.parentElement!.scrollLeft = x; }, left);
+    for (const el of [row.getByText(/how many of/), page.getByTestId("book-confirm"), page.getByTestId("book-cancel")]) {
+      const b = (await el.boundingBox())!;
+      expect(b.x, `scrolled ${left}`).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, `scrolled ${left}`).toBeLessThanOrEqual(375);
+    }
+  }
+});
