@@ -149,3 +149,16 @@ for (const league of ["epl", "laliga", "mls", "ligamx"]) {
         /season starts|not started|2026-27 events|kicks off mid|tonight|produced a result yet|don't exist yet/i);
     });
 }
+
+// ------------- 4. the league title says nothing it would have to be told
+
+for (const league of ["mls", "ligamx"]) {
+  test(`${league}: the title makes no claim about the season or tonight`,
+    async ({ page }) => {
+      await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
+      await page.goto(`/trivela/leagues?league=${league}`);
+      const head = page.locator(".mode-stage header");
+      await expect(head).toContainText("engine adaptation");
+      await expect(head).not.toContainText(/in season|apertura|tonight/i);
+    });
+}

@@ -1,6 +1,6 @@
 // League carousel — namson.dev/trivela/leagues
 //
-// The four leagues that are actually in season, each with its own drive
+// Four leagues, each with its own drive
 // mode: crest colour, wordmark face, entrance effect, dashboard.
 //
 // MOVED HERE 2026-08-30, from /trivela. Two things changed with the
@@ -44,12 +44,12 @@ const ligamxFont = { className: "[font-family:var(--font-archivo)] font-extrabol
 // League "drive modes": each carries the primary color of its competition's
 // logo (tuned where needed so the accent reads on the near-black canvas).
 //
-// FOUR ENTRIES, ALL IN SEASON. Anything finished belongs in the Archive
+// FOUR ENTRIES. A finished tournament belongs in the Archive
 // dropdown, not here — a carousel of live leagues with a dead one wedged
 // in it is how the site spent six weeks opening on a July tournament.
 const LEAGUES = [
   { id: "mls", name: "MLS", top: "MLS",
-    eyebrow: "engine adaptation · in season",
+    eyebrow: "engine adaptation",
     accent: "#d50032", dim: "rgba(213,0,50,0.35)", faint: "rgba(213,0,50,0.10)",
     ambient: "rgba(213,0,50,0.07)", modeMs: 600,
     logo: "/leagues/mls.svg", glyph: "soft",
@@ -71,12 +71,12 @@ const LEAGUES = [
     font: laligaFont,
     tagline: "Crest coral. Fixtures, books and the table are live — the model stays dark until it earns approval." },
   { id: "ligamx", name: "Liga MX", top: "Liga MX",
-    eyebrow: "engine adaptation · apertura 2026 · in season",
+    eyebrow: "engine adaptation",
     accent: "#0fbe66", dim: "rgba(15,190,102,0.35)", faint: "rgba(15,190,102,0.10)",
     ambient: "rgba(15,190,102,0.07)", modeMs: 900,
     logo: "/leagues/ligamx.svg", glyph: "soft",
     font: ligamxFont,
-    tagline: "Eagle green. Two tournaments a year, open Kalshi books tonight — the model stays dark until it earns approval." },
+    tagline: "Eagle green. Two tournaments a year, each with its own table — the model stays dark until it earns approval." },
 ];
 
 // Every league id with a real dashboard below. Kept beside the dispatch so
