@@ -130,16 +130,23 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   });
   const panelOnScreen = view === "overview" && safety.length > 0;
   const [said, setSaid] = useState<Outcome | null>(null);
+  const [lifted, setLifted] = useState<Outcome | null>(null);
   // A 404 ON THE HALT LASTS ONLY UNTIL THE NEXT GOOD STATUS READ: an app
   // that is off answers 404 as well, and HALT must come back with it
   const [haltMissingAt, setHaltMissingAt] = useState<number | null>(null);
   const emergency = { said, setSaid, haltMissing: haltMissingAt !== null && haltMissingAt === statusAt,
-    setHaltMissing: (b: boolean) => setHaltMissingAt(b ? statusAt : null) };
+    setHaltMissing: (b: boolean) => setHaltMissingAt(b ? statusAt : null),
+    lift: { outcome: lifted, setOutcome: setLifted } };
+  // "KILL set — until 17:45" is over once the kill is lifted
+  const onKillLift = (o: Outcome) => {
+    if (o.ok) setSaid(null);
+    bumpStatus();
+  };
   const day = (d.trading_day && typeof d.trading_day === "object" ? d.trading_day : {}) as Obj;
   const controls = panelOnScreen ? null : (
     <>
       <EmergencyControls d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} />
-      <TradingKillLift token={token} onDone={bumpStatus} active={d.kill === true} />
+      <TradingKillLift token={token} onDone={onKillLift} active={d.kill === true} memory={emergency.lift} />
       <div className="flex items-center justify-between gap-3">
         <StopHowTo />
         <span data-testid="controls-day" className="tc-num text-[11.5px] text-ink-low"
@@ -215,7 +222,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
         {view === "overview" && (
           <Overview d={d} now={now} token={token} reads={reads} attention={items}
             bumpStatus={bumpStatus} go={go} statusStale={statusStale} statusAt={statusAt} safety={safety}
-            emergency={emergency} />
+            emergency={emergency} onKillLift={onKillLift} />
         )}
         {view === "trading" && (
           <TradingView d={d} now={now} source={reads.candidates} filters={cand} setFilters={setCand}

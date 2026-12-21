@@ -168,3 +168,21 @@ test.describe("a stop that failed never reads as set", () => {
     await expect(page.getByTestId("emergency-result")).toHaveAttribute("data-ok", "false");
   });
 });
+
+test("a kill lifted: the lift's answer stays, and 'KILL set' does not", async ({ page }) => {
+  let killed = false;
+  await open(page, () => ({ body: st(killed ? { kill: true, kill_until: at(60) } : {}) }));
+  await page.route("**/api/ops/trading-kill", (r) => { killed = true; return r.fulfill(json({ body: { ok: true, until: at(60) } })); });
+  await page.route("**/api/ops/trading-kill-lift", (r) => { killed = false; return r.fulfill(json({ body: { ok: true, lifted: true, kill_until: null, env_kill: false } })); });
+  await page.getByTestId("rail-controls").locator("summary").click();
+  await page.getByTestId("emergency-kill").click();
+  await page.getByTestId("emergency-kill").click();
+  await expect(page.getByTestId("rail-trading")).toContainText("KILLED");
+  await expect(page.getByTestId("emergency-result")).toContainText("KILL set");
+  await page.getByRole("button", { name: "Lift operator kill" }).click();
+  await page.getByTestId("kill-lift-confirm").click();
+  await expect(page.getByTestId("rail-trading")).toContainText("LIVE");
+  await page.getByTestId("rail-controls").locator("summary").click();
+  await expect(page.getByTestId("kill-lift-result")).toContainText("Operator kill lifted");
+  await expect(page.getByTestId("emergency-result")).toHaveCount(0);
+});

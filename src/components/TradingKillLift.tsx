@@ -18,7 +18,7 @@ import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 
 type Obj = Record<string, unknown>;
-interface Outcome { ok: boolean; text: string }
+export interface Outcome { ok: boolean; text: string }
 
 const isObj = (v: unknown): v is Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -74,14 +74,18 @@ export function describeLift(status: number, body: unknown): Outcome {
 
 const BTN = "whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
 
-export function TradingKillLift({ token, onDone, active = false }: {
-  token: string; onDone: () => void;
+export function TradingKillLift({ token, onDone, active = false, memory }: {
+  token: string; onDone: (o: Outcome) => void;
+  /** the answer, held ABOVE this control (2026-12-21): a lift that works
+   *  folds the Safety panel this sits in, and its answer went with it */
+  memory?: { outcome: Outcome | null; setOutcome: (o: Outcome | null) => void };
   /** the status says a kill is in force: the control is drawn loud */
   active?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [own, setOwn] = useState<Outcome | null>(null);
+  const { outcome, setOutcome } = memory ?? { outcome: own, setOutcome: setOwn };
   // ending a kill RAISES risk: the second factor rides along (2026-12-20)
   const [secret] = useTradingSecret();
 
@@ -109,7 +113,7 @@ export function TradingKillLift({ token, onDone, active = false }: {
     setBusy(false);
     setAsking(false);
     setOutcome(o);
-    onDone();
+    onDone(o);
   };
 
   return (

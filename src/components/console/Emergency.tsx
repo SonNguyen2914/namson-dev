@@ -39,6 +39,8 @@ export interface Outcome { ok: boolean; text: string }
 export interface EmergencyMemory {
   said: Outcome | null; setSaid: (o: Outcome | null) => void;
   haltMissing: boolean; setHaltMissing: (b: boolean) => void;
+  /** the kill lift's own answer, held here for the same reason */
+  lift: { outcome: Outcome | null; setOutcome: (o: Outcome | null) => void };
 }
 
 const ARM_MS = 5_000;
@@ -222,6 +224,8 @@ export function EmergencyControls({ d, token, onDone, now, memory }: {
   const done = (o: Outcome & { missing?: boolean }, action: Action) => {
     if (o.missing && action === "halt") setHaltMissing(true);
     setSaid(o);
+    // a lift's old answer ("no kill is in force") must not sit beside a new stop
+    memory.lift.setOutcome(null);
     onDone();
   };
   const opts: [Dur, string, boolean][] = [

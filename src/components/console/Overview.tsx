@@ -11,7 +11,7 @@ import {
 } from "../../lib/consoleModel";
 import { compLabel, isObj, liveTotals, num, str } from "../../lib/tradingConsole";
 import { TradingKillLift } from "../TradingKillLift";
-import { type EmergencyMemory, EmergencyControls, operatorHalt } from "./Emergency";
+import { type EmergencyMemory, EmergencyControls, type Outcome, operatorHalt } from "./Emergency";
 import { OwnerChip, bookDollars, bookPl, plTone } from "../TradingBook";
 import { DailyPnlChart } from "./charts";
 import {
@@ -83,8 +83,9 @@ export function StopHowTo() {
  *  (consoleModel.safetyTriggers) — otherwise its states are the rail's
  *  pills and its controls the rail's Controls menu. `triggers` says why
  *  it is open, in a word or two each. */
-export function SafetyPanel({ d, now, token, bumpStatus, triggers, emergency }: {
+export function SafetyPanel({ d, now, token, bumpStatus, triggers, emergency, onKillLift }: {
   d: Obj; now: number; token: string; bumpStatus: () => void; triggers: string[]; emergency: EmergencyMemory;
+  onKillLift: (o: Outcome) => void;
 }) {
   const halt = obj(d.halt);
   const killed = d.kill === true;
@@ -144,7 +145,7 @@ export function SafetyPanel({ d, now, token, bumpStatus, triggers, emergency }: 
         <EmergencyControls d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-tc-line px-4 py-2">
-        <TradingKillLift token={token} onDone={bumpStatus} active={killed} />
+        <TradingKillLift token={token} onDone={onKillLift} active={killed} memory={emergency.lift} />
         <StopHowTo />
       </div>
       </div>
@@ -641,19 +642,19 @@ export function PerformanceSnapshot({ reads, now, go, limit }: {
 
 // -------------------------------------------------------------- view
 
-export function Overview({ d, now, token, reads, attention, bumpStatus, go, statusStale, statusAt, safety, emergency }: {
+export function Overview({ d, now, token, reads, attention, bumpStatus, go, statusStale, statusAt, safety, emergency, onKillLift }: {
   d: Obj; now: number; token: string; reads: SectionReads; attention: AttentionItem[];
   bumpStatus: () => void; go: (v: string, p?: Record<string, string>) => void;
   statusStale: boolean; statusAt: number;
   /** why Safety & control is unfolded — empty while everything is normal */
   safety: string[];
-  emergency: EmergencyMemory;
+  emergency: EmergencyMemory; onKillLift: (o: Outcome) => void;
 }) {
   const limit = numOf(obj(d.daily_loss)?.limit);
   return (
     <div className="grid grid-cols-12 gap-3">
       {safety.length > 0 && (
-        <div className="col-span-12"><SafetyPanel d={d} now={now} token={token} bumpStatus={bumpStatus} triggers={safety} emergency={emergency} /></div>
+        <div className="col-span-12"><SafetyPanel d={d} now={now} token={token} bumpStatus={bumpStatus} triggers={safety} emergency={emergency} onKillLift={onKillLift} /></div>
       )}
       <div className="col-span-12 xl:col-span-8"><CapitalPanel d={d} now={now} stale={statusStale} statusAt={statusAt} /></div>
       <div className="col-span-12 xl:col-span-4"><AttentionPanel items={attention} go={go} /></div>
