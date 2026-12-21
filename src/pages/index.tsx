@@ -52,6 +52,10 @@ import { useRise } from "../components/landing/useRise";
 import { useSiteStats } from "../lib/siteStats";
 import { useMediaQuery, useMotionGate, useReducedMotion } from "../lib/useScrollScene";
 
+const ARCHIVO_LATIN = new URL(
+  "@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2",
+  import.meta.url).pathname;
+
 /** THE ANALYST LINE, by the build's own switch (next.config.ts, from
  *  ANALYST_ENABLED). Read at build time rather than from
  *  /api/analyst/status because this page makes exactly one read
@@ -118,6 +122,11 @@ export default function Home() {
         <title>TRIVELA · every match, made readable</title>
         <meta name="description" content="TRIVELA reads every match in eleven football competitions against the real market — before kickoff, in play, and after the whistle. A research project at namson.dev." />
         <meta name="theme-color" content="#050507" />
+        {/* the headline's face, asked for with the page rather than after
+            the stylesheet: the bundled file _app.tsx's CSS names, so it is
+            one download */}
+        <link rel="preload" as="font" type="font/woff2" crossOrigin="anonymous"
+          href={ARCHIVO_LATIN} />
       </Head>
       <div aria-hidden className={s.light} />
       {/* field · index | logo | board: the logo is the shared bar's own
