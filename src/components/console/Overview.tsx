@@ -258,18 +258,32 @@ function AtRiskMeter({ d }: { d: Obj }) {
   );
 }
 
+/** FIGURES FROM BEFORE AN OUTAGE (2026-12-21). The status route serves the
+ *  newest tick that read the account, however old, so for the first minutes
+ *  after a week off the cash and "today" are last week's. */
+const ACCOUNT_OLD_MS = 5 * 60_000;
+function moneyAge(d: Obj, now: number): { old: boolean; lastDay: boolean } {
+  const read = Date.parse(String(d.account_read_at ?? ""));
+  const risk = Date.parse(String(d.risk_at ?? ""));
+  const day = Date.parse(String(obj(d.trading_day)?.starts_at ?? ""));
+  return { old: Number.isFinite(read) && now - read > ACCOUNT_OLD_MS,
+    lastDay: Number.isFinite(risk) && Number.isFinite(day) && risk < day };
+}
+
 export function CapitalPanel({ d, now, stale, statusAt }: { d: Obj; now: number; stale: boolean; statusAt: number }) {
   const pnl = obj(d.pnl) ?? {};
   const daily = obj(d.daily_loss) ?? {};
   const dd = obj(d.drawdown) ?? {};
   const play = obj(d.in_play) ?? {};
   const dayUsed = numOf(daily.used);
+  const { old, lastDay } = moneyAge(d, now);
   const b = obj(d.daily_budget);
   const usage = obj(obj(obj(d.careful)?.tick)?.usage);
   const worstHour = usage ? Math.max(0, ...Object.values(obj(usage.hour) ?? {}).map((v) => numOf(v) ?? 0)) : null;
   const summary = sum(
     plain(`equity ${usd(d.marked_equity)}`),
-    plain(`today ${dayUsed === null ? DASH : usd(-dayUsed, true)}`),
+    old ? warn(`account read ${agoIso(d.account_read_at, now)} ago`, "account old") : null,
+    plain(`${lastDay ? "last measured day" : "today"} ${dayUsed === null ? DASH : usd(-dayUsed, true)}`),
     atRisk(d).own ? barItem("trader at risk", d.agent_at_risk, d.agent_limit)
       : barItem("at risk (account-wide)", d.total_at_risk, d.total_limit),
     !b || b.used === undefined ? null
@@ -283,7 +297,13 @@ export function CapitalPanel({ d, now, stale, statusAt }: { d: Obj; now: number;
   );
   return (
     <Panel testid="ops-money" title="Capital & risk" cid="capital" summary={summary}
-      meta={<>account {agoIso(d.account_read_at, now) ? `${agoIso(d.account_read_at, now)} ago` : DASH}{stale ? <span className="text-warn"> · ◆ status stale, {Math.round((now - statusAt) / 1000)} s old</span> : null}</>}>
+      meta={<span className={old ? "text-warn" : undefined}>{old ? "◆ " : ""}account {agoIso(d.account_read_at, now) ? `${agoIso(d.account_read_at, now)} ago` : DASH}{stale ? <span className="text-warn"> · ◆ status stale, {Math.round((now - statusAt) / 1000)} s old</span> : null}</span>}>
+      {old && (
+        <p data-testid="money-old" className="mb-3 text-[12px] leading-snug text-warn">
+          ◆ Read {when(d.account_read_at)}. {lastDay ? "The day's loss and budget are that day's, not today's. " : ""}
+          All of this updates when the trader next reads the account.
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
         <Metric size="lg" label="Cash" cls="account" value={usd(d.balance)}
           sub={`Read ${when(d.account_read_at)}`} />
@@ -291,7 +311,7 @@ export function CapitalPanel({ d, now, stale, statusAt }: { d: Obj; now: number;
           sub={`Marked equity · bankroll cap ${usd(d.bankroll_cap)}`} />
         <Metric size="lg" label="Agent P&L" cls="agent" value={usd(pnl.agent_total, true)}
           tone={pnlTone(pnl.agent_total)} sub={<>Since start <span className={`tc-num ${pnlTone(pnl.agent_since_start)}`}>{usd(pnl.agent_since_start, true)}</span></>} />
-        <Metric size="lg" label="Today" cls="agent" testid="cap-today"
+        <Metric size="lg" label={lastDay ? "Last measured day" : "Today"} cls="agent" testid="cap-today"
           value={dayUsed === null ? DASH : usd(-dayUsed, true)} tone={dayUsed === null ? "text-ink-hi" : pnlTone(-dayUsed)}
           sub="The day's loss as the daily halt measures it (halt measure), signed as a result." />
       </div>

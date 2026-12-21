@@ -242,3 +242,16 @@ test.describe("the app away, and back", () => {
     await expect(page.getByTestId("ops-error")).toContainText("The trading app is not answering");
   });
 });
+
+test.describe("how old the money is", () => {
+  test("before the first tick: last week's figures say so, and are not called today's", async ({ page }) => {
+    await open(page, () => ({ body: st({ last_tick: tick(WEEK, "traded"), account_read_at: at(WEEK), account_at: at(WEEK), risk_at: at(WEEK) }) }));
+    await expect(page.getByTestId("money-old")).toContainText("not today's");
+    await expect(page.getByTestId("cap-today")).toContainText(/last measured day/i);
+  });
+  test("a fresh read says nothing extra", async ({ page }) => {
+    await open(page, () => ({ body: st({ account_read_at: at(-0.2), risk_at: at(-0.2) }) }));
+    await expect(page.getByTestId("cap-today")).toContainText(/today/i);
+    await expect(page.getByTestId("money-old")).toHaveCount(0);
+  });
+});
