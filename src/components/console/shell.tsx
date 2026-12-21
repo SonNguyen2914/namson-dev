@@ -7,7 +7,7 @@
 // distinct dot shape (degraded ◆, broken ■, off ○). Each item is a link to
 // where it is looked into.
 import { type ReactNode, useEffect, useRef } from "react";
-import { type AttentionItem, holdInForce } from "../../lib/consoleModel";
+import { type AttentionItem, KILL_UNREAD_WORDS, holdInForce, killUnread } from "../../lib/consoleModel";
 import { isObj, num, str } from "../../lib/tradingConsole";
 import { Dot, StatusPill, type State, agoIso, whenShort } from "./primitives";
 import { operatorHalt } from "./Emergency";
@@ -35,7 +35,9 @@ export function railItems(d: Obj, now: number): RailItem[] {
   // switched on, and the newest tick did not get as far as trading
   const hold = holdInForce(d, now);
   let trading: [string, State, string];
-  if (killed) trading = ["KILLED", "bad", "A kill is in force: nothing is placed."];
+  const unread = killUnread(d);
+  if (unread) trading = ["STOPPED", "bad", `The kill switch could not be read. ${KILL_UNREAD_WORDS}`];
+  else if (killed) trading = ["KILLED", "bad", "A kill is in force: nothing is placed."];
   else if (oh.active) trading = ["HALTED", "bad", "An operator halt holds: no new buys; positions held, protective sells continue."];
   else if (halted) trading = ["HALTED", "bad", `A loss halt holds (${str(halt?.reason) ?? "reason not sent"}).`];
   else if (d.enabled === false) trading = ["DISABLED", "warn", "TRADING_ENABLED is not true: the cancel-first pass only."];
@@ -77,9 +79,9 @@ export function railItems(d: Obj, now: number): RailItem[] {
     title: lastAt ? `${lastAt}${num(last?.elapsed_s) !== null ? ` · took ${num(last?.elapsed_s)!.toFixed(1)} s` : ""} · outcome ${str(last?.outcome) ?? "not sent"}` : "no tick",
     href: hrefOf("system") });
   const killUntil = typeof d.kill_until === "string" && d.kill_until !== "" ? d.kill_until : null;
-  items.push({ key: "kill", label: "Kill", value: killed ? `ACTIVE${hm(killUntil)}` : d.kill === false ? "OFF" : "—",
+  items.push({ key: "kill", label: "Kill", value: unread ? "NOT READ" : killed ? `ACTIVE${hm(killUntil)}` : d.kill === false ? "OFF" : "—",
     state: killed ? "bad" : d.kill === false ? "info" : "warn",
-    title: killed ? "A kill is in force (TRADING_KILL or an operator kill — the status route does not say which)." : "No kill in force.",
+    title: unread ? KILL_UNREAD_WORDS : killed ? "A kill is in force (TRADING_KILL or an operator kill — the status route does not say which)." : "No kill in force.",
     href: hrefOf("overview", { focus: "safety" }) });
   items.push({ key: "halt", label: "Halt",
     value: halted ? (str(halt?.reason) ?? "ACTIVE").replace(/_/g, " ").toUpperCase()

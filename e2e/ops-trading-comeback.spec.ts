@@ -83,3 +83,22 @@ test.describe("on is not trading", () => {
     await expect(page.getByTestId("ops-safety")).toHaveCount(0);
   });
 });
+
+test.describe("a kill nobody pressed", () => {
+  test("kill_unreadable: said as not read, never as a kill switch someone set", async ({ page }) => {
+    await open(page, () => ({ body: st({ kill: true, kill_until: null, kill_unreadable: true, last_tick: tick(-0.1, "killed") }) }));
+    await expect(page.getByTestId("rail-trading")).toContainText("STOPPED");
+    await expect(page.getByTestId("rail-trading")).toHaveAttribute("data-state", "bad");
+    await expect(page.getByTestId("rail-kill")).toContainText("NOT READ");
+    await expect(page.getByTestId("safety-kill")).toContainText("Could not be read");
+    await expect(page.getByTestId("safety-kill")).toContainText("Nobody pressed it");
+    await expect(page.getByTestId("safety-kill")).toContainText("lifting the kill does not help");
+    await expect(page.getByTestId("ops-console")).not.toContainText("Kill switch active");
+  });
+
+  test("a kill the journal names stays a kill, whatever the last read said", async ({ page }) => {
+    await open(page, () => ({ body: st({ kill: true, kill_until: at(42), kill_unreadable: true, last_tick: tick(-0.1, "killed") }) }));
+    await expect(page.getByTestId("rail-trading")).toContainText("KILLED");
+    await expect(page.getByTestId("rail-kill")).toContainText("ACTIVE · until");
+  });
+});

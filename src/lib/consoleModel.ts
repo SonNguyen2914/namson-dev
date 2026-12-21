@@ -315,6 +315,16 @@ export function tickSummary(status: Obj | null, c: Candidates | null): TickSumma
   };
 }
 
+/** A KILL NOBODY PRESSED (backend `kill_unreadable`, 2026-12-20): the
+ *  trader could not read whether a kill is set, so it stops as if one were.
+ *  A kill the journal did name (`kill_until`) is a real one. */
+export function killUnread(d: Obj): boolean {
+  return d.kill === true && d.kill_unreadable === true && str(d.kill_until) === null;
+}
+export const KILL_UNREAD_WORDS = "Nobody pressed it: the trader could not read the kill switch from its database,"
+  + " so it cancels its own orders and places nothing. It clears by itself on the first tick that can read it;"
+  + " lifting the kill does not help.";
+
 // ------------------------------------------------- why it is not trading
 
 /** past this the newest tick is old: the loop ticks at least once a
@@ -470,7 +480,11 @@ export function attention(i: AttentionInput): AttentionItem[] {
       link: { view: "overview" } });
   }
   if (d) {
-    if (d.kill === true) {
+    if (killUnread(d)) {
+      push({ id: "kill", severity: "critical", subsystem: "safety",
+        title: "Stopped to be safe: the kill switch could not be read", detail: KILL_UNREAD_WORDS,
+        link: { view: "overview", params: { focus: "safety" } } });
+    } else if (d.kill === true) {
       push({ id: "kill", severity: "critical", subsystem: "safety", title: "Kill switch active",
         detail: typeof d.kill_until === "string" ? "TRADING_KILL or an operator kill · ends" : "TRADING_KILL or an operator kill · no end time sent",
         at: str(d.kill_until), link: { view: "overview", params: { focus: "safety" } } });
@@ -659,7 +673,8 @@ export function safetyTriggers(d: Obj, o: {
     const u = num(b?.used), l = num(b?.limit);
     return u !== null && l !== null && l > 0 ? u / l : null;
   };
-  if (d.kill === true) out.push("kill on");
+  if (killUnread(d)) out.push("kill switch not read");
+  else if (d.kill === true) out.push("kill on");
   else if (d.kill !== false) out.push("kill not stated");
   const halt = obj(d.halt);
   if (halt?.active === true) out.push("halt hit");

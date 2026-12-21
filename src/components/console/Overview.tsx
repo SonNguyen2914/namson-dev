@@ -7,7 +7,7 @@
 // carry a class tag (ACCT / AGENT).
 import type { ReactNode } from "react";
 import {
-  BADGES, type AttentionItem, type Severity, holdInForce, tickSummary,
+  BADGES, KILL_UNREAD_WORDS, type AttentionItem, type Severity, holdInForce, killUnread, tickSummary,
 } from "../../lib/consoleModel";
 import { compLabel, isObj, liveTotals, num, str } from "../../lib/tradingConsole";
 import { TradingKillLift } from "../TradingKillLift";
@@ -121,9 +121,9 @@ export function SafetyPanel({ d, now, token, bumpStatus, triggers, emergency }: 
             : d.paper_only === true ? (str(d.mode_banner) ?? "no real orders are sent")
             : d.enabled === false ? "TRADING_ENABLED is not true: cancel-first pass only" : "TRADING_ENABLED"} />
         <SafetyCell testid="safety-kill" label="Kill switch"
-          value={killed ? "ACTIVE" : d.kill === false ? "Off" : "Not stated"}
+          value={killUnread(d) ? "Could not be read" : killed ? "ACTIVE" : d.kill === false ? "Off" : "Not stated"}
           state={killed ? "bad" : d.kill === false ? "info" : "warn"}
-          inline={killed && typeof d.kill_until === "string" && d.kill_until !== "" ? <>until {when(d.kill_until, true)}</> : undefined}
+          inline={killUnread(d) ? KILL_UNREAD_WORDS : killed && typeof d.kill_until === "string" && d.kill_until !== "" ? <>until {when(d.kill_until, true)}</> : undefined}
           sub={killed ? "Source not stated by the status route — TRADING_KILL or an operator kill."
             : "TRADING_KILL or an operator kill"} />
         <SafetyCell testid="safety-halt" label="Loss halt"
