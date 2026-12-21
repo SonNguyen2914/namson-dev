@@ -266,7 +266,12 @@
   font: 400 10px/1.5 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-low); }
 
 /* lifting a competition: its dots rise into a ranked strip at the SAME x
-   (one scale), the rest of its plane dims and sinks, the other plane fades */
+   (one scale), the rest of its plane dims and sinks, the other plane fades.
+   The plane names the lit competition (data-sel) and its half (data-sel-half);
+   a dot is lit when its own data-c is that competition. CSS cannot compare
+   two attributes, so each competition has its line: club plane 0-7, national
+   plane 8-10 (COMPS order). e2e/the-dots-are-drawn-once.spec.ts fails when a
+   competition has none. --dd is the dot's own delay, used only while it is lit */
 .fieldStage .dot, .nd, .fieldStage .focusDot i { transition: transform 950ms cubic-bezier(0.65, 0, 0.35, 1) var(--dl, 0ms), opacity 500ms ease var(--dl, 0ms); }
 .fieldStage .plane[data-hero] .dot { --m: var(--mh, 1); }
 /* in the hero the derby pair are two clubs among 154: the plain dot's look.
@@ -279,16 +284,22 @@
 .fieldStage .plane[data-hero]:not([data-sel]) .dot { transform: translate(var(--x), var(--hy, var(--y))) scale(var(--hm, var(--mh, 1))); }
 .fieldStage .plane[data-hero]:not([data-sel]) .focusDot i { transform: translate(0, var(--fhy, 0px)) scale(var(--fhm, 1)); }
 .fieldStage .plane[data-sel] .dot { opacity: 0.1; transform: translate(var(--x), var(--y)) scale(calc(var(--mh, 1) * 0.85)); }
-.fieldStage .plane[data-sel] .dot.sink { opacity: 0.16; transform: translate(var(--x), var(--sy)) scale(calc(var(--mh, 1) * 0.85)); }
-.fieldStage .plane[data-sel] .dot.lit { opacity: 1; transform: translate(var(--x), var(--ly)) scale(calc(var(--mh, 1) * 1.4)); }
+.fieldStage .plane[data-sel-half="L"] .dot { opacity: 0.16; transform: translate(var(--x), var(--sy)) scale(calc(var(--mh, 1) * 0.85)); }
+.fieldStage .plane[data-sel="0"] .dot[data-c="0"], .fieldStage .plane[data-sel="1"] .dot[data-c="1"],
+.fieldStage .plane[data-sel="2"] .dot[data-c="2"], .fieldStage .plane[data-sel="3"] .dot[data-c="3"],
+.fieldStage .plane[data-sel="4"] .dot[data-c="4"], .fieldStage .plane[data-sel="5"] .dot[data-c="5"],
+.fieldStage .plane[data-sel="6"] .dot[data-c="6"], .fieldStage .plane[data-sel="7"] .dot[data-c="7"] { --dl: var(--dd); opacity: 1; transform: translate(var(--x), var(--ly)) scale(calc(var(--mh, 1) * 1.4)); }
 .fieldStage .plane[data-sel] .focusDot i { opacity: 0.1; transform: scale(0.85); }
-.fieldStage .plane[data-sel] .focusDot i.sink { opacity: 0.16; transform: translate(0, var(--fsy)) scale(0.85); }
-.fieldStage .plane[data-sel] .focusDot i.lit { opacity: 1; transform: translate(0, var(--fly)) scale(1.4); }
+.fieldStage .plane[data-sel-half="L"] .focusDot i { opacity: 0.16; transform: translate(0, var(--fsy)) scale(0.85); }
+.fieldStage .plane[data-sel="0"] .focusDot i[data-c="0"], .fieldStage .plane[data-sel="1"] .focusDot i[data-c="1"],
+.fieldStage .plane[data-sel="2"] .focusDot i[data-c="2"], .fieldStage .plane[data-sel="3"] .focusDot i[data-c="3"],
+.fieldStage .plane[data-sel="4"] .focusDot i[data-c="4"], .fieldStage .plane[data-sel="5"] .focusDot i[data-c="5"],
+.fieldStage .plane[data-sel="6"] .focusDot i[data-c="6"], .fieldStage .plane[data-sel="7"] .focusDot i[data-c="7"] { --dl: var(--dd); opacity: 1; transform: translate(0, var(--fly)) scale(1.4); }
 .nd { position: absolute; left: 0; top: 0; border-radius: 50%; background: var(--hue); opacity: 0.72; transform: translate(var(--x), var(--y)) scale(var(--nm, 1));
   box-shadow: 0 0 7px 1px color-mix(in srgb, var(--hue) 50%, transparent); }
 .nat[data-sel] .nd { opacity: 0.1; transform: translate(var(--x), var(--y)) scale(0.85); }
-.nat[data-sel] .nd.sink { opacity: 0.16; transform: translate(var(--x), var(--sy)) scale(0.85); }
-.nat[data-sel] .nd.lit { opacity: 1; transform: translate(var(--x), var(--ly)) scale(1.75); }
+.nat[data-sel-half="N"] .nd { opacity: 0.16; transform: translate(var(--x), var(--sy)) scale(0.85); }
+.nat[data-sel="8"] .nd[data-c="8"], .nat[data-sel="9"] .nd[data-c="9"], .nat[data-sel="10"] .nd[data-c="10"] { --dl: var(--dd); opacity: 1; transform: translate(var(--x), var(--ly)) scale(1.75); }
 .nax, .ntm { position: absolute; background: var(--line); }
 .nax { height: 1px; }
 .ntm { left: 0; top: 0; width: 1px; height: 7px; background: var(--ink-faint); }

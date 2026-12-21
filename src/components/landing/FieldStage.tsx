@@ -21,7 +21,9 @@
 //
 // MOTION BUDGET. The plane is ONE transformed layer (translate + scale);
 // the dots never move individually from script — lifting a competition
-// is a class and a CSS transition. The overlay — ticks, the two club
+// is ONE attribute on the plane (`data-sel`, matched against each dot's
+// `data-c` in landing.module.css) and a CSS transition, so a step of the
+// cycle renders none of the ~293 dots (website review P6, 2026-12-21). The overlay — ticks, the two club
 // markers, the brackets — is a few dozen absolutely-placed boxes moved by
 // `transform` only. All of it is written straight onto refs from the
 // scroll callback; React renders this component once per resize or pick.
@@ -30,7 +32,7 @@
 // `match` are its two ends as still figures, which is what a reader who
 // asked for reduced motion (or has a screen too short to pin) gets — the
 // same content, nothing withheld.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { hueOf } from "../../lib/leagueHue";
 import { FIELD, FOCUS, GAP } from "../../lib/landingData";
@@ -38,7 +40,7 @@ import {
   CLUB_ARIA, COMPS, E0, E1, HPAD, NAT_ARIA, NC, N_TEAMS, PLANE, RANK, SHORT,
   SHOWN_NAME, TICKS, TICK_EDGE, fmtElo, heroBuild, layoutField, litAria,
 } from "../../lib/landingField";
-import type { HeroGeo, StripMark } from "../../lib/landingField";
+import type { Dot, HeroDot, HeroGeo, Layout, NatGeo, StripMark } from "../../lib/landingField";
 import {
   clamp01, easeInOut, easeOut, lerp, span, useScrollScene, useSize,
 } from "../../lib/useScrollScene";
@@ -75,6 +77,52 @@ function offsetIn(el: HTMLElement, anc: HTMLElement) {
   }
   return { top, left };
 }
+
+// ── the dots: drawn once per layout, never per pick ──────────────────
+const lg = (slug: string): Vars => ({ "--dot": hueOf(slug) });
+/** a dot's own place in the lift: the top of the table leaves first. The
+ *  stylesheet uses it only while the dot's competition is lit. */
+const ownDelay = (c: number, r: number) =>
+  `${Math.round((1 - r / Math.max(1, COMPS[c].n - 1)) * 320)}ms`;
+
+/** The club plane's dots. Its props change with the size, not the pick. */
+const ClubDots = memo(function ClubDots({ L, G }: { L: Layout; G: HeroGeo | null }) {
+  return L.dots.map((d, i) => {
+    const [c, r] = RANK[d.club] ?? [0, 0];
+    const g = G?.dots[i];
+    return (
+      <i key={d.club} className={s.dot}
+        data-c={c} data-r={r} data-n={SHOWN_NAME[d.club] ?? d.club} data-v={d.elo}
+        style={{ ...lg(d.column), width: L.r * 2, height: L.r * 2,
+          "--x": px(d.x - L.r), "--y": px(d.y - L.r),
+          ...(g ? { "--ly": px(g.ly - L.r), "--sy": px(g.sy - L.r), "--hy": px(g.hy - L.r) } : {}),
+          "--dd": ownDelay(c, r),
+          visibility: d.focus ? "hidden" : undefined } as Vars} />
+    );
+  });
+});
+
+/** The national plane's dots, by the same rule. */
+const NatDots = memo(function NatDots({ nat }: { nat: NatGeo }) {
+  return nat.dots.map((d) => (
+    <i key={`${d.c}-${d.ri}`} className={s.nd}
+      data-c={d.c} data-r={d.ri} data-n={d.n} data-v={d.v}
+      style={{ "--hue": hueOf(COMPS[d.c].k), width: 2 * d.r, height: 2 * d.r,
+        "--x": px(d.x), "--y": px(d.y), "--ly": px(d.ly), "--sy": px(d.sy),
+        "--dd": ownDelay(d.c, d.ri) } as Vars} />
+  ));
+});
+
+/** The light of one of the story's two clubs, inside its moving marker. */
+const FocusLight = memo(function FocusLight({ d, g, mh }: { d: Dot; g?: HeroDot; mh?: number }) {
+  const [c, r] = RANK[d.club] ?? [0, 0];
+  return (
+    <i data-c={c} data-r={r} data-n={SHOWN_NAME[d.club] ?? d.club} data-v={d.elo}
+      style={{ "--dd": ownDelay(c, r),
+        ...(g && mh ? { "--fly": px((g.ly - d.y) / mh), "--fsy": px((g.sy - d.y) / mh),
+          "--fhy": px((g.hy - d.y) / mh) } : {}) } as Vars} />
+  );
+});
 
 /** One lit strip's marks: the range line, the labels and their leaders. */
 function Marks({ marks, shown }: { marks: StripMark[]; shown: number }) {
@@ -587,11 +635,9 @@ export default function FieldStage({ mode, enabled, heroAside }: {
   };
 
   // ── what the planes show ───────────────────────────────────────────
-  const lg = (slug: string): Vars => ({ "--dot": hueOf(slug) });
-  const delay = (c: number, r: number) => (c === shown
-    ? `${Math.round((1 - r / Math.max(1, COMPS[c].n - 1)) * 320)}ms` : "0ms");
-  const state = (c: number) => (!lit ? "" : c === shown ? s.lit
-    : COMPS[c].half === lit.half ? s.sink : "");
+  /* the lit competition and its half, on each plane: the stylesheet does
+     the rest (the dots themselves are not rendered again) */
+  const selAttrs = { "data-sel": lit?.i, "data-sel-half": lit?.half };
   const clubAria = CLUB_ARIA + (lit && lit.half === "L" ? litAria(lit) : "");
   const natAria = NAT_ARIA + (lit && lit.half === "N" ? litAria(lit) : "");
 
@@ -655,7 +701,7 @@ export default function FieldStage({ mode, enabled, heroAside }: {
                     </div>
                     <p className={`${s.planeHead} ${s.natHead}`}>National plane · {N_TEAMS} teams · {PLANE.N.passes} passes<span className={s.wideOnly}> · own axis</span></p>
                     <div className={s.nat} role="img" aria-label={natAria}
-                      data-sel={lit ? "" : undefined}
+                      {...selAttrs}
                       style={{ height: G.nat.height, "--nm": G.nat.nm.toFixed(3) } as Vars}>
                       <i className={s.nax} style={{ left: G.nat.axis.left, right: G.nat.axis.right, top: G.nat.axis.top }} />
                       {G.nat.ticks.map((t, k) => (
@@ -664,14 +710,7 @@ export default function FieldStage({ mode, enabled, heroAside }: {
                           {t.label && <span className={s.ntk} style={{ transform: `translate(${px(t.x)},${G.nat.axisY + 7}px) translateX(-50%)` }}>{t.label}</span>}
                         </span>
                       ))}
-                      {G.nat.dots.map((d) => (
-                        <i key={`${d.c}-${d.ri}`} className={`${s.nd} ${state(d.c)}`}
-                          data-c={d.c} data-r={d.ri} data-n={d.n} data-v={d.v}
-                          data-lit={d.c === shown ? "" : undefined}
-                          style={{ "--hue": hueOf(COMPS[d.c].k), width: 2 * d.r, height: 2 * d.r,
-                            "--x": px(d.x), "--y": px(d.y), "--ly": px(d.ly), "--sy": px(d.sy),
-                            "--dl": delay(d.c, d.ri) } as Vars} />
-                      ))}
+                      <NatDots nat={G.nat} />
                       <Marks marks={G.nat.marks} shown={shown} />
                     </div>
                     <p className={s.planesCap}>
@@ -733,7 +772,7 @@ export default function FieldStage({ mode, enabled, heroAside }: {
 
         <div ref={planeRef} className={`${s.plane} ${mode === "match" ? s.planeMatch : ""}`}
           role="img" aria-label={clubAria}
-          data-hero={G && !story ? "" : undefined} data-sel={lit ? "" : undefined}
+          data-hero={G && !story ? "" : undefined} {...selAttrs}
           style={G ? { "--mh": G.mh.toFixed(3), "--hm": G.hm.toFixed(3),
             "--fhm": (G.hm / G.mh).toFixed(3) } as Vars : undefined}>
           <div ref={inner} className={s.planeInner}>
@@ -749,20 +788,7 @@ export default function FieldStage({ mode, enabled, heroAside }: {
               </g>
             </svg>
             <div ref={dim} className={s.dotsF}>
-              {L.dots.map((d, i) => {
-                const [c, r] = RANK[d.club] ?? [0, 0];
-                const g = G?.dots[i];
-                return (
-                  <i key={d.club} className={`${s.dot} ${state(c)}`}
-                    data-c={c} data-r={r} data-n={SHOWN_NAME[d.club] ?? d.club} data-v={d.elo}
-                    data-lit={c === shown ? "" : undefined}
-                    style={{ ...lg(d.column), width: L.r * 2, height: L.r * 2,
-                      "--x": px(d.x - L.r), "--y": px(d.y - L.r),
-                      ...(g ? { "--ly": px(g.ly - L.r), "--sy": px(g.sy - L.r), "--hy": px(g.hy - L.r) } : {}),
-                      "--dl": delay(c, r),
-                      visibility: d.focus ? "hidden" : undefined } as Vars} />
-                );
-              })}
+              <ClubDots L={L} G={G} />
             </div>
           </div>
 
@@ -782,8 +808,6 @@ export default function FieldStage({ mode, enabled, heroAside }: {
             })}
             {(["home", "away"] as const).map((side) => {
               const d = side === "home" ? L.home : L.away;
-              const [c, r] = RANK[d.club] ?? [0, 0];
-              const g = G?.dots[L.dots.indexOf(d)];
               return (
                 <div key={side}>
                   <div ref={(el) => { mk.current[`${side}Dot`] = el; }}
@@ -791,12 +815,7 @@ export default function FieldStage({ mode, enabled, heroAside }: {
                     style={{ ...lg(d.column), width: L.r * 2, height: L.r * 2,
                       margin: `${-L.r}px 0 0 ${-L.r}px`,
                       transform: `translate(${d.x}px, ${d.y}px)` } as Vars}>
-                    <i className={state(c)} data-c={c} data-r={r}
-                      data-n={SHOWN_NAME[d.club] ?? d.club} data-v={d.elo}
-                      data-lit={c === shown ? "" : undefined}
-                      style={{ "--dl": delay(c, r),
-                        ...(g && G ? { "--fly": px((g.ly - d.y) / G.mh), "--fsy": px((g.sy - d.y) / G.mh),
-                          "--fhy": px((g.hy - d.y) / G.mh) } : {}) } as Vars} />
+                    <FocusLight d={d} g={G?.dots[L.dots.indexOf(d)]} mh={G?.mh} />
                   </div>
                   <div ref={(el) => { mk.current[`${side}Lab`] = el; }}
                     className={`${s.focusLab} ${side === "home" ? s.focusLabHome : s.focusLabAway}`}
