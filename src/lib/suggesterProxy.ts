@@ -1299,6 +1299,15 @@ const harness = () => process.env.SUGGESTER_E2E_QUERY_KEYS === "on";
 const harnessKey = (key: string) =>
   harness() && /^__(holdout|standin)_[a-z0-9_]{1,40}$/.test(key);
 
+/** A VALUE THE SITE NO LONGER ASKS FOR IS USUALLY AN OLD TAB: one opened
+ *  before a deploy still sends that build's cup list or window. The page
+ *  prints a 4xx's `detail` on its failure card and does not retry it
+ *  (pickerApi `readBoard`), so this sentence reaches that tab's reader as it
+ *  is. Kept plain: `readFailure` replaces anything that looks like code. */
+export const STALE_PAGE_DETAIL = "This tab is showing an older version of "
+  + "the page, and it asked for a board the site no longer builds. Reload "
+  + "the page to get the current one.";
+
 /** Null when the query string is acceptable for this route, or the
  *  reason it is not. The caller's own bytes are never quoted back. */
 export function queryBreach(route: string, query: string): string | null {
@@ -1326,7 +1335,7 @@ export function queryBreach(route: string, query: string): string | null {
     }
     const allowed = [...(values[key] ?? []), ...(ownEntry(extra, key) ?? [])];
     if (allowed.length > 0 && !allowed.includes(value))
-      return `\`${key}\` is not a value this site asks for`;
+      return STALE_PAGE_DETAIL;
   }
   return null;
 }
@@ -1354,8 +1363,10 @@ export function proxyLeague(
     return res.status(400).json({
       error: "invalid_parameter",
       reason: "invalid_parameter",
-      detail: `${bad} on ${prefix}/${segs}. This refusal is authored `
-        + "here: no backend was contacted.",
+      detail: bad === STALE_PAGE_DETAIL
+        ? `${bad} (No backend was contacted.)`
+        : `${bad} on ${prefix}/${segs}. This refusal is authored `
+          + "here: no backend was contacted.",
     });
   }
   return proxy(req, res, `/api/${prefix}/${segs}${qs}`, `/api/${prefix}/`,

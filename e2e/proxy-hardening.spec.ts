@@ -5,6 +5,8 @@ import * as proxyLib from "../src/lib/suggesterProxy";
 import { CUP_BOARD_COLUMNS } from "../src/lib/cupsTab";
 import { DEFAULT_DAYS } from "../src/lib/pickerApi";
 import { SOON_ASK_DAYS } from "../src/lib/boardSoon";
+import { detailText } from "../src/lib/httpFailure";
+import { readFailure } from "../src/lib/providerFailure";
 import cardHandler from "../src/pages/api/card/[competition]/[eventId]";
 import watchedStrip from "../src/pages/api/bet-suggester/watched-strip";
 import tapeNow from "../src/pages/api/bet-suggester/tape-now";
@@ -169,7 +171,7 @@ test.describe("S1: a route takes its own query keys and no others", () => {
       const b = r.body as { error: string; reason: string; detail: string };
       expect(b.error).toBe("invalid_parameter");
       expect(b.reason).toBe("invalid_parameter");
-      expect(b.detail).toContain("no backend was contacted");
+      expect(b.detail.toLowerCase()).toContain("no backend was contacted");
       expect(r.headers["cache-control"]).toBeUndefined();
       expect(asked).toEqual([]);
     });
@@ -183,6 +185,23 @@ test.describe("S1: a route takes its own query keys and no others", () => {
         expect(proxyLib.queryBreach("picker/board", q), q).toBeNull();
       }
       expect(proxyLib.queryBreach("epl/standings", "&&&")).toBeNull();
+    });
+
+  test("an old tab's cup list is told to reload, in words the card prints whole",
+    async () => {
+      const old = [...CUP_BOARD_COLUMNS].slice(0, -1).join(",");
+      for (const path of [
+        `picker/board?days=${DEFAULT_DAYS}&leagues=${encodeURIComponent(old)}`,
+        `picker/review?back=${DEFAULT_DAYS}&leagues=${encodeURIComponent(old)}`,
+        `championships/board?days=${DEFAULT_DAYS - 1}`,
+      ]) {
+        const r = await league(path);
+        expect(r.status, path).toBe(400);
+        // the two steps the page takes between this body and its card
+        const said = readFailure(detailText(r.body, r.status));
+        expect(said?.said, path).toMatch(/older version.*Reload the page/);
+        expect(said?.redacted, path).toBe(false);
+      }
     });
 
   test("the caller's own key is not quoted back", async () => {
