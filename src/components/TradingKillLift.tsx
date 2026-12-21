@@ -14,6 +14,8 @@
 // status again at once.
 import { useState } from "react";
 import { Info } from "./console/primitives";
+import { useTradingSecret } from "./OperatorToken";
+import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 
 type Obj = Record<string, unknown>;
 interface Outcome { ok: boolean; text: string }
@@ -80,6 +82,8 @@ export function TradingKillLift({ token, onDone, active = false }: {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // ending a kill RAISES risk: the second factor rides along (2026-12-20)
+  const [secret] = useTradingSecret();
 
   const lift = async () => {
     setBusy(true);
@@ -87,14 +91,15 @@ export function TradingKillLift({ token, onDone, active = false }: {
     try {
       const r = await fetch("/api/ops/trading-kill-lift", {
         method: "POST", cache: "no-store",
-        headers: { "x-admin-token": token },
+        headers: { "x-admin-token": token, ...secondFactorHeader(secret) },
       });
       let body: unknown = null;
       try { body = await r.json(); } catch {
         /* SWALLOWED(killlift:post-body-parse) — registered in
            e2e/missing-is-not-zero.spec.ts with its closes_when. */
       }
-      o = describeLift(r.status, body);
+      const sf = secondFactorRefusal(r.status, body, secret.trim() !== "");
+      o = sf ? { ok: false, text: sf } : describeLift(r.status, body);
     } catch {
       /* SWALLOWED(killlift:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */

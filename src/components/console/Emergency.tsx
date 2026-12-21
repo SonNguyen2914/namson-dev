@@ -25,6 +25,8 @@
 import { useEffect, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
 import { Info, when } from "./primitives";
+import { useTradingSecret } from "../OperatorToken";
+import { secondFactorHeader, secondFactorRefusal } from "../../lib/tradingSecondFactor";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (isObj(v) ? v : null);
@@ -143,19 +145,23 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid }
 function HaltLift({ token, onDone }: { token: string; onDone: (o: Outcome) => void }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  // ending a halt RAISES risk: the second factor rides along (2026-12-20);
+  // KILL and HALT themselves lower it and never carry it
+  const [secret] = useTradingSecret();
   const lift = async () => {
     setBusy(true);
     let o: Outcome;
     try {
       const r = await fetch("/api/ops/trading-halt-lift", { method: "POST", cache: "no-store",
-        headers: { "x-admin-token": token } });
+        headers: { "x-admin-token": token, ...secondFactorHeader(secret) } });
       let body: unknown = null;
       try { body = await r.json(); } catch {
         /* SWALLOWED(emergency:lift-body-parse) — registered in
            e2e/missing-is-not-zero.spec.ts with its closes_when. */
       }
       const b = obj(body) ?? {};
-      o = r.ok ? { ok: true, text: b.lifted === false ? "Nothing to lift — no operator halt was in force."
+      const sf = secondFactorRefusal(r.status, body, secret.trim() !== "");
+      o = sf ? { ok: false, text: sf } : r.ok ? { ok: true, text: b.lifted === false ? "Nothing to lift — no operator halt was in force."
           : "Operator halt lifted. Buying is allowed again only where nothing else holds it (the kill, a loss halt, TRADING_KILL)." }
         : r.status === 404 && b.available === false ? { ok: false, text: "Lifting the halt is not on this backend yet." }
           : describeEmergency("halt", r.status, body);

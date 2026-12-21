@@ -28,13 +28,21 @@ import {
 interface Ctx {
   token: string;
   setToken: (v: string) => void;
+  /** the trading operator secret (2026-12-20, security item 8): the
+   *  second factor the backend asks for on writes that RAISE risk. Held
+   *  under exactly the token's rules — React state only, "" on the
+   *  server, forgotten on reload — and typed separately, on /ops/trading. */
+  secret: string;
+  setSecret: (v: string) => void;
 }
 
 const OperatorTokenCtx = createContext<Ctx | null>(null);
 
 export function OperatorTokenProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState("");
-  const value = useMemo(() => ({ token, setToken }), [token]);
+  const [secret, setSecret] = useState("");
+  const value = useMemo(() => ({ token, setToken, secret, setSecret }),
+    [token, secret]);
   return (
     <OperatorTokenCtx.Provider value={value}>{children}</OperatorTokenCtx.Provider>
   );
@@ -56,4 +64,14 @@ export function useOperatorToken(): [string, (v: string) => void] {
  *  Trading chip reads; it never sees the token itself. */
 export function useOperatorTokenHeld(): boolean {
   return (useContext(OperatorTokenCtx)?.token.trim() ?? "") !== "";
+}
+
+/** The tab's trading operator secret and its setter (2026-12-20). The
+ *  console's risk-raising presses send it (lib/tradingSecondFactor.ts);
+ *  nothing else reads it. Outside the provider: state of its own, like
+ *  useOperatorToken. */
+export function useTradingSecret(): [string, (v: string) => void] {
+  const shared = useContext(OperatorTokenCtx);
+  const [own, setOwn] = useState("");
+  return shared ? [shared.secret, shared.setSecret] : [own, setOwn];
 }

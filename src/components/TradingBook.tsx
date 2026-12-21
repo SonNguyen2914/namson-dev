@@ -39,6 +39,8 @@ import {
   compLabel, type LiveValue, markSourceWords, parseLiveValue,
 } from "../lib/tradingConsole";
 import { Info } from "./console/primitives";
+import { useTradingSecret } from "./OperatorToken";
+import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 import {
   type ColType, type SortVal, SortTh, sortRows, textVal, timeVal, useTableSort,
 } from "./console/sorting";
@@ -367,6 +369,9 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
   const { sort, press } = useTableSort("positions");
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // a hand-over RAISES risk: the second factor rides along (2026-12-20);
+  // a take-back lowers it and never carries it
+  const [secret] = useTradingSecret();
 
   const open = (p: Position, action: Action) => {
     const max = action === "handover" ? p.manual : p.handed_over;
@@ -389,7 +394,8 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
     try {
       const r = await fetch("/api/ops/trading-handover", {
         method: "POST", cache: "no-store",
-        headers: { "x-admin-token": token, "content-type": "application/json" },
+        headers: { "x-admin-token": token, "content-type": "application/json",
+          ...(e.action === "handover" ? secondFactorHeader(secret) : {}) },
         body: JSON.stringify({ action: e.action, ticker: e.ticker,
                                side: e.side, contracts: n }),
       });
@@ -398,7 +404,8 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
         /* SWALLOWED(tradingbook:post-body-parse) — registered in
            e2e/missing-is-not-zero.spec.ts with its closes_when. */
       }
-      o = describe(e, n, title, r.status, body);
+      const sf = secondFactorRefusal(r.status, body, secret.trim() !== "");
+      o = sf ? { ok: false, text: sf } : describe(e, n, title, r.status, body);
     } catch {
       /* SWALLOWED(tradingbook:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */

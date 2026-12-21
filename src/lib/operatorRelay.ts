@@ -15,7 +15,8 @@
 //     into the query by URLSearchParams; any other key is dropped, and a
 //     bad value is a 400 before any backend is asked.
 //   * ONE HEADER CROSSES, `x-admin-token`, byte for byte as the caller
-//     sent it. This layer holds no credential and logs nothing — not the
+//     sent it — save the writes that RAISE risk, which also carry
+//     `x-trading-operator-secret` (2026-12-20; `writeHeaders` below). This layer holds no credential and logs nothing — not the
 //     token, not the body. (The hand-over route also sets its own
 //     `content-type: application/json` on the body IT wrote; that is this
 //     layer describing its own bytes, not a caller's header passed on.)
@@ -34,11 +35,69 @@ import { reach, timeoutAnswer } from "./suggesterProxy";
 export const OPERATOR_BACKEND =
   process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
-/** The only header that crosses this boundary. */
+/** The only header that crosses this boundary on a read, and on any
+ *  write that does not raise the trader's risk. */
 export function operatorHeaders(req: NextApiRequest): Record<string, string> {
   const t = req.headers["x-admin-token"];
   const token = Array.isArray(t) ? t[0] : t;
   return token ? { "x-admin-token": token } : {};
+}
+
+// --------------------------------------- the second factor (2026-12-20)
+//
+// THE SECOND FACTOR ON THE WRITES THAT RAISE RISK (Son, 2026-12-20,
+// security item 8; backend docs/TRADING-AGENT.md, api/main.py
+// `_require_trading_second_factor`). On top of `x-admin-token`, these
+// backend writes need TRADING_OPERATOR_SECRET in
+// `X-Trading-Operator-Secret`:
+//
+//   handover · careful `promote` / `competition_on` · kill/lift ·
+//   halt/lift · drawdown/restart (no console route posts to that one)
+//
+// The writes that LOWER risk — kill, halt, takeback, careful `demote` /
+// `competition_off` — stay on the admin token alone, and so does every
+// read. The header crosses ONLY when `writeHeaders` is asked for a path in
+// SECOND_FACTOR_PATHS (and, for careful, only for a risk-raising op);
+// everywhere else it is dropped here, whatever the caller sent. Like the
+// token, it is never logged and never put in a URL.
+
+/** The header's name, lower-case as Node hands request headers over. */
+export const SECOND_FACTOR_HEADER = "x-trading-operator-secret";
+
+/** careful ops that RAISE risk (backend `CAREFUL_RISK_UP_OPS`) */
+export const CAREFUL_RISK_UP_OPS: ReadonlySet<string> =
+  new Set(["promote", "competition_on"]);
+
+/** THE FORWARD ALLOWLIST: the only backend paths the second factor is
+ *  ever sent to. `careful` is further narrowed to CAREFUL_RISK_UP_OPS. */
+export const SECOND_FACTOR_PATHS: ReadonlySet<string> = new Set([
+  "/api/admin/trading/handover",
+  "/api/admin/trading/careful",
+  "/api/admin/trading/kill/lift",
+  "/api/admin/trading/halt/lift",
+  "/api/admin/trading/drawdown/restart",
+]);
+
+/** Whether a POST to backend `path` (careful: with `op`) needs the
+ *  second factor. */
+export function needsSecondFactor(path: string, op?: string): boolean {
+  if (!SECOND_FACTOR_PATHS.has(path)) return false;
+  if (path === "/api/admin/trading/careful") {
+    return typeof op === "string" && CAREFUL_RISK_UP_OPS.has(op);
+  }
+  return true;
+}
+
+/** The headers an operator WRITE to backend `path` sends: the admin
+ *  token always, and the second factor only when `needsSecondFactor`
+ *  says the write raises risk. */
+export function writeHeaders(req: NextApiRequest, path: string, op?: string):
+    Record<string, string> {
+  const h = operatorHeaders(req);
+  if (!needsSecondFactor(path, op)) return h;
+  const s = req.headers[SECOND_FACTOR_HEADER];
+  const secret = Array.isArray(s) ? s[0] : s;
+  return secret ? { ...h, [SECOND_FACTOR_HEADER]: secret } : h;
 }
 
 /** A 404 whose body is not one of the route's own named refusals: the
@@ -164,11 +223,11 @@ export async function emergencyRoute(req: NextApiRequest, res: NextApiResponse,
     }
     return relayOperator(res, `${OPERATOR_BACKEND}${path}`, {
       method: "POST",
-      headers: { ...operatorHeaders(req), "content-type": "application/json" },
+      headers: { ...writeHeaders(req, path), "content-type": "application/json" },
       body: JSON.stringify(p.payload),
     }, what);
   }
   return relayOperator(res, `${OPERATOR_BACKEND}${path}`, {
-    method: "POST", headers: operatorHeaders(req),
+    method: "POST", headers: writeHeaders(req, path),
   }, what);
 }
