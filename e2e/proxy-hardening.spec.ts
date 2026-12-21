@@ -257,8 +257,8 @@ test("S4: a resolver that redirects is reported by its own status", async () => 
 
 test.describe("P3: slow-changing public reads may be held at the edge", () => {
   const HELD: Record<string, [number, number]> = {
-    "field/leagues": [300, 3600], "field/cups": [300, 3600],
-    "field/nations": [300, 3600], "site/stats": [600, 3600],
+    "field/leagues": [300, 600], "field/cups": [300, 600],
+    "field/nations": [300, 600], "site/stats": [600, 3600],
     "comp/ucl/ratings": [300, 900], "comp/leagues-cup/ratings": [300, 900],
     "comp/ucl/tournament": [60, 240],
     "epl/standings": [60, 120], "ligue1/standings": [60, 120],

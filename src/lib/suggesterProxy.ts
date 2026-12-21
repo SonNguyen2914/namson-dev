@@ -487,13 +487,17 @@ const held = (fresh: number, stale: number) =>
   `public, s-maxage=${fresh}, stale-while-revalidate=${stale}`;
 export const EDGE_CACHE_CONTROL = held(60, 600);
 
-/** THE SLOW-CHANGING READS, HELD TOO (2026-12-21, review P3): committed
- *  measurements, counts, tables and fixture lists. Patterns, because the
+/** THE SLOW-CHANGING READS, HELD TOO (2026-12-21, review P3): ratings,
+ *  counts, tables and fixture lists. The three field pages are NOT
+ *  committed bytes: the backend reads its live ratings store and falls back
+ *  to a frozen bundle, so they are held 10 minutes stale, not an hour, and
+ *  a nightly refit (or a recovery from the fallback) shows within 15
+ *  minutes. Patterns, because the
  *  competition key and the league prefix are open sets. NOTHING LIVE
  *  BELONGS HERE: match hubs, minutes, live-performance, scoreboards,
  *  markets, odds and cards are read for what they say now. */
 export const EDGE_CACHED_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^field\/(leagues|cups|nations)$/, held(300, 3600)],
+  [/^field\/(leagues|cups|nations)$/, held(300, 600)],
   [/^site\/stats$/, held(600, 3600)],
   [/^comp\/[a-z][a-z-]{1,20}\/ratings$/, held(300, 900)],
   [/^comp\/[a-z][a-z-]{1,20}\/tournament$/, held(60, 240)],
