@@ -17,7 +17,7 @@
 // here by next.config.ts (and ?league=wc26 to the archive page), and the
 // guard below catches the client-side navigations a config redirect does
 // not see.
-import Head from "next/head";
+import Seo from "../../components/Seo";
 import { Baloo_2, Exo_2, Poppins } from "next/font/google";
 import { useRouter } from "next/router";
 import { CSSProperties, useEffect, useRef, useState } from "react";
@@ -306,8 +306,8 @@ export default function LeagueCarousel() {
       style={{ "--accent": league.accent, "--accent-dim": league.dim,
                "--accent-faint": league.faint,
                "--accent-ambient": league.ambient } as CSSProperties}>
-      {/* one expression — next/head drops multi-child <title> at SSR */}
-      <Head><title>{`${league.name} Bet Suggester · namson.dev`}</title></Head>
+      <Seo title={`${league.name} Bet Suggester · namson.dev`} path="/trivela/leagues"
+        description="Fixtures, tables, Kalshi prices and, where a model runs, its shadow odds for MLS, the Premier League, La Liga and Liga MX. Observational, not advice." />
 
       <RouteProgress />
       <Toaster />

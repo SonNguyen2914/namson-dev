@@ -38,6 +38,7 @@
 // buy, sell or bet. The results section says the standing result plainly:
 // no model has shown information beyond the exchange price.
 import Head from "next/head";
+import Seo from "../components/Seo";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { NavChip, TopBar } from "../components/chrome";
@@ -118,9 +119,9 @@ export default function Home() {
 
   return (
     <div className={s.root} data-testid="landing" data-motion={moving ? "on" : "off"}>
+      <Seo title="TRIVELA · every match, made readable" path="/"
+        description="TRIVELA reads every match in eleven football competitions against the real market — before kickoff, in play, and after the whistle. A research project at namson.dev." />
       <Head>
-        <title>TRIVELA · every match, made readable</title>
-        <meta name="description" content="TRIVELA reads every match in eleven football competitions against the real market — before kickoff, in play, and after the whistle. A research project at namson.dev." />
         <meta name="theme-color" content="#050507" />
         {/* the headline's face, asked for with the page rather than after
             the stylesheet: the bundled file _app.tsx's CSS names, so it is

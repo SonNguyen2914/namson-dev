@@ -37,7 +37,7 @@
 // so there is nothing honest to freeze for them. The timeline was empty
 // for every match (its rows lived in a container database every deploy
 // wiped). See src/data/wc26/manifest.json.
-import Head from "next/head";
+import Seo, { useCanonicalPath } from "../../../components/Seo";
 import type { GetStaticPaths, GetStaticProps } from "next";
 import { useState } from "react";
 import {
@@ -180,14 +180,15 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
     ? "grid-cols-[minmax(0,1fr)_5.5rem_5rem_5.5rem_4.5rem]"
     : "grid-cols-[minmax(0,1fr)_5.5rem_5rem_5.5rem]";
 
+  const canonical = useCanonicalPath();
   // the chip for the section you're reading lights up
   const activeSection = useScrollSpy(["prediction", "strategy", "markets"], [true]);
 
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid">
-      {/* One expression — next/head drops a multi-child <title> at SSR.
-          And the MATCHUP, not the raw id: home/away are right here. */}
-      <Head><title>{`${home} vs ${away} · WC26 Bet Suggester · namson.dev`}</title></Head>
+      {/* THE MATCHUP, not the raw id: home/away are right here. */}
+      <Seo title={`${home} vs ${away} · WC26 Bet Suggester · namson.dev`} path={canonical}
+        description={`${home} v ${away} at the 2026 World Cup, archived: the model's shadow prediction beside the market's prices. Not advice.`} />
 
       <RouteProgress />
       <Toaster />

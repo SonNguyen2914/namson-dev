@@ -56,6 +56,7 @@
 //     the deployment, not a coincidence, and it belongs at the top of the
 //     page rather than being inferred card by card.
 import Head from "next/head";
+import Seo from "../../components/Seo";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import {
@@ -175,9 +176,17 @@ const hhmm = (iso: string) =>
  *  number that describes a payload the page did not read. Both are
  *  derived from `columnSlugs`, never from a slug, so the next narrowed
  *  board is right without an edit here. */
-export default function PickerBoard({ only, pageTitle, backTo }: {
+export default function PickerBoard({
+  only, pageTitle, backTo, path = "/trivela",
+  description = "Upcoming football matches in every league and cup the board "
+    + "covers, ranked by what the tables say, with the model and the market "
+    + "side by side. Observational, not advice.",
+}: {
   only?: readonly string[];
   pageTitle?: string;
+  /** a narrowed board's own address and description (components/Seo) */
+  path?: string;
+  description?: string;
   backTo?: { href: string; label: string };
 } = {}) {
   const router = useRouter();
@@ -1451,7 +1460,7 @@ export default function PickerBoard({ only, pageTitle, backTo }: {
        _app.tsx, so this page, and every other, is inside it. */
     <div ref={pageRef}
       className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head><title>{docTitle}</title></Head>
+      <Seo title={docTitle} path={path} description={description} />
       <RouteProgress />
       <TopBar left={backTo ? undefined : <ArchiveMenu />} back={backTo}
         title={pageTitle ? pageTitle.toLowerCase() : "picker board"}>

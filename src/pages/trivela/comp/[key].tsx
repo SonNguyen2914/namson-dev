@@ -19,6 +19,7 @@
 // missing model with the numbers behind it, because an empty odds board
 // with no explanation is what reads as broken.
 import Head from "next/head";
+import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { usePoll } from "../../../lib/usePoll";
@@ -279,6 +280,7 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
     }
   }, 60000, [key]);
 
+  const canonical = useCanonicalPath();
   const all = d?.fixtures || [];
   const shown = onlyRated ? all.filter((f) => f.strength?.available) : all;
   const ratedCount = all.filter((f) => f.strength?.available).length;
@@ -328,11 +330,8 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
 
   return (
     <div style={vars} className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head>
-        {/* ONE expression: next/head only renders a single-child <title>
-            at SSR, so the old juxtaposed children shipped no title tag */}
-        <title>{`${d?.display || "Competition"} · market viewer · namson.dev`}</title>
-      </Head>
+      <Seo title={`${d?.display || "Competition"} · market viewer · namson.dev`} path={canonical}
+        description={`${d?.display || "A competition"}'s fixtures, Kalshi prices and a cross-league strength read. Observational, not advice.`} />
       <RouteProgress />
       <TopBar left={<ArchiveMenu current={archiveKey} />}
         back={{ href: "/trivela", label: "board" }}
