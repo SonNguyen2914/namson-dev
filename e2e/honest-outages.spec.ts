@@ -162,3 +162,63 @@ for (const league of ["mls", "ligamx"]) {
       await expect(head).not.toContainText(/in season|apertura|tonight/i);
     });
 }
+
+// ---------------- 6. "nothing scheduled" is an answer, so it waits for one
+
+const NONE = [
+  { name: "a competition", path: "/trivela/comp/ucl", none: "comp-no-fixtures",
+    glob: "**/api/comp/ucl/fixtures**", body: UCL, all: "all",
+    unrated: { ...UCL, count: 1, fixtures: [{ fixture_id: 1,
+      kickoff_utc: "2030-01-01T12:00:00Z", home: { name: "A" }, away: { name: "B" } }] } },
+  { name: "the friendlies slate", path: "/trivela/friendlies", none: "friendlies-none",
+    glob: "**/api/friendlies/fixtures**", body: { fixtures: [], count: 0 }, all: "",
+    unrated: { count: 1, fixtures: [{ fixture_id: 1,
+      kickoff_utc: "2030-01-01T12:00:00Z", home: { name: "A" }, away: { name: "B" } }] } },
+];
+for (const c of NONE) {
+  test(`${c.name}: nothing is counted or called empty before the read answers`,
+    async ({ page }) => {
+      await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
+      await page.route("**/api/friendlies/scoreboard",
+        (r) => r.fulfill(json({ fixtures: [] })));
+      let release = () => {};
+      const held = new Promise<void>((ok) => { release = ok; });
+      await page.route(c.glob, async (r) => {
+        await held;
+        await r.fulfill(json(c.body));
+      });
+      await page.goto(c.path);
+      const none = page.getByTestId(c.none);
+      await expect(none).toHaveText("reading fixtures…");
+      await expect(page.getByText("fixture counts not read")).toBeVisible();
+      await expect(page.locator("body")).not.toContainText(/\b0 upcoming\b/);
+      release();
+      await expect(none).toContainText(/no upcoming (fixtures|friendlies) in this window/);
+      await expect(page.locator("body")).toContainText(/\b0 upcoming\b/);
+    });
+
+  test(`${c.name}: a failed read counts nothing`, async ({ page }) => {
+    await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
+    await page.route("**/api/friendlies/scoreboard",
+      (r) => r.fulfill(json({ fixtures: [] })));
+    await page.goto(c.path);
+    await expect(page.getByText(/read failed: HTTP 503 — the server is offline/).first())
+      .toBeVisible();
+    await expect(page.getByTestId(c.none)).toHaveCount(0);
+    await expect(page.getByText("fixture counts not read")).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/\b0 upcoming\b/);
+  });
+
+  test(`${c.name}: a filter that hides every fixture is not an empty window`,
+    async ({ page }) => {
+      await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
+      await page.route("**/api/friendlies/scoreboard",
+        (r) => r.fulfill(json({ fixtures: [] })));
+      await page.route(c.glob, (r) => r.fulfill(json(c.unrated)));
+      await page.goto(c.path);
+      // the friendlies slate opens filtered; the competition page does not
+      if (c.all) await page.getByRole("button", { name: /rated only/ }).click();
+      await expect(page.getByTestId(c.none)).toContainText(/has a strength read/);
+      await expect(page.getByText(/^1 upcoming/)).toBeVisible();
+    });
+}

@@ -602,9 +602,13 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
           </Reveal>
         ))}
 
+        {/* "NOTHING SCHEDULED" IS AN ANSWER, so it waits for one. */}
         {!groups.length && !err && (
-          <p className="mt-6 rounded-xl border border-line px-4 py-6 text-center font-mono text-[11px] uppercase tracking-wide text-ink-faint">
-            no upcoming fixtures in this window
+          <p data-testid="comp-no-fixtures"
+            className="mt-6 rounded-xl border border-line px-4 py-6 text-center font-mono text-[11px] uppercase tracking-wide text-ink-faint">
+            {!d ? "reading fixtures…"
+              : all.length ? "no fixture in this window has a strength read"
+                : "no upcoming fixtures in this window"}
           </p>
         )}
 
