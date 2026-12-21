@@ -1512,6 +1512,24 @@ test("nothing is drawn at all when no declared match is under way",
     await expect(page.getByTestId("live-section")).toHaveCount(0);
   });
 
+// THE BACKEND OFF IS NOT "NOTHING UNDER WAY" (2026-12-21). The refusal was
+// left to a strip no page renders any more, so the section was just absent.
+for (const [status, words] of [[502, "could not be read (HTTP 502)"],
+  [503, "could not be read (HTTP 503)"], [403, "the operator token was refused"]] as const) {
+  test(`a live read that failed with ${status} is said, never an absent section`,
+    async ({ page }) => {
+      await page.route("**/api/picker/board**", (r) => r.fulfill(json(BOARD)));
+      await page.route("**/api/picker/review**", (r) => r.fulfill(json(REVIEW)));
+      await page.route("**/api/bet-suggester/watched-strip**", (r) =>
+        r.fulfill({ ...json({ detail: "the backend is away" }), status }));
+      await page.goto("/trivela");
+      await armToken(page);
+      const said = page.getByTestId("live-section-unread");
+      await expect(said).toContainText(words);
+      await expect(said).toContainText("Nothing here says whether a match is under way");
+    });
+}
+
 // ==================================================== YOUR EXIT LINES
 //
 // The operator's own pre-committed numbers, evaluated in the backend
