@@ -26,6 +26,7 @@
 // the match archive's T-60/T-10 rung — or the backend's reason there is
 // none (W1.4).
 import { TZ } from "../lib/matchday";
+import dynamic from "next/dynamic";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { useEffect, useState } from "react";
@@ -39,7 +40,6 @@ import { FEE_NOT_MODELED, maxContractsForStake, orderCostDollars,
   unitFeeDollars } from "../lib/fee";
 import { Eyebrow, Reveal } from "./ui";
 import { Collapse, NavChip, TopBar, useScrollSpy } from "./chrome";
-import SuggestionCard from "./SuggestionCard";
 import RatingsBlock from "./RatingsBlock";
 import ErrorBoundary from "./ErrorBoundary";
 import HubTeamNews from "./HubTeamNews";
@@ -53,6 +53,29 @@ import {
   venueUnresolvedWords, type FamilyReason, type VenueClass,
   type VenueRead, type VenueSource,
 } from "../lib/hubParity";
+
+/* THE SUGGESTION CARD IS A SEPARATE DOWNLOAD (2026-12-21): most hubs have
+   none, and where there is one it sits well below the fold. The hub asks
+   for it as soon as it mounts, so it is normally here before the match
+   read answers; until then this is the card's own first state, same
+   frame, same words (SuggestionCard's `resp === null`). */
+const loadSuggestionCard = () => import("./SuggestionCard");
+const SuggestionCard = dynamic(loadSuggestionCard, {
+  loading: ({ error }) => (
+    <section id="card" className="mt-8 rounded-3xl border border-line bg-elev p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Eyebrow tone="accent">suggestion card · card-v1</Eyebrow>
+        <span className="rounded-md border border-line px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">
+          shadow · not advice
+        </span>
+      </div>
+      <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
+        {error ? "card unavailable — reload the page to try again"
+          : "assembling card…"}
+      </p>
+    </section>
+  ),
+});
 
 type Side = { name?: string; abbrev?: string; logo?: string; score?: string;
   color?: string; alt_color?: string };
@@ -455,6 +478,13 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
   // page could only say "unavailable".
   const [err, setErr] = useState<string | null>(null);
   const [fetchedAt, setFetchedAt] = useState(0);      // when `book` was pulled
+
+  // the card's code, asked for beside the match read rather than after it;
+  // a failure here is silent, the card's own slot says it (above)
+  const hasCard = Boolean(cfg.suggestion);
+  useEffect(() => {
+    if (hasCard) loadSuggestionCard().catch(() => {});
+  }, [hasCard]);
 
   // ONE POLLER (lib/usePoll): no overlap, paused in a hidden tab, backing
   // off while the feed keeps failing — and STOPPED at full time, because a
