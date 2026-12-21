@@ -285,7 +285,12 @@ test.describe("the app away, and back", () => {
       }
       await expect(said).toHaveCount(0);
       await expect(page.getByTestId("rail-trading")).not.toContainText("NOT CONFIRMED");
-      await expect(page.locator('[data-testid="attention-item"][data-id$="-error"]')).toHaveCount(0);
+      // the ledger's own cadence is a minute, and it may just have failed:
+      // its turn comes at most a minute later
+      await expect.poll(async () => {
+        await page.clock.runFor(8_000);
+        return page.locator('[data-testid="attention-item"][data-id$="-error"]').count();
+      }, { intervals: [50], timeout: 10_000 }).toBe(0);
       await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
     });
   }
