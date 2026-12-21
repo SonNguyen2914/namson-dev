@@ -8,6 +8,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { GROUP_LABEL, codeWords, reasonGroup, reasonTag } from "../../lib/consoleModel";
 import { type Candidates, isObj, num, str } from "../../lib/tradingConsole";
+import { useOperatorToken } from "../OperatorToken";
 import { items as line, plain, warn } from "./summaries";
 import {
   BarList, DASH, InfoNote, KV, Metric, Panel, SimpleTable, SubHead, Tech, agoIso, count, when,
@@ -346,15 +347,19 @@ function FeedGaps({ d }: { d: Obj }) {
 type VarRead = { s: "loading" } | { s: "failed"; why: string } | { s: "ok"; d: Obj };
 
 /** TRIVELA VAR'S HEALTH (C7, 2026-10-25), off the site's own
- *  /api/analyst/status — a site route, no backend and no token. Read once
- *  when this view opens, never polled. Budget, cache and errors are the
+ *  /api/analyst/status?view=health, which answers only a token the backend
+ *  accepts (website review S6). Read once when this view opens, with the
+ *  token the tab holds then; never polled. Budget, cache and errors are the
  *  answering serverless instance's own in-memory counters, so a cold start
  *  reads as zero; the Anthropic Console spend limit is the hard backstop. */
 export function VarHealth() {
   const [r, setR] = useState<VarRead>({ s: "loading" });
+  const [token] = useOperatorToken();
+  const [held] = useState(() => token.trim());
   useEffect(() => {
     let live = true;
-    fetch("/api/analyst/status", { cache: "no-store" })
+    fetch("/api/analyst/status?view=health",
+      { cache: "no-store", headers: held ? { "x-admin-token": held } : {} })
       .then(async (res) => {
         const d = res.ok ? await res.json().catch(() => null) : null;
         if (!live) return;
@@ -362,7 +367,7 @@ export function VarHealth() {
       })
       .catch((e) => { if (live) setR({ s: "failed", why: String(e?.message ?? e) }); });
     return () => { live = false; };
-  }, []);
+  }, [held]);
   const d = r.s === "ok" ? r.d : null;
   const on = d?.enabled === true;
   const budget = obj(d?.budget), cache = obj(d?.cache), errors = obj(d?.errors);
