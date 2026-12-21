@@ -9,9 +9,10 @@ import { expect, test } from "@playwright/test";
 
 const EXPECTED: Record<string, string> = {
   "x-frame-options": "SAMEORIGIN",
-  "content-security-policy": "frame-ancestors 'self'",
+  "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
 };
 
 for (const path of ["/", "/ops/trading", "/trivela/var", "/api/ops/trading-status"]) {

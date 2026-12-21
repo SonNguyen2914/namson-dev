@@ -27,7 +27,7 @@
 // refusal is a 200 with `recorded: true`. This route never rewrites
 // that into an error.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, readJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
+import { reach, readJson, relayJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -57,10 +57,7 @@ async function passThrough(res: NextApiResponse, r: Response) {
         + "watchlist",
     });
   }
-  res.status(r.status);
-  res.setHeader("content-type",
-    r.headers.get("content-type") || "application/json");
-  return res.send(raw);
+  return relayJson(res, r, raw);
 }
 
 export default async function handler(
@@ -137,7 +134,7 @@ export default async function handler(
     if (!rr.ok) {
       return res.status(rr.status === 404 ? 404 : 502).json({
         error: `event ${eventId} did not resolve to a live-plane fixture `
-          + `(resolver returned ${rr.status}) — refusing to declare a `
+          + `(resolver returned ${rg.upstreamStatus}) — refusing to declare a `
           + "fixture this route cannot name",
       });
     }

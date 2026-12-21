@@ -91,7 +91,7 @@ async function readBackend(league: string, sub: string, ownTimeoutMs: number, de
   if (!got.reached) {
     return { ok: false, error: new LoadError(got.timedOut ? "the backend did not answer in time" : "the backend could not be reached", got.timedOut ? 504 : 502) };
   }
-  if (!got.res.ok) return { ok: false, error: new LoadError(`the backend answered ${got.res.status}`, 502) };
+  if (!got.res.ok) return { ok: false, error: new LoadError(`the backend answered ${got.upstreamStatus}`, 502) };
   const parsed = await readJson(got.res);
   if (!parsed.ok) return { ok: false, error: new LoadError(parsed.why, 502) };
   return { ok: true, body: parsed.body };

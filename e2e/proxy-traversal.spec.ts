@@ -119,7 +119,7 @@ test.describe("proxy traversal", () => {
       expect(queryBreach("mls/schedule", "days=36500")).not.toBeNull();
       expect(queryBreach("mls/schedule", "days=7")).toBeNull();
       expect(queryBreach("picker/review", "back=99999")).not.toBeNull();
-      expect(queryBreach("picker/review", "back=7&leagues=mls")).toBeNull();
+      expect(queryBreach("picker/review", "back=8&leagues=ucl")).toBeNull();
       expect(queryBreach("mls/schedule", "days=1&days=99")).not.toBeNull();
       expect(queryBreach("comp/ucl/fixtures", "days=3")).toBeNull();
       expect(queryBreach("comp/ucl/fixtures", "days=61")).not.toBeNull();
@@ -243,12 +243,12 @@ test.describe("proxy traversal", () => {
     + "asked", async ({ request }) => {
       const run = Date.now().toString(36);
       const cases = [
-        [`/api/mls/schedule?days=36500&r${run}=1`, 400],
-        [`/api/picker/review?back=99999&r${run}=1`, 400],
-        [`/api/comp/ucl/fixtures?days=9999&r${run}=1`, 400],
-        [`/api/championships/board?days=400&r${run}=1`, 400],
+        [`/api/mls/schedule?days=36500&__standin_r${run}=1`, 400],
+        [`/api/picker/review?back=99999&__standin_r${run}=1`, 400],
+        [`/api/comp/ucl/fixtures?days=9999&__standin_r${run}=1`, 400],
+        [`/api/championships/board?days=400&__standin_r${run}=1`, 400],
         // and an in-range one is forwarded (the stand-in answers 503)
-        [`/api/mls/schedule?days=7&r${run}=1`, 503],
+        [`/api/mls/schedule?days=7&__standin_r${run}=1`, 503],
       ] as const;
       const started = new Date().toISOString();
       for (const [url, status] of cases) {
@@ -259,8 +259,8 @@ test.describe("proxy traversal", () => {
         }
       }
       const seen = (await standinLog(request)).requests
-        .filter((e) => e.at >= started && e.url.includes(`r${run}=1`))
+        .filter((e) => e.at >= started && e.url.includes(`__standin_r${run}=1`))
         .map((e) => e.url);
-      expect(seen).toEqual([`/api/mls/schedule?days=7&r${run}=1`]);
+      expect(seen).toEqual([`/api/mls/schedule?days=7&__standin_r${run}=1`]);
     });
 });

@@ -33,7 +33,7 @@
 // a refusal. It is labelled `proxy_unreachable` so the surface can name
 // which of the two it is looking at.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, timeoutAnswer } from "../../../lib/suggesterProxy";
+import { reach, relayJson, timeoutAnswer } from "../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -93,8 +93,5 @@ export default async function handler(
       cause: String(err),
     });
   }
-  res.status(r.status);
-  res.setHeader("content-type",
-    r.headers.get("content-type") || "application/json");
-  return res.send(raw);
+  return relayJson(res, r, raw);
 }
