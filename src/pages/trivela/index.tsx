@@ -1429,10 +1429,14 @@ export default function PickerBoard({ only, pageTitle, backTo }: {
     ? nullNoteFor(modeById(oneRunningSort.mode) ?? boardMode, rows)
     : null;
 
+  // ONE STRING: next/head drops a <title> with two children at SSR, so
+  // this page and the two narrowed ones served an empty title.
+  const docTitle = `${pageTitle ?? "Picker board"} · namson.dev`;
+
   if (deepLink !== null) {
     return (
       <div className="min-h-screen bg-bs font-sans text-ink-mid">
-        <Head><title>{pageTitle ?? "Picker board"} · namson.dev</title></Head>
+        <Head><title>{docTitle}</title></Head>
         <RouteProgress />
         <main className="mx-auto max-w-5xl px-5 pt-24">
           <Eyebrow>opening the league carousel…</Eyebrow>
@@ -1446,7 +1450,7 @@ export default function PickerBoard({ only, pageTitle, backTo }: {
        _app.tsx, so this page, and every other, is inside it. */
     <div ref={pageRef}
       className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Head><title>{pageTitle ?? "Picker board"} · namson.dev</title></Head>
+      <Head><title>{docTitle}</title></Head>
       <RouteProgress />
       <TopBar left={backTo ? undefined : <ArchiveMenu />} back={backTo}
         title={pageTitle ? pageTitle.toLowerCase() : "picker board"}>
