@@ -130,8 +130,11 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   });
   const panelOnScreen = view === "overview" && safety.length > 0;
   const [said, setSaid] = useState<Outcome | null>(null);
-  const [haltMissing, setHaltMissing] = useState(false);
-  const emergency = { said, setSaid, haltMissing, setHaltMissing };
+  // A 404 ON THE HALT LASTS ONLY UNTIL THE NEXT GOOD STATUS READ: an app
+  // that is off answers 404 as well, and HALT must come back with it
+  const [haltMissingAt, setHaltMissingAt] = useState<number | null>(null);
+  const emergency = { said, setSaid, haltMissing: haltMissingAt !== null && haltMissingAt === statusAt,
+    setHaltMissing: (b: boolean) => setHaltMissingAt(b ? statusAt : null) };
   const day = (d.trading_day && typeof d.trading_day === "object" ? d.trading_day : {}) as Obj;
   const controls = panelOnScreen ? null : (
     <>

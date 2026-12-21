@@ -130,7 +130,7 @@ test.describe("KILL and HALT", () => {
     expect(sent[1].body).toEqual({ minutes: 1440 });
   });
 
-  test("a backend without the halt: HALT disabled and said; a 404 on the POST disables it too", async ({ page }) => {
+  test("a backend without the halt: HALT disabled and said; a 404 on the POST is said, and does not outlast it", async ({ page }) => {
     // no operator_halt in the status: this backend has no halt
     await open(page, () => qaStatusWithCareful());
     let menu = await controls(page);
@@ -138,7 +138,9 @@ test.describe("KILL and HALT", () => {
     await expect(menu.getByTestId("emergency-halt-note")).toHaveText("◆ HALT not on this backend yet");
     await expect(menu.getByTestId("emergency-kill")).toBeEnabled();
 
-    // a status that names it, a route that is not there yet
+    // a status that names it, and a 404 on the press: an app that is off
+    // answers 404 too, so nothing is set, and HALT comes back with the next
+    // good status read (2026-12-21; it stayed disabled until a reload)
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await open(page, () => qaStatusWithCareful(HALT_SERVED));
     await capture(page, "trading-halt", () => ({ status: 404, body: { available: false } }));
@@ -146,9 +148,9 @@ test.describe("KILL and HALT", () => {
     const halt = menu.getByTestId("emergency-halt");
     await halt.click();
     await halt.click();
-    await expect(menu.getByTestId("emergency-result")).toHaveText("HALT is not on this backend yet — nothing was set.");
+    await expect(menu.getByTestId("emergency-result")).toContainText("HALT was NOT set");
     await expect(menu.getByTestId("emergency-result")).toHaveAttribute("data-ok", "false");
-    await expect(halt).toBeDisabled();
+    await expect(halt).toBeEnabled();
   });
 
   test("a halt in force: the rail says HALT ACTIVE in red with its time, Safety unfolds, and its lift lifts", async ({ page }) => {

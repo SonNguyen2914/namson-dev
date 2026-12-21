@@ -42,6 +42,8 @@ export interface EmergencyMemory {
 }
 
 const ARM_MS = 5_000;
+/** longer than the proxy's own 15 s, so its answer is the one that is read */
+const SEND_MS = 20_000;
 
 /** minutes until the trading day ends, 1..1440; null when not sent */
 export function minutesToDayEnd(d: Obj, now: number): number | null {
@@ -60,6 +62,8 @@ export function operatorHalt(d: Obj, now: number): { served: boolean; active: bo
   return { served: true, active, until };
 }
 
+const CHECK = (name: string) => `If the first pill at the top does not turn to ${name === "KILL" ? "KILLED" : "HALTED"}, press again.`;
+
 /** what an answer says, in plain words. Exported for tests. */
 export function describeEmergency(action: Action, status: number, body: unknown): Outcome & { missing?: boolean } {
   const b = obj(body) ?? {};
@@ -67,19 +71,26 @@ export function describeEmergency(action: Action, status: number, body: unknown)
   if (status >= 200 && status < 300) {
     const until = [b.until, b.kill_until, b.halt_until, obj(b.operator_halt)?.until]
       .find((x): x is string => typeof x === "string" && x !== "") ?? null;
-    return { ok: true, text: until ? `${NAME} set — until ${when(until, true)}.`
-      : `${NAME} sent (HTTP ${status}); the backend named no end time — the status is read again.` };
+    // SET ONLY WHEN THE BACKEND NAMES ITS END: a 200 that says ok:false, or
+    // whose body could not be read, is not a stop
+    if (b.ok === false || !until) {
+      return { ok: false, text: `${NAME} NOT CONFIRMED: an answer came back (HTTP ${status}) but it named no end time. ${CHECK(NAME)}` };
+    }
+    return { ok: true, text: `${NAME} set — until ${when(until, true)}. ${action === "kill"
+      ? "The trader's next tick cancels its resting orders and places nothing."
+      : "The trader's next tick cancels its resting buys; no new buy goes out."}` };
   }
   if (status === 404 && b.available === false) {
-    return { ok: false, missing: true, text: `${NAME} is not on this backend yet — nothing was set.` };
+    // an app that is off answers 404 too (Railway's own "not found")
+    return { ok: false, missing: true, text: `${NAME} was NOT set: the trading app has no such route right now — it is off, restarting or too old. ${CHECK(NAME)}` };
   }
   if (status === 401) return { ok: false, text: `${NAME} not sent: no operator token.` };
   if (status === 403) return { ok: false, text: `${NAME} refused: token rejected.` };
   if (status === 504) {
-    return { ok: false, text: `${NAME}: no answer in time — the status is read again to show whether it went through.` };
+    return { ok: false, text: `${NAME}: no answer in time — the status is read again to show whether it went through. ${CHECK(NAME)}` };
   }
   const detail = typeof b.detail === "string" ? ` — ${b.detail}` : "";
-  return { ok: false, text: `${NAME} failed: HTTP ${status}${detail}.` };
+  return { ok: false, text: `${NAME} failed: HTTP ${status}${detail}. ${CHECK(NAME)}` };
 }
 
 const RED = "rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40";
@@ -109,6 +120,8 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid }
         method: "POST", cache: "no-store",
         headers: { "x-admin-token": token, "content-type": "application/json" },
         body: JSON.stringify({ minutes }),
+        // a phone that lost its signal must not sit on "Sending…"
+        signal: AbortSignal.timeout(SEND_MS),
       });
       let body: unknown = null;
       try { body = await r.json(); } catch {
@@ -119,7 +132,7 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid }
     } catch {
       /* SWALLOWED(emergency:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
-      o = { ok: false, text: `${NAME}: no answer came back — the status is read again to show whether it went through.` };
+      o = { ok: false, text: `${NAME}: no answer came back — the status is read again to show whether it went through. ${CHECK(NAME)}` };
     }
     setBusy(false);
     setArmedAt(null);
@@ -161,7 +174,8 @@ function HaltLift({ token, onDone }: { token: string; onDone: (o: Outcome) => vo
       }
       const b = obj(body) ?? {};
       const sf = secondFactorRefusal(r.status, body, secret.trim() !== "");
-      o = sf ? { ok: false, text: sf } : r.ok ? { ok: true, text: b.lifted === false ? "Nothing to lift — no operator halt was in force."
+      o = sf ? { ok: false, text: sf } : r.ok ? { ok: typeof b.lifted === "boolean", text: b.lifted === false ? "Nothing to lift — no operator halt was in force."
+          : b.lifted !== true ? "Halt lift not confirmed: the answer could not be read — the status is read again."
           : "Operator halt lifted. Buying is allowed again only where nothing else holds it (the kill, a loss halt, TRADING_KILL)." }
         : r.status === 404 && b.available === false ? { ok: false, text: "Lifting the halt is not on this backend yet." }
           : describeEmergency("halt", r.status, body);

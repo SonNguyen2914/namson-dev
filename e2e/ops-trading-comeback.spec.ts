@@ -102,3 +102,69 @@ test.describe("a kill nobody pressed", () => {
     await expect(page.getByTestId("rail-kill")).toContainText("ACTIVE · until");
   });
 });
+
+test.describe("a stop that failed never reads as set", () => {
+  const press = async (page: Page, name: "kill" | "halt") => {
+    const b = page.getByTestId(`emergency-${name}`);
+    await b.click();
+    await expect(b).toHaveText(/^Confirm/);
+    await b.click();
+  };
+  for (const [what, answer] of [
+    ["a 200 with no end time", { body: { ok: true } }],
+    ["a 200 that says ok:false", { body: { ok: false, until: at(60) } }],
+    ["a 200 whose body is not JSON", null],
+    ["the app off (404)", { status: 404, body: { available: false } }],
+    ["a 500", { status: 500, body: { detail: "Internal Server Error" } }],
+    ["a 503", { status: 503, body: { detail: "the trading agent lives on the live plane" } }],
+    ["no answer", { abort: true }],
+  ] as [string, Answer | null][]) {
+    test(`KILL and HALT, ${what}: not ok, and it says to press again`, async ({ page }) => {
+      await open(page, () => ({ body: st() }));
+      await page.getByTestId("rail-controls").locator("summary").click();
+      for (const name of ["kill", "halt"] as const) {
+        await page.route(`**/api/ops/trading-${name}`, (r) => !answer
+          ? r.fulfill({ status: 200, contentType: "text/html", body: "<html>ok</html>" })
+          : answer.abort ? r.abort() : r.fulfill(json(answer)));
+        await press(page, name);
+        const said = page.getByTestId("emergency-result");
+        await expect(said).toContainText(name === "kill" ? "KILL" : "HALT");
+        await expect(said).toHaveAttribute("data-ok", "false");
+        await expect(said).toContainText("press again");
+        await expect(said).not.toContainText(/(KILL|HALT) set/);
+      }
+    });
+  }
+
+  test("a stop that is set says what happens to the resting orders, and when", async ({ page }) => {
+    await open(page, () => ({ body: st() }));
+    await page.getByTestId("rail-controls").locator("summary").click();
+    await page.route("**/api/ops/trading-kill", (r) => r.fulfill(json({ body: { ok: true, kill: true, until: at(60), source: "operator" } })));
+    await press(page, "kill");
+    await expect(page.getByTestId("emergency-result")).toHaveAttribute("data-ok", "true");
+    await expect(page.getByTestId("emergency-result")).toContainText("next tick cancels its resting orders");
+  });
+
+  test("three fast taps send one KILL", async ({ page }) => {
+    await open(page, () => ({ body: st() }));
+    await page.getByTestId("rail-controls").locator("summary").click();
+    let sent = 0;
+    await page.route("**/api/ops/trading-kill", async (r) => {
+      sent += 1;
+      await new Promise((ok) => setTimeout(ok, 400));
+      await r.fulfill(json({ body: { ok: true, kill: true, until: at(60) } }));
+    });
+    await page.getByTestId("emergency-kill").evaluate((b: HTMLButtonElement) => { b.click(); b.click(); b.click(); b.click(); });
+    await expect(page.getByTestId("emergency-result")).toContainText("KILL set");
+    expect(sent).toBe(1);
+  });
+
+  test("a halt lift whose answer cannot be read is not a lift", async ({ page }) => {
+    await open(page, () => ({ body: st({ operator_halt: { until: at(50), set_at: at(-5) } }) }));
+    await page.route("**/api/ops/trading-halt-lift", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<html>" }));
+    await page.getByTestId("halt-lift").click();
+    await page.getByTestId("halt-lift-confirm").click();
+    await expect(page.getByTestId("emergency-result")).toContainText("Halt lift not confirmed");
+    await expect(page.getByTestId("emergency-result")).toHaveAttribute("data-ok", "false");
+  });
+});
