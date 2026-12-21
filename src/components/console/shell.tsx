@@ -63,12 +63,17 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
   items.push({ key: "env", label: "Env", value: (str(d.env) ?? "not stated").toUpperCase(),
     state: str(d.env) ? "info" : "warn", title: "TRADING_ENV on the backend service" });
   // FEED (in play)
-  const fh = ip?.feed_healthy;
-  items.push({ key: "feed", label: "Feed", value: fh === true ? "HEALTHY" : fh === false ? "UNHEALTHY" : "—",
+  // AN OLD READ IS NOT HEALTH: until a tick reads the feed again, last
+  // week's "healthy" and "active" are not said (2026-12-21)
+  const ipAt = Date.parse(String(ip?.at ?? ""));
+  const ipOld = Number.isFinite(ipAt) && now - ipAt > 5 * 60_000;
+  const fh = ipOld ? undefined : ip?.feed_healthy;
+  items.push({ key: "feed", label: "Feed", value: ipOld ? "NOT READ YET" : fh === true ? "HEALTHY" : fh === false ? "UNHEALTHY" : "—",
     state: fh === false ? (ip?.enabled === true ? "warn" : "off") : fh === true ? "info" : "off",
-    title: "The live Kalshi price feed, as the newest in-play tick read it", href: hrefOf("trading", { tab: "inplay" }) });
+    title: ipOld ? `The newest tick that read the live Kalshi price feed was ${agoIso(ip?.at, now)} ago.`
+      : "The live Kalshi price feed, as the newest in-play tick read it", href: hrefOf("trading", { tab: "inplay" }) });
   items.push({ key: "inplay", label: "In-play",
-    value: ip?.enabled === true ? (ip.active === true ? "ACTIVE" : "ENABLED · IDLE") : ip?.enabled === false ? "OFF" : "—",
+    value: ip?.enabled === true ? (ipOld ? "ENABLED" : ip.active === true ? "ACTIVE" : "ENABLED · IDLE") : ip?.enabled === false ? "OFF" : "—",
     state: ip?.enabled === true ? "info" : "off",
     title: "TRADING_INPLAY_ENABLED, and whether the newest in-play tick was active", href: hrefOf("trading", { tab: "inplay" }) });
   items.push({ key: "learning", label: "Learning",

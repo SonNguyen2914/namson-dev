@@ -145,7 +145,7 @@ test.describe("a stop that failed never reads as set", () => {
     await expect(page.getByTestId("emergency-result")).toContainText("next tick cancels its resting orders");
   });
 
-  test("three fast taps send one KILL", async ({ page }) => {
+  test("four fast taps send one KILL", async ({ page }) => {
     await open(page, () => ({ body: st() }));
     await page.getByTestId("rail-controls").locator("summary").click();
     let sent = 0;
@@ -154,7 +154,8 @@ test.describe("a stop that failed never reads as set", () => {
       await new Promise((ok) => setTimeout(ok, 400));
       await r.fulfill(json({ body: { ok: true, kill: true, until: at(60) } }));
     });
-    await page.getByTestId("emergency-kill").evaluate((b: HTMLButtonElement) => { b.click(); b.click(); b.click(); b.click(); });
+    // real pointer events, no pause between them: arm, send, and two more
+    await page.getByTestId("emergency-kill").click({ clickCount: 4 });
     await expect(page.getByTestId("emergency-result")).toContainText("KILL set");
     expect(sent).toBe(1);
   });
@@ -271,4 +272,11 @@ test.describe("the two secret fields on a phone", () => {
     await page.locator("#watch-token").fill("");
     await expect(page.locator("#trading-secret")).toHaveValue("");
   });
+});
+
+test("before the first tick the live feed is not called healthy from last week's read", async ({ page }) => {
+  const s = st({ last_tick: tick(WEEK, "traded") });
+  await open(page, () => ({ body: { ...s, in_play_trading: { ...(s.in_play_trading as Obj), at: at(WEEK) } } }));
+  await expect(page.getByTestId("rail-feed")).toContainText("NOT READ YET");
+  await expect(page.getByTestId("rail-inplay")).not.toContainText("ACTIVE");
 });

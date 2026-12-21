@@ -135,7 +135,7 @@ export function SafetyPanel({ d, now, token, bumpStatus, triggers, emergency, on
         <SafetyCell testid="safety-env" label="Environment" value={(str(d.env) ?? "not stated").toUpperCase()}
           state="info" sub={<>strategy <Tech>{str(d.strategy) ?? DASH}</Tech></>} />
         <SafetyCell testid="safety-inplay" label="In-play"
-          value={ip?.enabled === true ? (ip.active === true ? "Active" : "Enabled") : ip?.enabled === false ? "Off" : DASH}
+          value={ip?.enabled === true ? (ip.active === true && !(now - Date.parse(String(ip.at ?? "")) > 5 * 60_000) ? "Active" : "Enabled") : ip?.enabled === false ? "Off" : DASH}
           state={ip?.enabled === true ? "info" : "off"}
           sub={ip ? <><Tech>{str(ip.strategy) ?? "strategy not sent"}</Tech>{ip.active === true ? " · active" : ""}</> : undefined} />
         <SafetyCell testid="safety-day" label="Trading day" value={str(day?.day) ?? DASH} state="info"
