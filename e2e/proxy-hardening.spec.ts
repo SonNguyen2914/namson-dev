@@ -285,6 +285,54 @@ test.describe("P3: slow-changing public reads may be held at the edge", () => {
     });
   }
 
+  /** 200s that mean "not yet" or "the read failed", in the backend's own
+   *  shapes (site_stats.assemble, comp_tournament, the schedule and
+   *  standings routes). */
+  const NOT_READY: [string, unknown][] = [
+    ["site/stats", { schema: "site-stats-v1", figures: {}, pending: ["markets"] }],
+    ["comp/asean/tournament", { available: false, reason: "the fixture read FAILED" }],
+    ["mls/schedule?days=7", { fixtures: [], generated_at: "x" }],
+    ["epl/standings", { tables: [], generated_at: "x" }],
+    ["bundesliga/standings", { tables: null }],
+    ["mls/standings", { conferences: [], generated_at: "x" }],
+    ["picker/board?days=8", { available: false }],
+    ["field/leagues", null],
+  ];
+  for (const [path, body] of NOT_READY) {
+    test(`a not-ready 200 on ${path} is held 15s and never served stale: `
+      + JSON.stringify(body).slice(0, 40), async () => {
+      answer = () => Response.json(body);
+      const r = await league(path);
+      expect(r.status).toBe(200);
+      expect(r.body).toEqual(body);
+      expect(r.headers["cache-control"]).toBe("public, s-maxage=15");
+      // and the short hold is no way round the credential rule
+      expect((await league(path, { cookie: "a=b" })).headers["cache-control"])
+        .toBeUndefined();
+    });
+  }
+
+  test("a ready 200 keeps its full hold, and a route never held stays so",
+    async () => {
+      for (const [path, body, control] of [
+        ["site/stats", { pending: [], figures: {} },
+          "public, s-maxage=600, stale-while-revalidate=3600"],
+        ["comp/asean/tournament", { available: true, groups: [] },
+          "public, s-maxage=60, stale-while-revalidate=240"],
+        ["mls/standings", { conferences: [{ conference: "East", entries: [] }] },
+          "public, s-maxage=60, stale-while-revalidate=120"],
+        // only the TOP level is read: one empty column is not a failed board
+        ["picker/board?days=8", { rows: [], leagues: { epl: { fixtures: [] } } },
+          "public, s-maxage=60, stale-while-revalidate=600"],
+      ] as const) {
+        answer = () => Response.json(body);
+        expect((await league(path)).headers["cache-control"], path).toBe(control);
+      }
+      answer = () => Response.json({ fixtures: [] });
+      expect((await league("epl/scoreboard")).headers["cache-control"])
+        .toBeUndefined();
+    });
+
   const LIVE_READS = [
     "epl/match/401878768", "epl/match/401878768/saved-rung",
     "comp/ucl/match/401915416", "comp/ucl/fixtures?days=14",

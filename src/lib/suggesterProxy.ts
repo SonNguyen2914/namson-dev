@@ -384,7 +384,8 @@ export async function proxy(
   backendPath: string,
   within: string,
   timeoutMs: number = PROXY_TIMEOUT_MS,
-  /** Set on a 200 ONLY — see EDGE_CACHE_CONTROL. Never on an error. */
+  /** Set on a 200 ONLY — see EDGE_CACHE_CONTROL. Never on an error, and
+   *  cut to NOT_READY_CACHE_CONTROL when the 200 is not an answer yet. */
   cacheControl?: string,
 ) {
   // WALL 2 — see the block above. Checked BEFORE any socket opens, so a
@@ -460,7 +461,8 @@ export async function proxy(
       .json(notJsonAnswer(r, raw));
   }
   if (cacheControl && r.status === 200) {
-    res.setHeader("Cache-Control", cacheControl);
+    res.setHeader("Cache-Control",
+      saysNotReady(parsed) ? NOT_READY_CACHE_CONTROL : cacheControl);
   }
   res.status(r.status).json(parsed);
 }
@@ -498,7 +500,39 @@ export const EDGE_CACHED_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^[a-z0-9-]+\/(standings|schedule)$/, held(60, 120)],
 ];
 
-/** The Cache-Control a 200 on this request may carry, or undefined. */
+/** A 200 THAT SAYS "NOT YET" OR "THE READ FAILED" (2026-12-21, review
+ *  S-1). The backend answers several failures with a 200, and held like a
+ *  payload they outlive the failure by up to an hour:
+ *
+ *    site/stats          `pending: ["markets", …]`, a figure not counted yet
+ *    comp/…/tournament   `available: false`, the fixture read failed
+ *    …/schedule          `fixtures: []`  \
+ *    …/standings         `tables: []`     > also what a failed ESPN read
+ *    mls/standings       `conferences: []` /  becomes (`_cached(…) or []`)
+ *
+ *  An honestly empty table (preseason, a week with no match) looks the same
+ *  from here and is treated the same: it only costs a few more reads. */
+export function saysNotReady(body: unknown): boolean {
+  if (body === null || typeof body !== "object") return true;
+  const b = body as Record<string, unknown>;
+  const empty = (v: unknown) => v === null || v === undefined
+    || (typeof v === "object" && Object.keys(v).length === 0);
+  if (b.available === false) return true;
+  if ("pending" in b && b.pending !== false && !empty(b.pending)) return true;
+  return ["fixtures", "tables", "conferences"].some(
+    (k) => k in b && empty(b[k]));
+}
+
+/** HELD FOR 15s, NOT FOR NOTHING. The backend does not store a failed read,
+ *  so with no hold at all every visitor during an ESPN or provider failure
+ *  would be one more backend request and one more provider attempt. 15s is
+ *  the backend's own figure for a pending answer (site_stats
+ *  PENDING_CACHE_SECONDS). No stale-while-revalidate: once it is 15s old it
+ *  must not be served again. */
+export const NOT_READY_CACHE_CONTROL = "public, s-maxage=15";
+
+/** The Cache-Control a 200 on this request may carry, or undefined.
+ *  `proxy()` shortens it for a 200 that `saysNotReady`. */
 export function edgeCacheControl(
   route: string, query: string, headers: NextApiRequest["headers"],
 ): string | undefined {
