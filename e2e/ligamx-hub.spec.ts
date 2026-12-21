@@ -143,7 +143,7 @@ test.describe("Liga MX board", () => {
       await serve(page, { standings: { tables: [] } });
       await page.goto("/trivela?league=ligamx");
       await expect(
-        page.getByText(/no tournament has produced a result yet/i)
+        page.getByText(/the standings feed carried no table/i)
       ).toBeVisible();
     });
 

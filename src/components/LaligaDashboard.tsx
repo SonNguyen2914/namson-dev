@@ -14,8 +14,8 @@
 //   2. standings are preseason — ESPN serves 20 all-zero rows ranked
 //      alphabetically, the backend suppresses that, and rendering it
 //      would fabricate an order;
-//   3. Kalshi lists the KXLALIGAGAME series but no 2026-27 game books;
-//   4. no fixtures inside the window — the season has not started.
+//   3. Kalshi carries no open game books;
+//   4. no fixtures inside the window.
 //
 // Two further states are deliberately distinct from all four: a feed
 // still in flight, and one that FAILED. A permanent "loading…" is a lie,
@@ -42,8 +42,6 @@ type StandingEntry = { team: string; abbrev?: string; rank?: number;
   points?: number; goal_diff?: number };
 type LeagueTable = { conference: string; entries: StandingEntry[] };
 type StandingsPayload = { tables: LeagueTable[]; preseason?: boolean };
-type KalshiProbe = { series?: string; series_exists?: boolean | null;
-  open_events?: number | null; coverage_verified?: boolean };
 type OddsRow = { espn_event_id: string; run_type?: string; locked?: boolean;
   outcomes?: Record<string, number> };
 type OddsPayload = { odds?: OddsRow[]; model_state?: string;
@@ -68,7 +66,6 @@ export default function LaligaDashboard() {
   const [standings, setStandings] = useState<Load<StandingsPayload>>({ s: "loading" });
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
-  const [probe, setProbe] = useState<KalshiProbe | null>(null);
   // THE ODDS MAP IS A READ, NOT A DEFAULT.
   //
   // This file invented `settle()` and the sentence above it, and then
@@ -147,7 +144,6 @@ export default function LaligaDashboard() {
       setToday(settle<Fixture[]>(sb ? sb.fixtures ?? [] : null));
       setBooks(settle<GameBook[]>(mkt ? mkt.games ?? [] : null));
       setUnavail(unavailableOf(mkt));
-      setProbe(mkt?.kalshi ?? null);
       setModel(od ?? null);
       // `null` here can only be the catch above: a 200 with an empty
       // body still lands as an object.
@@ -326,11 +322,7 @@ export default function LaligaDashboard() {
           ) : books.s === "error" ? (
             <Empty>kalshi book feed unavailable — retrying every 60s</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
-            <Empty>
-              {probe?.series_exists
-                ? `no open la liga books — kalshi lists the ${probe.series ?? "KXLALIGAGAME"} series but no 2026-27 events yet`
-                : "no open la liga books right now"}
-            </Empty>
+            <Empty>no open la liga books right now</Empty>
           ) : (
             <BookGrid games={books.d} unavailable={unavail} />
           )}
@@ -346,10 +338,7 @@ export default function LaligaDashboard() {
           ) : week.s === "error" ? (
             <Empty>la liga schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
-            <Empty>
-              no fixtures inside seven days — the 2026-27 season has not
-              started
-            </Empty>
+            <Empty>no fixtures in the next seven days</Empty>
           ) : (
             <div className="divide-y divide-line rounded-2xl border border-line">
               {week.d.slice(0, 30).map((f) => (
@@ -385,10 +374,9 @@ export default function LaligaDashboard() {
           ) : standings.d.preseason || standings.d.tables.length === 0 ? (
             <Empty>
               {standings.d.preseason
-                ? "no standings yet — the 2026-27 season kicks off "
-                  + "mid-august. ESPN serves 20 all-zero rows ranked "
-                  + "alphabetically here, and rendering that would "
-                  + "fabricate an order"
+                ? "no standings yet — no match has been played this season. "
+                  + "ESPN serves 20 all-zero rows ranked alphabetically "
+                  + "here, and rendering that would fabricate an order"
                 // AN ANSWERED EMPTY READ MUST NOT BORROW THE FAILURE'S
                 // WORD. This branch said "standings unavailable", which
                 // is what the `error` branch two lines up says about a

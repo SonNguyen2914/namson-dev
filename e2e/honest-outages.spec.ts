@@ -124,3 +124,28 @@ for (const { name, path, reads } of SLOW) {
       expect(week, "a hidden tab kept asking").toBe(2);
     });
 }
+
+// ----------------------- 3. an empty feed is not a season that has not begun
+
+for (const league of ["epl", "laliga", "mls", "ligamx"]) {
+  test(`${league}: empty answers are named, and the season is not guessed at`,
+    async ({ page }) => {
+      await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
+      const at = (sub: string, body: unknown) =>
+        page.route(`**/api/${league}/${sub}`, (r) => r.fulfill(json(body)));
+      await at("scoreboard", { fixtures: [] });
+      await at("schedule**", { fixtures: [] });
+      await at("standings", { tables: [], conferences: [], preseason: false });
+      await at("markets", { games: [],
+        kalshi: { series: "KX", series_exists: true, open_events: 0 } });
+      await at("markets/discovery", { game_series: "KX", series_exists: true });
+      await at("odds", { odds: [], model_state: "dark" });
+      await page.goto(`/trivela/leagues?league=${league}`);
+      const main = page.locator(".mode-stage");
+      await expect(main).toContainText(/no (mls )?fixtures (in the next|inside) seven days/);
+      await expect(main).toContainText(/carried no table/);
+      await expect(main).toContainText(/no open .* books right now/i);
+      await expect(main).not.toContainText(
+        /season starts|not started|2026-27 events|kicks off mid|tonight|produced a result yet|don't exist yet/i);
+    });
+}

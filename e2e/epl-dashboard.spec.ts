@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 //  1. PRESEASON STANDINGS: ESPN serves 20 all-zero rows ranked
 //     alphabetically before a ball is kicked (archived 2026-07-28).
 //     The backend withholds the table ([]); the hub must render the
-//     explicit "season not started" state — never a zero table that
+//     explicit "carried no table" state — never a zero table that
 //     crowns AFC Bournemouth.
 //  2. DARK MODEL: epl-2026-v0 is unapproved and produces no output.
 //     The odds board arrives empty with model_dark=true; no fixture
@@ -71,7 +71,7 @@ test.describe("EPL hub", () => {
     async ({ page }) => {
       await serve(page);
       await page.goto("/trivela?league=epl");
-      await expect(page.getByText(/season not started/i)).toBeVisible();
+      await expect(page.getByText(/standings feed carried no table/i)).toBeVisible();
       // no standings table exists — and in particular no club sits at #1
       await expect(page.getByText("AFC Bournemouth")).toHaveCount(0);
       await expect(page.locator("table")).toHaveCount(0);
@@ -89,7 +89,7 @@ test.describe("EPL hub", () => {
     }] });
     await page.goto("/trivela?league=epl");
     await expect(page.getByText("Liverpool").first()).toBeVisible();
-    await expect(page.getByText(/season not started/i)).toHaveCount(0);
+    await expect(page.getByText(/standings feed carried no table/i)).toHaveCount(0);
     // rank order INSIDE the table (the page also shows Arsenal in a
     // fixture card above it, so the scope matters)
     const table = (await page.locator("table").innerText())
@@ -105,9 +105,8 @@ test.describe("EPL hub", () => {
       await expect(page.getByText(/epl-2026-v0 — dark/i)).toBeVisible();
       // dark = no model numbers anywhere: no H/D/A chip renders
       await expect(page.getByText(/H \d+ · D \d+ · A \d+/)).toHaveCount(0);
-      // and the empty market state names the verified series reality
-      await expect(
-        page.getByText(/lists no 2026-27 events yet/i)).toBeVisible();
+      await expect(page.getByText(/no open premier league books right now/i))
+        .toBeVisible();
     });
 
   // --- P0-5: approval, empty data and failure are THREE states --------

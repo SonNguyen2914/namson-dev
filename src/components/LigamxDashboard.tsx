@@ -122,7 +122,7 @@ export default function LigamxDashboard() {
           <Eyebrow className="mb-2" tone="accent">
             {tournament?.label
               ? `${tournament.label.toLowerCase()} · live data`
-              : "tonight · live data"}
+              : "fixtures · live data"}
           </Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">
             {allToday ? "Today's slate" : "Next matchday"}{" "}
@@ -246,7 +246,7 @@ export default function LigamxDashboard() {
           ) : tables.s === "error" ? (
             <Empty>liga mx standings feed unavailable — retrying every 5 min</Empty>
           ) : tables.d.length === 0 ? (
-            <Empty>no tournament has produced a result yet</Empty>
+            <Empty>the standings feed carried no table</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {tables.d.map((t) => <TournamentStandings key={t.table} t={t} />)}

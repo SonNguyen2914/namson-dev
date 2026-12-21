@@ -221,13 +221,11 @@ export default function EplDashboard() {
             <Empty>kalshi book feed unavailable — retrying every 60s</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>
-              no open premier league books
-              {disc?.series_exists
-                ? ` — ${disc.game_series} exists but lists no 2026-27 events yet`
-                : disco.s === "error"
-                  ? " — and the series probe failed, so whether kalshi lists "
-                    + "the series at all is unknown here"
-                  : ""}
+              no open premier league books right now
+              {disco.s === "error"
+                ? " — and the series probe failed, so whether kalshi lists "
+                  + "the series at all is unknown here"
+                : ""}
             </Empty>
           ) : (
             <BookGrid games={books.d} unavailable={unavail} />
@@ -244,7 +242,7 @@ export default function EplDashboard() {
           ) : week.s === "error" ? (
             <Empty>premier league schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
-            <Empty>no fixtures in the next seven days — season starts Aug 21</Empty>
+            <Empty>no fixtures in the next seven days</Empty>
           ) : (
             <div className="divide-y divide-line rounded-2xl border border-line">
               {week.d.slice(0, 30).map((f) => (
@@ -280,10 +278,9 @@ export default function EplDashboard() {
           ) : tables.d.length === 0 ? (
             // ESPN serves 20 all-zero rows ranked ALPHABETICALLY before
             // a ball is kicked. Rendering that would crown Bournemouth —
-            // the backend withholds the table and this states why.
-            <Empty>
-              season not started — no standings until a match is played
-            </Empty>
+            // the backend withholds the table. It also sends none when its
+            // own read came back empty, so this names no reason.
+            <Empty>the standings feed carried no table</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6">
               {tables.d.map((t) => <StandingsTable key={t.table} t={t} />)}
@@ -308,9 +305,8 @@ function ModelStatus({ state }: { state: ModelState }) {
       body: "The engine is wired end-to-end (fixtures, identity, market "
         + "discovery, lock machinery) but the model is unapproved and "
         + "produces no output. Approval is earned through the same "
-        + "evaluation ladder MLS passed — on real 2026-27 results, which "
-        + "don't exist yet. Until then this hub shows data, never "
-        + "predictions.",
+        + "evaluation ladder MLS passed, on real results. Until then this "
+        + "hub shows data, never predictions.",
     },
     approved_no_runs: {
       head: "model status · epl-2026-v0 — approved / no runs",

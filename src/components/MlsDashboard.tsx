@@ -115,7 +115,7 @@ export default function MlsDashboard() {
     <div className="space-y-14">
       <Reveal>
         <section>
-          <Eyebrow className="mb-2" tone="accent">tonight · live data</Eyebrow>
+          <Eyebrow className="mb-2" tone="accent">fixtures · live data</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">
             {allToday ? "Today's slate" : "Next matchday"}{" "}
             <span className="text-sm font-normal text-ink-low">
@@ -225,7 +225,7 @@ export default function MlsDashboard() {
           ) : tables.s === "error" ? (
             <Empty>mls standings feed unavailable — retrying every 5 min</Empty>
           ) : tables.d.length === 0 ? (
-            <Empty>no mls standings published yet</Empty>
+            <Empty>the standings feed carried no table</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {tables.d.map((c) => <ConferenceTable key={c.conference} c={c} />)}
