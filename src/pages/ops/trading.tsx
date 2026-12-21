@@ -44,7 +44,7 @@ import { NavChip, RouteProgress, TopBar } from "../../components/chrome";
 import { useOperatorToken, useTradingSecret } from "../../components/OperatorToken";
 import { ConsoleApp } from "../../components/console/ConsoleApp";
 import { ago } from "../../components/console/primitives";
-import { useNow, useStatusRead } from "../../components/console/useConsoleData";
+import { unreadWords, useNow, useStatusRead } from "../../components/console/useConsoleData";
 
 const TOKEN_DEBOUNCE_MS = 600;
 const STALE_MS = 45_000;
@@ -163,12 +163,14 @@ export default function TradingConsole() {
                 <p data-testid="ops-not-ready" role="alert"
                   className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
                   trading plane not ready — {read.detail}
+                  <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
                 </p>
               )}
               {read.kind === "error" && (
                 <p data-testid="ops-error" role="alert"
                   className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-                  the status read failed (HTTP {read.status}) — {read.detail}
+                  the status read failed{read.status ? ` (HTTP ${read.status})` : ""} — {read.detail}
+                  <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
                 </p>
               )}
             </div>

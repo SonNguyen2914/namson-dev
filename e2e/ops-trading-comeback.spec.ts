@@ -22,7 +22,7 @@ const tick = (minutes: number, outcome: string): Obj => ({ at: at(minutes), outc
   schedule: null, truncated: false, shed: {} });
 const st = (over: Obj = {}) => qaStatusWithCareful({ ...HALT_SERVED, last_tick: tick(-0.1, "traded"), ...over });
 
-async function open(page: Page, status: () => Answer) {
+async function open(page: Page, status: () => Answer, fakeClock = false) {
   await page.route("**/api/ops/trading-status", (r) => {
     const a = status();
     return a.abort ? r.abort() : r.fulfill(json(a));
@@ -31,7 +31,7 @@ async function open(page: Page, status: () => Answer) {
   await page.route("**/api/ops/trading-candidates", (r) => r.fulfill(json({ body: qaCandidates() })));
   await page.route("**/api/ops/trading-ledger**", (r) => r.fulfill(json({ body: qaLedger() })));
   await page.goto("/ops/trading");
-  await hydrated(page);
+  await hydrated(page, fakeClock);
   await page.locator("#watch-token").fill(TOKEN);
 }
 
@@ -185,4 +185,60 @@ test("a kill lifted: the lift's answer stays, and 'KILL set' does not", async ({
   await page.getByTestId("rail-controls").locator("summary").click();
   await expect(page.getByTestId("kill-lift-result")).toContainText("Operator kill lifted");
   await expect(page.getByTestId("emergency-result")).toHaveCount(0);
+});
+
+test.describe("the app away, and back", () => {
+  for (const [what, answer, id, words] of [
+    ["the app off (Railway's 404)", { status: 404, body: { status: "error", code: 404, message: "Application not found" } }, "ops-error", "The trading app is not answering"],
+    ["never reached (502)", { status: 502, body: { error: "proxy_unreachable", detail: "never reached" } }, "ops-error", "The trading app is not answering"],
+    ["no database (503)", { status: 503, body: { detail: "the trading agent lives on the live plane" } }, "ops-not-ready", "its database is not connected"],
+    ["no signal", { abort: true }, "ops-error", "Nothing answered"],
+  ] as [string, Answer, string, string][]) {
+    test(`first look, ${what}: said in words, with no need to reload`, async ({ page }) => {
+      await open(page, () => answer);
+      await expect(page.getByTestId(id)).toContainText(words);
+      await expect(page.getByTestId(id)).toContainText("no need to reload or type the token again");
+      await expect(page.getByTestId("ops-state")).not.toContainText("reading");
+      await expect(page.getByTestId("ops-error").or(page.getByTestId("ops-not-ready"))).not.toContainText("HTTP 0");
+    });
+  }
+
+  test("ten minutes off, then back: the console opens by itself within a minute, the token still typed", async ({ page }) => {
+    await page.clock.install();
+    let up = false;
+    await page.route("**/api/ops/trading-*", (r) => r.fulfill(json({ status: 503, body: { detail: "x" } })));
+    await page.route("**/api/ops/trading-status", (r) => r.fulfill(json(up ? { body: st() } : { status: 502, body: { detail: "down" } })));
+    await page.goto("/ops/trading");
+    await hydrated(page, true);
+    await page.locator("#watch-token").fill(TOKEN);
+    await page.clock.runFor(700);
+    await expect(page.getByTestId("ops-error")).toBeVisible();
+    // each failed read has to land before the next is scheduled
+    for (let i = 0; i < 40; i++) {
+      await page.clock.runFor(15_000);
+      await page.waitForTimeout(25);
+    }
+    up = true;
+    for (let i = 0; i < 4; i++) {
+      await page.clock.runFor(15_000);
+      await page.waitForTimeout(50);
+    }
+    await expect(page.getByTestId("ops-console")).toBeVisible({ timeout: 2_000 });
+    await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
+  });
+
+  test("it goes away while open: after 45 s the rail no longer says LIVE", async ({ page }) => {
+    await page.clock.install();
+    let up = true;
+    await open(page, () => (up ? { body: st() } : { status: 502, body: { detail: "down" } }), true);
+    await page.clock.runFor(700);
+    await expect(page.getByTestId("rail-trading")).toContainText("LIVE");
+    up = false;
+    for (let i = 0; i < 5; i++) {
+      await page.clock.runFor(12_000);
+      await page.waitForTimeout(50);
+    }
+    await expect(page.getByTestId("rail-trading")).toContainText("NOT CONFIRMED");
+    await expect(page.getByTestId("ops-error")).toContainText("The trading app is not answering");
+  });
 });

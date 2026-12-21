@@ -11,13 +11,13 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { attention, holdInForce, type ReadState, safetyTriggers } from "../../lib/consoleModel";
 import { TradingKillLift } from "../TradingKillLift";
 import { liveTotals } from "../../lib/tradingConsole";
-import { Freshness } from "./primitives";
+import { Freshness, ago } from "./primitives";
 import { CollapseAllControls, CollapseProvider } from "./collapse";
 import { SortProvider, useTableSort } from "./sorting";
 import { EmergencyControls, type Outcome } from "./Emergency";
 import { OperatorStatusBar, ViewNav } from "./shell";
 import { useHashRoute } from "./route";
-import { type Read, useSectionReads } from "./useConsoleData";
+import { type Read, unreadWords, useSectionReads } from "./useConsoleData";
 import { Overview, StopHowTo } from "./Overview";
 import { TradingView, type CandFilters, NO_CAND_FILTERS, candFiltersFrom, candParams } from "./TradingView";
 import { PortfolioView } from "./PortfolioView";
@@ -175,7 +175,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   return (
     <div data-testid="ops-console" data-stale={statusStale || undefined}>
       <div className="sticky top-[var(--topbar-h,48px)] z-40">
-        <OperatorStatusBar d={d} now={now} attention={items} freshness={statusFresh} controls={controls} />
+        <OperatorStatusBar d={d} now={now} unread={now - statusAt > 45_000} attention={items} freshness={statusFresh} controls={controls} />
       </div>
       <div className="border-b border-tc-line bg-tc-app">
         <div className="mx-auto flex max-w-[1760px] flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-6">
@@ -198,13 +198,15 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
         {statusRead.kind === "not_ready" && (
           <p data-testid="ops-not-ready" role="alert"
             className="mb-4 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-            ◆ trading plane not ready — {statusRead.detail} · showing the last good read, {Math.round((now - statusAt) / 1000)} s old
+            ◆ trading plane not ready — {statusRead.detail} · showing the last good read, {ago(now - statusAt)} old
+            <span className="mt-1 block text-ink-mid">{unreadWords(statusRead)}</span>
           </p>
         )}
         {statusRead.kind === "error" && (
           <p data-testid="ops-error" role="alert"
             className="mb-4 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-            ◆ status read failed (HTTP {statusRead.status}) — {statusRead.detail} · showing the last good read, {Math.round((now - statusAt) / 1000)} s old
+            ◆ status read failed{statusRead.status ? ` (HTTP ${statusRead.status})` : ""} — {statusRead.detail} · showing the last good read, {ago(now - statusAt)} old
+            <span className="mt-1 block text-ink-mid">{unreadWords(statusRead)}</span>
           </p>
         )}
 
