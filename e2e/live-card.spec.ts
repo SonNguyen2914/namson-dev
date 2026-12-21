@@ -1530,6 +1530,39 @@ for (const [status, words] of [[502, "could not be read (HTTP 502)"],
     });
 }
 
+for (const [what, status, body, words] of [
+  ["offline", 503, { error: "backend_unreachable", reason: "backend_unreachable", detail: "x" }, "the server is offline"],
+  ["its database off", 503, { detail: "the server is offline right now" }, "could not be read (HTTP 503)"],
+  ["never reached", 502, { error: "proxy_unreachable", detail: "x" }, "could not be read (HTTP 502)"],
+  ["too slow", 504, { error: "backend_timeout" }, "could not be read (HTTP 504)"],
+] as const) {
+  test(`the live read ${what} for ten minutes: said by its code, and the cards come back by themselves`,
+    async ({ page }) => {
+      let up = false;
+      await page.clock.install();
+      await page.route("**/api/picker/board**", (r) => r.fulfill(json(BOARD)));
+      await page.route("**/api/picker/review**", (r) => r.fulfill(json(REVIEW)));
+      await page.route("**/api/bet-suggester/watched-strip**", (r) => r.fulfill(up
+        ? json(toV2({ ...STRIP, matches: [liveMatch()] })) : { ...json(body), status }));
+      await page.goto("/trivela");
+      await page.clock.runFor(1_000);
+      await armToken(page);
+      await page.clock.runFor(1_000);
+      await expect(page.getByTestId("live-section-unread")).toContainText(words);
+      for (let i = 0; i < 40; i++) {
+        await page.clock.runFor(15_000);
+        await page.waitForTimeout(25);
+      }
+      up = true;
+      for (let i = 0; i < 4; i++) {
+        await page.clock.runFor(15_000);
+        await page.waitForTimeout(50);
+      }
+      await expect(page.getByTestId("live-card")).toHaveCount(1, { timeout: 3_000 });
+      await expect(page.getByTestId("live-section-unread")).toHaveCount(0);
+    });
+}
+
 // ==================================================== YOUR EXIT LINES
 //
 // The operator's own pre-committed numbers, evaluated in the backend

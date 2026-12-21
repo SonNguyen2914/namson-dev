@@ -13,6 +13,7 @@
 // answer is said in plain words; `onDone` asks the page to read the
 // status again at once.
 import { useState } from "react";
+import { saysBackendOffline } from "../lib/backendOffline";
 import { Info } from "./console/primitives";
 import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
@@ -60,7 +61,8 @@ export function describeLift(status: number, body: unknown): Outcome {
   const code = typeof b.error === "string" ? b.error : null;
   const detail = typeof b.detail === "string" ? b.detail : null;
   let why: string;
-  if (status === 403) why = "token rejected";
+  if (saysBackendOffline(status, body)) why = "not sent — the trading app is offline, so nothing was changed";
+  else if (status === 403) why = "token rejected";
   else if (status === 404 || b.available === false) {
     why = "lifting the kill is not available on this backend yet";
   } else if (status === 504) {

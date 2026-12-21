@@ -29,6 +29,7 @@ import {
   type Ledger, type LedgerRow, LEDGER_PHASES, parseLedger,
 } from "../../lib/tradingLedger";
 import { FOCUS_COMPETITIONS } from "../../lib/tradingConsole";
+import { saysBackendOffline } from "../../lib/backendOffline";
 import { usePoll, type PollOutcome } from "../../lib/usePoll";
 import { type Book, parseBook } from "../TradingBook";
 
@@ -48,7 +49,8 @@ export type Read =
   | { kind: "unavailable" }
   | { kind: "refused"; detail: string }
   | { kind: "not_ready"; detail: string }
-  | { kind: "error"; status: number; detail: string };
+  /** `offline`: the proxy named the app as stopped (lib/backendOffline) */
+  | { kind: "error"; status: number; detail: string; offline?: boolean };
 
 export interface Source<T> {
   read: Read;
@@ -66,9 +68,10 @@ export const NO_LEDGER_FILTERS: LedgerFilters = { competition: "", phase: "", si
 export function unreadWords(r: Read): string | null {
   const again = "This page asks again by itself, at least once a minute: no need to reload or type the token again.";
   if (r.kind === "not_ready") {
-    return `The app is up but its database is not connected, so the trader is not running. ${again}`;
+    return `The app answered, but its trading side is not ready (usually its database is not connected), so the trader is not running. ${again}`;
   }
   if (r.kind !== "error") return null;
+  if (r.offline) return `The trading app is offline, so the trader is not running. ${again}`;
   if (r.status === 0) return `Nothing answered: check this device's connection. ${again}`;
   if (r.status === 404 || r.status === 502 || r.status === 504) {
     return `The trading app is not answering: it is off, starting or overloaded. Nothing here says the trader is trading. ${again}`;
@@ -143,12 +146,12 @@ function useStatus(armed: string, bump: number) {
       return "stop";
     }
     // a stopped backend is an unreachable one, not a plane warming up
-    if (r.status === 503
-        && !(isObj(body) && body.reason === "backend_unreachable")) {
+    const offline = saysBackendOffline(r.status, body);
+    if (r.status === 503 && !offline) {
       setRead({ kind: "not_ready", detail });
       return "failed";
     }
-    setRead({ kind: "error", status: r.status, detail });
+    setRead({ kind: "error", status: r.status, detail, offline });
     return "failed";
   }, STATUS_POLL_MS, [armed, bump], armed !== "", RETRY_MAX_MS);
   return { read, last, setRead, setLast };

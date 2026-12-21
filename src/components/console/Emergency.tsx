@@ -24,6 +24,7 @@
 // HALT disabled, "not on this backend yet".
 import { useEffect, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
+import { saysBackendOffline } from "../../lib/backendOffline";
 import { Info, when } from "./primitives";
 import { useTradingSecret } from "../OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../../lib/tradingSecondFactor";
@@ -66,6 +67,18 @@ export function operatorHalt(d: Obj, now: number): { served: boolean; active: bo
 
 const CHECK = (name: string) => `If the first pill at the top does not turn to ${name === "KILL" ? "KILLED" : "HALTED"}, press again.`;
 
+const offlineWords = (what: string) => `${what} NOT SENT: the trading app is offline, so nothing was changed. An order already resting on Kalshi stays there. Press again when the app is back.`;
+
+/** what a failed halt lift says. Its own words: a lift that failed must not
+ *  tell anyone to press until the page reads HALTED. */
+function describeLiftFailure(status: number, body: unknown): string {
+  if (saysBackendOffline(status, body)) return offlineWords("Halt lift");
+  if (status === 401) return "Halt lift not sent: no operator token.";
+  if (status === 403) return "Halt lift refused: token rejected.";
+  const b = obj(body) ?? {};
+  return `Halt lift not confirmed: ${status === 504 ? "no answer in time" : `HTTP ${status}${typeof b.detail === "string" ? ` — ${b.detail}` : ""}`}. The status is read again.`;
+}
+
 /** what an answer says, in plain words. Exported for tests. */
 export function describeEmergency(action: Action, status: number, body: unknown): Outcome & { missing?: boolean } {
   const b = obj(body) ?? {};
@@ -83,16 +96,17 @@ export function describeEmergency(action: Action, status: number, body: unknown)
       : "The trader's next tick cancels its resting buys; no new buy goes out."}` };
   }
   if (status === 404 && b.available === false) {
-    // an app that is off answers 404 too (Railway's own "not found")
-    return { ok: false, missing: true, text: `${NAME} was NOT set: the trading app has no such route right now — it is off, restarting or too old. ${CHECK(NAME)}` };
+    return { ok: false, missing: true, text: `${NAME} was NOT set: the app that answered has no such route — it is restarting or too old. ${CHECK(NAME)}` };
   }
+  // the edge answered for a stopped app: the press never reached it
+  if (saysBackendOffline(status, body)) return { ok: false, text: offlineWords(NAME) };
   if (status === 401) return { ok: false, text: `${NAME} not sent: no operator token.` };
   if (status === 403) return { ok: false, text: `${NAME} refused: token rejected.` };
   if (status === 504) {
-    return { ok: false, text: `${NAME}: no answer in time — the status is read again to show whether it went through. ${CHECK(NAME)}` };
+    return { ok: false, text: `${NAME} NOT CONFIRMED: no answer in time — the status is read again to show whether it went through. ${CHECK(NAME)}` };
   }
   const detail = typeof b.detail === "string" ? ` — ${b.detail}` : "";
-  return { ok: false, text: `${NAME} failed: HTTP ${status}${detail}. ${CHECK(NAME)}` };
+  return { ok: false, text: `${NAME} NOT CONFIRMED: it failed with HTTP ${status}${detail}. ${CHECK(NAME)}` };
 }
 
 const RED = "rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40";
@@ -134,7 +148,7 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid }
     } catch {
       /* SWALLOWED(emergency:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
-      o = { ok: false, text: `${NAME}: no answer came back — the status is read again to show whether it went through. ${CHECK(NAME)}` };
+      o = { ok: false, text: `${NAME} NOT CONFIRMED: no answer came back — the status is read again to show whether it went through. ${CHECK(NAME)}` };
     }
     setBusy(false);
     setArmedAt(null);
@@ -180,7 +194,7 @@ function HaltLift({ token, onDone }: { token: string; onDone: (o: Outcome) => vo
           : b.lifted !== true ? "Halt lift not confirmed: the answer could not be read — the status is read again."
           : "Operator halt lifted. Buying is allowed again only where nothing else holds it (the kill, a loss halt, TRADING_KILL)." }
         : r.status === 404 && b.available === false ? { ok: false, text: "Lifting the halt is not on this backend yet." }
-          : describeEmergency("halt", r.status, body);
+          : { ok: false, text: describeLiftFailure(r.status, body) };
     } catch {
       /* SWALLOWED(emergency:lift-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */

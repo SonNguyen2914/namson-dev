@@ -6,6 +6,11 @@ import liveWatchlist from "../src/pages/api/bet-suggester/live-watchlist/index";
 import watchedStrip from "../src/pages/api/bet-suggester/watched-strip";
 import tapeNow from "../src/pages/api/bet-suggester/tape-now";
 import tradingBook from "../src/pages/api/ops/trading-book";
+import tradingCandidates from "../src/pages/api/ops/trading-candidates";
+import tradingHalt from "../src/pages/api/ops/trading-halt";
+import tradingKill from "../src/pages/api/ops/trading-kill";
+import tradingLedger from "../src/pages/api/ops/trading-ledger";
+import tradingStatus from "../src/pages/api/ops/trading-status";
 import { LoadError, loadMatch } from "../src/lib/analyst/analyst";
 
 // A STOPPED BACKEND IS NOT A MISSING ROUTE (2026-12-21). Railway's edge
@@ -24,7 +29,7 @@ const FASTAPI = { detail: "Not Found" };
 type Out = { status: number; body: unknown; headers: Record<string, string> };
 
 async function call(h: (q: never, s: never) => unknown, o: {
-  method?: string; url?: string; query?: Record<string, unknown>;
+  method?: string; url?: string; query?: Record<string, unknown>; body?: unknown;
 }): Promise<Out> {
   const out: Out = { status: 200, body: undefined, headers: {} };
   const res = {
@@ -33,7 +38,7 @@ async function call(h: (q: never, s: never) => unknown, o: {
     send(b: unknown) { out.body = JSON.parse(String(b)); return res; },
     setHeader(k: string, v: string) { out.headers[k.toLowerCase()] = v; return res; },
   };
-  await h({ method: o.method ?? "GET", url: o.url ?? "", query: o.query ?? {},
+  await h({ method: o.method ?? "GET", url: o.url ?? "", query: o.query ?? {}, body: o.body,
     headers: { "x-admin-token": "t" }, socket: {} } as never, res as never);
   return out;
 }
@@ -60,6 +65,11 @@ const ROUTES: [string, () => Promise<Out>][] = [
   ["the watched strip", () => call(watchedStrip, {})],
   ["a tape press", () => call(tapeNow, { method: "POST" })],
   ["the trading book", () => call(tradingBook, {})],
+  ["the trading status", () => call(tradingStatus, {})],
+  ["the trading candidates", () => call(tradingCandidates, {})],
+  ["the trading ledger", () => call(tradingLedger, {})],
+  ["a KILL press", () => call(tradingKill, { method: "POST", body: { minutes: 60 } })],
+  ["a HALT press", () => call(tradingHalt, { method: "POST", body: { minutes: 60 } })],
 ];
 
 for (const [name, ask] of ROUTES) {

@@ -37,6 +37,7 @@
 import { useState } from "react";
 import { compLabel } from "../lib/tradingConsole";
 import { Info, Panel } from "./console/primitives";
+import { saysBackendOffline } from "../lib/backendOffline";
 import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 import { items as line, plain, warn } from "./console/summaries";
@@ -127,7 +128,8 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
              e2e/missing-is-not-zero.spec.ts with its closes_when. */
         }
         setSaid(secondFactorRefusal(r.status, body, secret.trim() !== "")
-          ?? `the switch was refused (HTTP ${r.status})`);
+          ?? (saysBackendOffline(r.status, body) ? "the switch was not sent: the trading app is offline"
+            : `the switch was refused (HTTP ${r.status})`));
       }
     } catch {
       setSaid("the switch could not be sent");

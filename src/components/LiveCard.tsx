@@ -95,6 +95,7 @@ import {
   WatchedMatch, WatchedPosition, api, readMatchClock,
   readMatchStates, readSilence, standingAt,
 } from "../lib/suggesterApi";
+import { OFFLINE_ANSWER } from "../lib/backendOffline";
 import { useWatchedStrip } from "../lib/watchedStripFeed";
 import { clubColors } from "../lib/teamColors";
 import { CrestImage } from "./CrestImage";
@@ -1742,6 +1743,8 @@ function LiveSection({ rows, leagues, columns }: {
       className="mb-3 rounded-md border border-warn/40 bg-warn/5 px-3 py-2 text-[13px] leading-snug text-warn">
       {refusal.status === 403
         ? "The matches under way were not read: the operator token was refused."
+        : refusal.status === 503 && refusal.code === OFFLINE_ANSWER.error
+          ? "The matches under way were not read: the server is offline."
         : `The matches under way could not be read (${refusal.status === null ? "no answer" : `HTTP ${refusal.status}`}).`}
       {" "}{live.length > 0 ? "The cards below are from an earlier read." : "Nothing here says whether a match is under way."}
       {refusal.status === 403 ? "" : " This page asks again by itself."}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { OFFLINE_ANSWER } from "../src/lib/backendOffline";
 import { hydrated } from "./operator-console";
 import { at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
 
@@ -13,6 +14,17 @@ import { at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./conso
 // Hermetic: every read and every POST is page.route'd, the token is made up.
 
 type Obj = Record<string, unknown>;
+/** what the proxy sends for a stopped app (src/lib/backendOffline.ts), and
+ *  the 503 the backend itself sends when its database is off: the CODE tells
+ *  them apart, so the words here are swapped on purpose in one test below */
+const OFFLINE = { status: 503, body: { ...OFFLINE_ANSWER } };
+const DB_OFF = { status: 503, body: { detail: "the trading agent lives on the live plane, which is not configured here" } };
+const OUTAGES: [string, Answer][] = [
+  ["the app offline (503 backend_unreachable)", OFFLINE],
+  ["its database off (503)", DB_OFF],
+  ["never reached (502)", { status: 502, body: { error: "proxy_unreachable", detail: "never reached" } }],
+  ["no answer in time (504)", { status: 504, body: { error: "backend_timeout", reason: "backend_timeout" } }],
+];
 type Answer = { status?: number; body?: unknown; abort?: boolean };
 const TOKEN = "comeback-token-made-up";
 const json = (a: Answer) => ({ status: a.status ?? 200, contentType: "application/json", body: JSON.stringify(a.body ?? null) });
@@ -114,7 +126,9 @@ test.describe("a stop that failed never reads as set", () => {
     ["a 200 with no end time", { body: { ok: true } }],
     ["a 200 that says ok:false", { body: { ok: false, until: at(60) } }],
     ["a 200 whose body is not JSON", null],
-    ["the app off (404)", { status: 404, body: { available: false } }],
+    ["an app without the route (404)", { status: 404, body: { available: false } }],
+    ["a 502", { status: 502, body: { error: "proxy_unreachable", detail: "never reached" } }],
+    ["a 504", { status: 504, body: { error: "backend_timeout" } }],
     ["a 500", { status: 500, body: { detail: "Internal Server Error" } }],
     ["a 503", { status: 503, body: { detail: "the trading agent lives on the live plane" } }],
     ["no answer", { abort: true }],
@@ -132,6 +146,7 @@ test.describe("a stop that failed never reads as set", () => {
         await expect(said).toHaveAttribute("data-ok", "false");
         await expect(said).toContainText("press again");
         await expect(said).not.toContainText(/(KILL|HALT) set/);
+        await expect(said).toContainText(/NOT (CONFIRMED|SENT|set)/);
       }
     });
   }
@@ -190,9 +205,10 @@ test("a kill lifted: the lift's answer stays, and 'KILL set' does not", async ({
 
 test.describe("the app away, and back", () => {
   for (const [what, answer, id, words] of [
-    ["the app off (Railway's 404)", { status: 404, body: { status: "error", code: 404, message: "Application not found" } }, "ops-error", "The trading app is not answering"],
+    ["the app offline (503 backend_unreachable)", OFFLINE, "ops-error", "The trading app is offline"],
+    ["too slow (504)", { status: 504, body: { error: "backend_timeout" } }, "ops-error", "The trading app is not answering"],
     ["never reached (502)", { status: 502, body: { error: "proxy_unreachable", detail: "never reached" } }, "ops-error", "The trading app is not answering"],
-    ["no database (503)", { status: 503, body: { detail: "the trading agent lives on the live plane" } }, "ops-not-ready", "its database is not connected"],
+    ["no database (503)", { status: 503, body: { detail: "the trading agent lives on the live plane" } }, "ops-not-ready", "usually its database is not connected"],
     ["no signal", { abort: true }, "ops-error", "Nothing answered"],
   ] as [string, Answer, string, string][]) {
     test(`first look, ${what}: said in words, with no need to reload`, async ({ page }) => {
@@ -204,28 +220,106 @@ test.describe("the app away, and back", () => {
     });
   }
 
-  test("ten minutes off, then back: the console opens by itself within a minute, the token still typed", async ({ page }) => {
-    await page.clock.install();
-    let up = false;
-    await page.route("**/api/ops/trading-*", (r) => r.fulfill(json({ status: 503, body: { detail: "x" } })));
-    await page.route("**/api/ops/trading-status", (r) => r.fulfill(json(up ? { body: st() } : { status: 502, body: { detail: "down" } })));
-    await page.goto("/ops/trading");
-    await hydrated(page, true);
+  for (const [what, answer] of OUTAGES) {
+    test(`${what} for ten minutes, then back: the console opens by itself within a minute, the token still typed`, async ({ page }) => {
+      await page.clock.install();
+      let up = false;
+      await open(page, () => (up ? { body: st() } : answer), true);
+      await page.clock.runFor(700);
+      await expect(page.getByTestId("ops-error").or(page.getByTestId("ops-not-ready"))).toBeVisible();
+      // each failed read has to land before the next is scheduled
+      for (let i = 0; i < 40; i++) {
+        await page.clock.runFor(15_000);
+        await page.waitForTimeout(25);
+      }
+      up = true;
+      for (let i = 0; i < 4; i++) {
+        await page.clock.runFor(15_000);
+        await page.waitForTimeout(50);
+      }
+      await expect(page.getByTestId("ops-console")).toBeVisible({ timeout: 2_000 });
+      await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
+    });
+
+    test(`${what} with the console open: every read says so, a stop is not claimed, and all of it comes back`, async ({ page }) => {
+      await page.clock.install();
+      let up = true;
+      const now = (good: unknown): Answer => (up ? { body: good } : answer);
+      const said = page.getByTestId("ops-error").or(page.getByTestId("ops-not-ready"));
+      await open(page, () => now(st()), true);
+      for (const [n, good] of [["book", qaBook()], ["candidates", qaCandidates()], ["ledger**", qaLedger()]] as const) {
+        await page.route(`**/api/ops/trading-${n}`, (r) => r.fulfill(json(now(good))));
+      }
+      const posts: string[] = [];
+      for (const n of ["kill", "halt"]) {
+        await page.route(`**/api/ops/trading-${n}`, (r) => { posts.push(n); return r.fulfill(json(answer)); });
+      }
+      await page.clock.runFor(700);
+      await expect(page.getByTestId("rail-trading")).toContainText("LIVE");
+      up = false;
+      for (let i = 0; i < 10; i++) {
+        await page.clock.runFor(8_000);
+        await page.waitForTimeout(40);
+      }
+      await expect(said).toBeVisible();
+      // the two 503s: only a database that is off is "not ready"
+      await expect(page.getByTestId("ops-not-ready")).toHaveCount(answer === DB_OFF ? 1 : 0);
+      await expect(page.getByTestId("rail-trading")).toContainText("NOT CONFIRMED");
+      for (const id of ["candidates-error", "book-error", "ledger-error"]) {
+        await expect(page.locator(`[data-testid="attention-item"][data-id="${id}"]`)).toContainText(`HTTP ${answer.status}`);
+      }
+      for (const name of ["kill", "halt"] as const) {
+        const b = page.getByTestId(`emergency-${name}`);
+        await expect(b, "a stop can still be pressed").toBeEnabled();
+        await b.click();
+        await b.click();
+        await expect(page.getByTestId("emergency-result")).toContainText(
+          answer === OFFLINE ? `${name.toUpperCase()} NOT SENT: the trading app is offline` : `${name.toUpperCase()} NOT CONFIRMED`);
+        await expect(page.getByTestId("emergency-result")).toHaveAttribute("data-ok", "false");
+      }
+      expect(posts).toEqual(["kill", "halt"]);
+      up = true;
+      for (let i = 0; i < 9; i++) {
+        await page.clock.runFor(8_000);
+        await page.waitForTimeout(40);
+      }
+      await expect(said).toHaveCount(0);
+      await expect(page.getByTestId("rail-trading")).not.toContainText("NOT CONFIRMED");
+      await expect(page.locator('[data-testid="attention-item"][data-id$="-error"]')).toHaveCount(0);
+      await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
+    });
+  }
+
+  test("the code decides, never the words", async ({ page }) => {
+    let body: Obj = { error: "backend_unreachable", detail: "the live plane is not configured here" };
+    await open(page, () => ({ status: 503, body }));
+    await expect(page.getByTestId("ops-error")).toContainText("The trading app is offline");
+    body = { detail: "the server is offline right now" };
+    await page.reload();
+    await hydrated(page);
     await page.locator("#watch-token").fill(TOKEN);
-    await page.clock.runFor(700);
-    await expect(page.getByTestId("ops-error")).toBeVisible();
-    // each failed read has to land before the next is scheduled
-    for (let i = 0; i < 40; i++) {
-      await page.clock.runFor(15_000);
-      await page.waitForTimeout(25);
+    await expect(page.getByTestId("ops-not-ready")).toContainText("usually its database");
+  });
+
+  test("lifts, a hand-over and a competition switch pressed while it is offline: said as not sent", async ({ page }) => {
+    await open(page, () => ({ body: st({ kill: true, kill_until: at(60), operator_halt: { until: at(50), set_at: at(-5) } }) }));
+    for (const n of ["kill-lift", "halt-lift", "handover", "careful"]) {
+      await page.route(`**/api/ops/trading-${n}`, (r) => r.fulfill(json(OFFLINE)));
     }
-    up = true;
-    for (let i = 0; i < 4; i++) {
-      await page.clock.runFor(15_000);
-      await page.waitForTimeout(50);
-    }
-    await expect(page.getByTestId("ops-console")).toBeVisible({ timeout: 2_000 });
-    await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
+    await page.getByTestId("halt-lift").click();
+    await page.getByTestId("halt-lift-confirm").click();
+    await expect(page.getByTestId("emergency-result")).toContainText("Halt lift NOT SENT");
+    await expect(page.getByTestId("emergency-result")).not.toContainText("HALTED");
+    await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
+    await page.getByTestId("kill-lift-confirm").click();
+    await expect(page.getByTestId("kill-lift-result")).toContainText("not sent — the trading app is offline");
+    await page.evaluate(() => { window.location.hash = "#portfolio"; });
+    await page.getByTestId("book-positions").getByRole("button", { name: /hand/i }).first().click();
+    await page.getByTestId("book-confirm").click();
+    await expect(page.getByTestId("book-outcome")).toContainText("not sent — the trading app is offline");
+    await page.evaluate(() => { window.location.hash = "#model"; });
+    await page.getByTestId("careful-comp").first().click();
+    await expect(page.getByTestId("careful-said")).toContainText("was not sent: the trading app is offline");
   });
 
   test("it goes away while open: after 45 s the rail no longer says LIVE", async ({ page }) => {

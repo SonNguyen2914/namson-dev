@@ -39,6 +39,7 @@ import {
   compLabel, type LiveValue, markSourceWords, parseLiveValue,
 } from "../lib/tradingConsole";
 import { Info } from "./console/primitives";
+import { saysBackendOffline } from "../lib/backendOffline";
 import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 import {
@@ -243,7 +244,9 @@ function describe(e: Edit, n: number, title: string, status: number,
   const code = str(b.error);
   const detail = str(b.detail);
   let why: string;
-  if (code === "more_than_yours" && detail) {
+  if (saysBackendOffline(status, body)) {
+    why = "not sent — the trading app is offline, so nothing was changed";
+  } else if (code === "more_than_yours" && detail) {
     // the backend names what is committed to his resting closing orders
     why = `${ERROR_WORDS[code]} (${detail})`;
   } else if (code && ERROR_WORDS[code]) why = ERROR_WORDS[code];

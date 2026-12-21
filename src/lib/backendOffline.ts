@@ -19,6 +19,15 @@ export const OFFLINE_ANSWER = {
   detail: OFFLINE_DETAIL,
 } as const;
 
+/** THE READER'S SIDE: whether an answer is that named 503, by its CODE.
+ *  A 503 without it is the backend's own (its database, say): the app is
+ *  up. Never decided from the words. */
+export function saysBackendOffline(status: number, body: unknown): boolean {
+  if (status !== 503 || body === null || typeof body !== "object") return false;
+  const b = body as Record<string, unknown>;
+  return b.reason === OFFLINE_ANSWER.reason || b.error === OFFLINE_ANSWER.error;
+}
+
 /** The 503s authored here, so nothing an upstream sends can pass as one. */
 const authored = new WeakSet<Response>();
 export const isOffline = (r: Response): boolean => authored.has(r);
