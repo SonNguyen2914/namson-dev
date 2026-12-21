@@ -113,7 +113,8 @@ import { LeagueColumn, NotesPanel, hueOf } from "../../components/PickerColumn";
 import {
   LeagueRibbon, VIEW, VIEW_NARROW, useBoardLoop,
 } from "../../components/LeagueRibbon";
-import { LeagueTabs, useLeagueSwipe } from "../../components/LeagueTabs";
+import { LeagueTabs } from "../../components/LeagueTabs";
+import { useLeagueSwipe } from "../../lib/leagueSwipe";
 import { useBoardShape } from "../../lib/viewport";
 import {
   WatchDeclarationProvider, WatchPanel,

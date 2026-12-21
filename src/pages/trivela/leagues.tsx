@@ -28,6 +28,7 @@ import LigamxDashboard from "../../components/LigamxDashboard";
 import { Eyebrow, Reveal } from "../../components/ui";
 import { ArchiveMenu } from "../../components/ArchiveMenu";
 import { NavChip, RouteProgress, Toaster, TopBar } from "../../components/chrome";
+import { useLeagueSwipe } from "../../lib/leagueSwipe";
 
 // Wordmark-adjacent faces: Exo 2 heavy italic for MLS's slanted crest
 // letters, Poppins for the Premier League's rounded geometric, Baloo 2
@@ -78,6 +79,8 @@ const LEAGUES = [
     font: ligamxFont,
     tagline: "Eagle green. Two tournaments a year, each with its own table." },
 ];
+
+const LEAGUE_IDS = LEAGUES.map((l) => l.id);
 
 // Every league id with a real dashboard below. Kept beside the dispatch so
 // the two cannot drift. Every entry qualifies today; the set stays because
@@ -213,7 +216,6 @@ export default function LeagueCarousel() {
   const [fxOn, setFxOn] = useState(false);
   const [fxKey, setFxKey] = useState(0);
   const switching = useRef(false);
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const league = LEAGUES[leagueIdx];
   // curtain-up: play the landing league's transition once on page load.
   // ?league=<id> deep-links a mode (the match hubs' "back to board" links
@@ -294,6 +296,10 @@ export default function LeagueCarousel() {
   };
   const switchLeague = (delta: number) =>
     goLeague((leagueIdx + delta + LEAGUES.length) % LEAGUES.length);
+  // the board's own gesture and its guards: one finger, and never one that
+  // is scrolling a table sideways (lib/leagueSwipe)
+  const swipe = useLeagueSwipe({ enabled: true, slugs: LEAGUE_IDS,
+    picked: league.id, onPick: (id) => goLeague(LEAGUE_IDS.indexOf(id)) });
 
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid"
@@ -319,20 +325,7 @@ export default function LeagueCarousel() {
       {fxOn && <LeagueFX key={fxKey} id={league.id} />}
       {/* ============ MODE STAGE: the whole page is the cluster ============ */}
       <div className={`mode-stage ${swapClass}`}
-        onTouchStart={(e) => {
-          touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-        }}
-        onTouchEnd={(e) => {
-          const t = touchStart.current;
-          touchStart.current = null;
-          if (!t) return;
-          const dx = e.changedTouches[0].clientX - t.x;
-          const dy = e.changedTouches[0].clientY - t.y;
-          // horizontal-dominant swipes only — vertical scroll stays free
-          if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-            switchLeague(dx < 0 ? 1 : -1);
-          }
-        }}>
+        {...swipe}>
       <div className="hero-ambient">
         <div className="mx-auto max-w-5xl px-5 pb-16 pt-20 sm:pt-24">
           {/* Title lockup */}

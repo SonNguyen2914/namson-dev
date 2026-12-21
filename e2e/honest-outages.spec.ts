@@ -250,3 +250,55 @@ for (const [league, version] of [["laliga", "laliga-2026-v0"],
       });
   }
 }
+
+// -------- 8. only a one-finger swipe that scrolls nothing switches league
+
+type Pt = [number, number];
+/** One gesture, as the touch events a phone sends: every finger down in
+ *  turn, then the first one up at `to` (or taken away by the browser). */
+async function gesture(page: Page, selector: string, o: {
+  fingers?: Pt[]; to: Pt; end?: "touchend" | "touchcancel";
+}) {
+  await page.locator(selector).first().evaluate((el, g) => {
+    const at = ([x, y]: Pt, identifier: number) =>
+      new Touch({ identifier, target: el, clientX: x, clientY: y });
+    const fire = (type: string, touches: Touch[], changedTouches: Touch[]) =>
+      el.dispatchEvent(new TouchEvent(type,
+        { bubbles: true, cancelable: true, touches, changedTouches }));
+    const down: Touch[] = [];
+    for (const [i, p] of (g.fingers ?? [[300, 400]] as Pt[]).entries()) {
+      down.push(at(p, i));
+      fire("touchstart", [...down], [down[i]]);
+    }
+    if (g.end === "touchcancel") fire("touchcancel", [], [down[0]]);
+    fire("touchend", down.slice(1), [at(g.to, 0)]);
+  }, o);
+}
+
+test("a sideways table scroll, a pinch or a cancelled touch leaves the "
+  + "league alone; a plain swipe still switches it", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
+    await page.route("**/api/epl/standings", (r) => r.fulfill(json({ tables: [{
+      table: "Table", entries: [{ team: "A Club With A Very Long Name Indeed",
+        rank: 1, played: 3, wins: 3, losses: 0, ties: 0, points: 9, goal_diff: 6 }] }] })));
+    await page.goto("/trivela/leagues?league=epl");
+    const h1 = page.locator(".mode-stage h1");
+    await expect(h1).toHaveText("Premier League");
+    await expect(page.locator(".fxx")).toHaveCount(0);   // the intro is over
+    const table = ".mode-stage table";
+    await expect(page.locator(table)).toBeVisible();
+    // made to overflow whatever the font metrics are, so the case is real
+    await page.addStyleTag({ content: `${table} { min-width: 900px; }` });
+
+    await gesture(page, `${table} td`, { to: [100, 400] });
+    await gesture(page, ".mode-stage h1",
+      { fingers: [[300, 400], [100, 400]], to: [150, 400] });
+    await gesture(page, ".mode-stage h1", { to: [100, 400], end: "touchcancel" });
+    await gesture(page, ".mode-stage h1", { to: [200, 200] });  // a scroll
+    await page.waitForTimeout(300);
+    await expect(h1).toHaveText("Premier League");
+
+    await gesture(page, ".mode-stage h1", { to: [100, 400] });
+    await expect(h1).toHaveText("La Liga");
+  });
