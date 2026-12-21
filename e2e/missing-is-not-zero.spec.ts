@@ -139,6 +139,16 @@ type Swallow = { finding: string; closes_when: string };
  *  each with why it is judged safe and what would close it. Keyed by
  *  the marker written into the source at the site. */
 export const REGISTERED_SWALLOWS: Record<string, Swallow> = {
+  "code-split:warm": {
+    finding:
+      "ReviewTail and MatchHub ask for a component's CODE before it is "
+      + "needed (the finished cards, the suggestion card). No data is read. "
+      + "When the component is drawn, next/dynamic asks again, and its "
+      + "`loading` branch prints that failure in the component's own slot.",
+    closes_when:
+      "either `loading` branch stops naming an `error`, or a warm-up "
+      + "starts fetching data rather than code.",
+  },
   "landing:io-document-root": {
     finding:
       "The home page (pages/index.tsx, landing/FieldStage.tsx, "

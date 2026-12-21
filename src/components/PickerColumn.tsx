@@ -21,7 +21,7 @@
 // is where the operator already looks and it keeps a league's story
 // continuous. The tail sorts on its own keys and remembers its own choice
 // — picking "ask price" above must not reorder the matches below.
-// Its card lives in components/ReviewCard.tsx.
+// Its tail lives in components/ReviewTail.tsx, its card in ReviewCard.tsx.
 //
 // The read primitives (gap chips, shape sentence, the Kalshi cell) moved
 // to components/PickerRead.tsx so the tail renders THE SAME READ this
@@ -62,7 +62,7 @@ import {
   GapNote, KickoffCell, RegTimeNote, TierGaps, WITHHELD,
   dec, sign,
 } from "./PickerRead";
-import { ReviewTail } from "./ReviewCard";
+import { ReviewTail } from "./ReviewTail";
 import { WatchToggle } from "./WatchDeclaration";
 import AskVarChip from "./analyst/AskVarChip";
 import { ModelMarketLines, VerdictBox, mmOf } from "./ModelMarket";

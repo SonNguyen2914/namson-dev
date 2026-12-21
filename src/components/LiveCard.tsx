@@ -103,7 +103,7 @@ import { ScoreAnnouncer } from "./ScoreAnnouncer";
 import { RowRead, hueOf } from "./PickerColumn";
 import { KalshiCell } from "./PickerRead";
 import { useWatchToken } from "./WatchDeclaration";
-import { tapeVerdictOf } from "./WatchedStrip";
+import { tapeVerdictOf } from "../lib/tapeVerdict";
 
 // THE POLL IS NOT THIS FILE'S ANY MORE, and `POLL_MS` has gone with it.
 //

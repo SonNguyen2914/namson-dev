@@ -11,8 +11,8 @@
  *
  *  HERMETIC. Every /api/ read is answered in the page from RECORDED boards
  *  (e2e/eight-columns.ts, e2e/cups-board.ts, e2e/cups-rules-recorded.ts,
- *  e2e/championships-recorded.ts); the app server's own backend is the
- *  local stand-in. */
+ *  e2e/championships-recorded.ts, e2e/nations-review-recorded.ts); the app
+ *  server's own backend is the local stand-in. */
 import { test, expect, type Page } from "@playwright/test";
 import { BOARD_EIGHT, REVIEW_EIGHT } from "./eight-columns";
 import { CHAMP_BOARD, CHAMP_CLOCK } from "./championships-recorded";
@@ -20,23 +20,29 @@ import { CUPS_BOARD, CUPS_CLOCK, CUPS_REVIEW } from "./cups-board";
 import {
   CUPS_RULES_BOARD, CUPS_RULES_REVIEW, RULES_CLOCK,
 } from "./cups-rules-recorded";
+import { NATIONS_REVIEW } from "./nations-review-recorded";
 import { ALL_CUPS } from "../src/lib/cupsTab";
 
 const json = (b: unknown, status = 200) => ({
   status, contentType: "application/json", body: JSON.stringify(b),
 });
 
+/** `finished`: how many finished cards the tab's recorded review holds,
+ *  every one of them drawn. Written out, not derived, so a recording that
+ *  loses its rows fails here instead of checking nothing. */
 type Tab = { name: string; mode: string; clock: string; board: unknown;
-             review: unknown };
+             review: unknown; finished: number };
 const TABS: Tab[] = [
   { name: "Leagues", mode: "leagues", clock: "2026-09-15T11:32:30Z",
-    board: BOARD_EIGHT, review: REVIEW_EIGHT },
+    board: BOARD_EIGHT, review: REVIEW_EIGHT, finished: 8 },
   { name: "Cups (UCL, EFL Cup, Finals & Super Cups)", mode: "cups",
-    clock: CUPS_CLOCK, board: CUPS_BOARD, review: CUPS_REVIEW },
+    clock: CUPS_CLOCK, board: CUPS_BOARD, review: CUPS_REVIEW,
+    finished: 0 /* every cup read, none finished in its window */ },
   { name: "Cups (UCL, Europa, Conference)", mode: "cups",
-    clock: RULES_CLOCK, board: CUPS_RULES_BOARD, review: CUPS_RULES_REVIEW },
+    clock: RULES_CLOCK, board: CUPS_RULES_BOARD, review: CUPS_RULES_REVIEW,
+    finished: 2 },
   { name: "Nations", mode: "nations", clock: CHAMP_CLOCK,
-    board: CHAMP_BOARD, review: { rows: [], refusals: [], leagues: {} } },
+    board: CHAMP_BOARD, review: NATIONS_REVIEW, finished: 10 },
 ];
 
 async function open(page: Page, t: Tab) {
@@ -49,12 +55,30 @@ async function open(page: Page, t: Tab) {
   await page.route("**/api/picker/review**", (r) => r.fulfill(json(t.review)));
   await page.route("**/api/championships/board**", (r) =>
     r.fulfill(json(t.mode === "nations" ? t.board : {}, t.mode === "nations" ? 200 : 503)));
+  /* THE NATIONS TAB ASKS ITS OWN REVIEW ROUTE. Left to the 503 above, the
+     page does what it should with a failing read: it keeps "reading the
+     last 8 days…" up and asks again after 15, 30 and 60 s
+     (REFRESH_BACKOFF_MS), so the three national tails never finished
+     loading inside this test and their finished cards were never checked. */
+  await page.route("**/api/championships/review**", (r) =>
+    r.fulfill(json(t.mode === "nations" ? t.review : {}, t.mode === "nations" ? 200 : 503)));
   await page.goto("/trivela");
   await page.waitForSelector('[data-testid="picker-row"]');
-  const toggles = page.locator('[data-testid="review-toggle"]');
-  if (await toggles.count()) {
-    await toggles.evaluateAll((bs) => bs.forEach((x) => (x as HTMLButtonElement).click()));
-  }
+  const toggles = page.getByTestId("review-toggle");
+  const tails = await toggles.count();
+  expect(tails, `${t.name} drew finished tails`).toBeGreaterThan(0);
+  await toggles.evaluateAll((bs) => bs.forEach((x) => (x as HTMLButtonElement).click()));
+  await expect(page.locator('[data-testid="review-toggle"][aria-expanded="true"]'),
+    `${t.name}: every tail is open`).toHaveCount(tails);
+  // The rows are a read and their cards are a separate download. Count the
+  // finished cards once both are in, or this test silently checks the
+  // ranked cards alone.
+  await expect(page.getByTestId("review-loading"),
+    `${t.name}: the finished-match read answered`).toHaveCount(0);
+  await expect(page.getByTestId("review-code-loading"),
+    `${t.name}: the finished card's code arrived`).toHaveCount(0);
+  await expect(page.getByTestId("review-row"),
+    `${t.name}: every recorded finished match is drawn`).toHaveCount(t.finished);
 }
 
 const HUB = /^\/trivela\/([a-z0-9]+)\/(\d{1,12})$/;
