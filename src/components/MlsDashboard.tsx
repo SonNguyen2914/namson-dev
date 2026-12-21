@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
+import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
 import { BookGrid, unavailableOf, type GameBook, type UnavailableBook } from "./BookCard";
 
@@ -250,8 +251,7 @@ function TeamLine({ s, live, notPlayed = false }: {
     <div className="flex items-center justify-between gap-2">
       <span className="flex min-w-0 items-center gap-2">
         {s.logo && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={s.logo} alt="" className="h-5 w-5 shrink-0 object-contain" />
+          <CrestImage src={s.logo} size={20} />
         )}
         <span className="truncate text-sm text-ink-hi">{s.name}</span>
         {s.record && (

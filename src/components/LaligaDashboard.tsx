@@ -26,6 +26,7 @@ import { pollReads, usePoll } from "../lib/usePoll";
 
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
+import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
 import { BookGrid, unavailableOf, type GameBook, type UnavailableBook } from "./BookCard";
 
@@ -106,6 +107,27 @@ export default function LaligaDashboard() {
   const [stateReadFailed, setStateReadFailed] =
     useState<{ odds: boolean; status: boolean }>({ odds: false, status: false });
 
+  // THE SLOW READS, every 5 minutes (2026-12-21, review P4): the week, the
+  // table and the model's status change by the matchday, and were asked
+  // every 60s beside the live three. Still a poll rather than a read per
+  // mount, so a failed one is asked again.
+  usePoll(async (signal) => {
+    const { get, settled } = pollReads(signal);
+    const read = (url: string) => get(url).then(j).catch(() => null);
+    Promise.all([
+      read("/api/laliga/schedule?days=7"),
+      read("/api/laliga/standings"),
+      read("/api/laliga/status"),
+    ]).then(([sc, stn, sts]) => {
+      if (signal.aborted) return;
+      setWeek(settle<Fixture[]>(sc ? sc.fixtures ?? [] : null));
+      setStandings(settle<StandingsPayload>(stn));
+      setStatus(sts ?? null);
+      setStateReadFailed((f) => ({ ...f, status: sts == null }));
+    });
+    return settled();
+  }, 5 * 60_000, []);
+
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
   // (audit F5 — this was a bare setInterval).
@@ -115,27 +137,21 @@ export default function LaligaDashboard() {
     const { get, settled } = pollReads(signal);
     Promise.all([
       get("/api/laliga/scoreboard").then(j).catch(() => null),
-      get("/api/laliga/schedule?days=7").then(j).catch(() => null),
-      get("/api/laliga/standings").then(j).catch(() => null),
       get("/api/laliga/markets").then(j).catch(() => null),
       // The odds board is EMPTY while the model is dark; polled anyway
       // so the surface lights up the day an approval ever lands,
       // without a frontend deploy.
       get("/api/laliga/odds").then(j).catch(() => null),
-      get("/api/laliga/status").then(j).catch(() => null),
-    ]).then(([sb, sc, stn, mkt, od, sts]) => {
+    ]).then(([sb, mkt, od]) => {
       if (!alive) return;
       setToday(settle<Fixture[]>(sb ? sb.fixtures ?? [] : null));
-      setWeek(settle<Fixture[]>(sc ? sc.fixtures ?? [] : null));
-      setStandings(settle<StandingsPayload>(stn));
       setBooks(settle<GameBook[]>(mkt ? mkt.games ?? [] : null));
       setUnavail(unavailableOf(mkt));
       setProbe(mkt?.kalshi ?? null);
       setModel(od ?? null);
-      setStatus(sts ?? null);
       // `null` here can only be the catch above: a 200 with an empty
       // body still lands as an object.
-      setStateReadFailed({ odds: od == null, status: sts == null });
+      setStateReadFailed((f) => ({ ...f, odds: od == null }));
       if (od == null) {
         setOdds({ s: "error" });
       } else {
@@ -328,7 +344,7 @@ export default function LaligaDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>la liga schedule feed unavailable — retrying every 60s</Empty>
+            <Empty>la liga schedule feed unavailable — retrying every 5 min</Empty>
           ) : week.d.length === 0 ? (
             <Empty>
               no fixtures inside seven days — the 2026-27 season has not
@@ -365,7 +381,7 @@ export default function LaligaDashboard() {
           {standings.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : standings.s === "error" ? (
-            <Empty>la liga standings feed unavailable — retrying every 60s</Empty>
+            <Empty>la liga standings feed unavailable — retrying every 5 min</Empty>
           ) : standings.d.preseason || standings.d.tables.length === 0 ? (
             <Empty>
               {standings.d.preseason
@@ -411,8 +427,7 @@ function TeamLine({ s, live, notPlayed = false }: {
     <div className="flex items-center justify-between gap-2">
       <span className="flex min-w-0 items-center gap-2">
         {s.logo && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={s.logo} alt="" className="h-5 w-5 shrink-0 object-contain" />
+          <CrestImage src={s.logo} size={20} />
         )}
         <span className="truncate text-sm text-ink-hi">{s.name}</span>
         {s.record && (
