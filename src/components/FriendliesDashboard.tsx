@@ -34,6 +34,7 @@
 import { useEffect, useState } from "react";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { TZ, dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
+import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
 
 type Side = { name?: string; short?: string; abbrev?: string; logo?: string;
@@ -411,8 +412,7 @@ function TeamLine({ s, live, xg }: { s: Side; live: boolean; xg?: XgSide }) {
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2">
           {s.logo && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={s.logo} alt="" className="h-5 w-5 shrink-0 object-contain" />
+            <CrestImage src={s.logo} size={20} />
           )}
           <span className="truncate text-sm text-ink-hi">{s.name}</span>
         </span>
