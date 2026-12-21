@@ -17,12 +17,13 @@
 //
 // A body that fails the check is answered `400 {"ok":false,
 // "error":"bad_request"}` and the backend is never called. Everything
-// else is lib/operatorRelay.ts: one header across (`x-admin-token`),
+// else is lib/operatorRelay.ts: `x-admin-token` across (and, for the
+// writes that raise risk, `x-trading-operator-secret` — writeHeaders),
 // status and body through unedited, a missing backend route as 404
 // `{"available":false}`, `Cache-Control: private, no-store`.
 import type { NextApiRequest, NextApiResponse } from "next";
 import {
-  OPERATOR_BACKEND, OPERATOR_WRITE_PATHS, operatorHeaders, relayOperator,
+  OPERATOR_BACKEND, OPERATOR_WRITE_PATHS, relayOperator, writeHeaders,
 } from "../../../lib/operatorRelay";
 
 // a hand-over body is four short fields; nothing larger is read
@@ -92,9 +93,12 @@ export default async function handler(
   if (!p.ok) {
     return res.status(400).json({ ok: false, error: "bad_request", detail: p.detail });
   }
-  return relayOperator(res, `${OPERATOR_BACKEND}${BACKEND_PATH[p.action]}`, {
+  const path = BACKEND_PATH[p.action];
+  return relayOperator(res, `${OPERATOR_BACKEND}${path}`, {
     method: "POST",
-    headers: { ...operatorHeaders(req), "content-type": "application/json" },
+    // a hand-over raises risk: the second factor too (writeHeaders);
+    // a take-back lowers it and goes on the token alone
+    headers: { ...writeHeaders(req, path), "content-type": "application/json" },
     body: JSON.stringify(p.payload),
   }, `the ${p.action === "handover" ? "hand-over" : "take-back"}`);
 }
