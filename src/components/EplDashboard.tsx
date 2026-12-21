@@ -248,7 +248,7 @@ export default function EplDashboard() {
               {week.d.slice(0, 30).map((f) => (
                 <Link key={f.id} href={`/trivela/epl/${f.id}`}
                   className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-accent/5">
-                  <span className="w-28 shrink-0 font-mono text-[11px] uppercase tracking-wide text-ink-faint">
+                  <span className="w-28 shrink-0 font-mono text-[11px] uppercase tracking-wide text-ink-low">
                     {isNotPlayed(f) ? "postponed" : fmtDate(f.date)}
                   </span>
                   <span className="flex-1 truncate text-ink-hi">
@@ -340,7 +340,7 @@ function ModelStatus({ state }: { state: ModelState }) {
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
+    <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-low">
       {children}
     </p>
   );
@@ -448,7 +448,7 @@ function FixtureCard({ f, o }: { f: Fixture; o?: OddsRow }) {
       <div className="my-1.5 h-px bg-line" />
       <TeamLine s={f.away} live={live} notPlayed={notPlayed} />
       <div className="mt-2 flex justify-between font-mono text-[10px] uppercase tracking-wide text-ink-faint">
-        <span className={live ? "text-accent" : undefined}>
+        <span className={live ? "text-accent" : "text-ink-low"}>
           {live ? `LIVE ${f.minute ?? ""}` : when}
         </span>
         <span className="truncate pl-2">{f.venue}</span>

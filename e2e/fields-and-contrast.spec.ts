@@ -66,3 +66,32 @@ test("a mouse-only screen keeps the sizes it had", async ({ page }) => {
   await page.goto("/trivela/market/FINAL");
   expect(await size(page.locator("#market-fund"))).toBe("14px");
 });
+
+// THE LEAGUE PAGES' EMPTY LINES AND KICKOFF DATES ARE BODY TEXT, and at
+// --ink-faint they were 3.02:1 against the 4.5:1 body-text bar.
+for (const league of ["epl", "mls", "laliga", "ligamx"]) {
+  test(`${league}: a message and a kickoff date clear 4.5:1`, async ({ page }) => {
+    const side = (name: string) => ({ name, short: name, score: "" });
+    const fixtures = [{ id: "1", date: "2030-01-05T20:00Z", state: "pre",
+      venue: "V", home: side("HOME FC"), away: side("AWAY FC") }];
+    await offline(page);
+    for (const sub of ["scoreboard", "schedule**"]) {
+      await page.route(`**/api/${league}/${sub}`, (r) => r.fulfill({
+        contentType: "application/json", body: JSON.stringify({ fixtures }) }));
+    }
+    await page.goto(`/trivela/leagues?league=${league}`);
+    const row = page.locator(`a[href="/trivela/${league}/1"]`);
+    await expect(row).toHaveCount(2);              // the card and the week list
+    for (const l of [page.getByText(/standings feed unavailable/),
+                     row.nth(0).getByText(/jan 5|1\/5/i), row.nth(1).getByText(/jan 5|1\/5/i)]) {
+      const ratio = await l.evaluate((e) => {
+        const lum = (c: string) => c.match(/\d+(\.\d+)?/g)!.slice(0, 3)
+          .map((v) => Number(v) / 255)
+          .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+        return (lum(getComputedStyle(e).color) + 0.05) / (lum("rgb(5, 5, 7)") + 0.05);
+      });
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}
