@@ -101,8 +101,9 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
 
 /** THE RAIL'S CONTROLS MENU (quiet pass): while Safety & control is folded
  *  into the rail, its lift control and its how-to-stop words live here — a
- *  small disclosure, apart from the filters and the nav. Never drawn while
- *  the unfolded panel is on screen (one lift control on the page). */
+ *  small disclosure, apart from the filters and the nav. Always drawn, the
+ *  open Safety panel or not: on a phone that panel's buttons are a scroll
+ *  away. The two copies share one memory (./Emergency.tsx). */
 function ControlsMenu({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement | null>(null);
   useEffect(() => {
@@ -119,7 +120,7 @@ function ControlsMenu({ children }: { children: ReactNode }) {
       <summary className="flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-md border border-tc-line-strong px-2 py-1 text-[11.5px] text-ink-mid outline-none hover:bg-tc-hover hover:text-ink-hi focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
         Controls <span aria-hidden className="text-[9px] text-ink-faint">▾</span>
       </summary>
-      <div className="absolute right-0 top-full z-50 mt-1 w-[min(380px,calc(100vw-32px))] space-y-2.5 rounded-lg border border-tc-line-strong bg-tc-panel p-3 shadow-2xl">
+      <div className="absolute right-0 top-full z-50 mt-1 max-h-[calc(100dvh-160px)] w-[min(380px,calc(100vw-32px))] space-y-2.5 overflow-y-auto overscroll-contain rounded-lg border border-tc-line-strong bg-tc-panel p-3 shadow-2xl">
         {children}
       </div>
     </details>
@@ -128,7 +129,7 @@ function ControlsMenu({ children }: { children: ReactNode }) {
 
 export function OperatorStatusBar({ d, now, unread = false, attention, freshness, controls }: {
   d: Obj; now: number; /** the last good status read is over 45 s old */ unread?: boolean; attention: AttentionItem[]; freshness: ReactNode;
-  /** the folded safety controls; null while the Safety panel is unfolded on screen */
+  /** the safety controls, in the menu at the rail's end */
   controls?: ReactNode;
 }) {
   const items = railItems(d, now, unread);

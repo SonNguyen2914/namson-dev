@@ -14,7 +14,7 @@ import { liveTotals } from "../../lib/tradingConsole";
 import { Freshness, ago } from "./primitives";
 import { CollapseAllControls, CollapseProvider } from "./collapse";
 import { SortProvider, useTableSort } from "./sorting";
-import { EmergencyControls, type Outcome } from "./Emergency";
+import { EmergencyControls, type Outcome, useEmergencyMemory } from "./Emergency";
 import { OperatorStatusBar, ViewNav } from "./shell";
 import { useHashRoute } from "./route";
 import { type Read, unreadWords, useSectionReads } from "./useConsoleData";
@@ -128,27 +128,22 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
     now, statusFailed: statusRead.kind === "error" || statusRead.kind === "not_ready" || statusRead.kind === "refused",
     statusStale, readsFailed: [...readsFailed],
   });
-  const panelOnScreen = view === "overview" && safety.length > 0;
-  const [said, setSaid] = useState<Outcome | null>(null);
-  const [lifted, setLifted] = useState<Outcome | null>(null);
-  // A 404 ON THE HALT LASTS ONLY UNTIL THE NEXT GOOD STATUS READ: an app
-  // that is off answers 404 as well, and HALT must come back with it
-  const [haltMissingAt, setHaltMissingAt] = useState<number | null>(null);
-  const emergency = { said, setSaid, haltMissing: haltMissingAt !== null && haltMissingAt === statusAt,
-    setHaltMissing: (b: boolean) => setHaltMissingAt(b ? statusAt : null),
-    lift: { outcome: lifted, setOutcome: setLifted } };
+  const emergency = useEmergencyMemory(statusAt);
+  const { setSaid } = emergency;
   // "KILL set — until 17:45" is over once the kill is lifted
   const onKillLift = (o: Outcome) => {
     if (o.ok) setSaid(null);
     bumpStatus();
   };
   const day = (d.trading_day && typeof d.trading_day === "object" ? d.trading_day : {}) as Obj;
-  const controls = panelOnScreen ? null : (
+  // ALWAYS THERE (2026-12-21): the Safety panel's own copy can be a long
+  // scroll away on a phone, and an emergency is when it is open
+  const controls = (
     <>
-      <EmergencyControls d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} />
-      <TradingKillLift token={token} onDone={onKillLift} active={d.kill === true} memory={emergency.lift} />
+      <EmergencyControls idp="menu-" d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} />
+      <TradingKillLift idp="menu-" token={token} onDone={onKillLift} active={d.kill === true} memory={emergency.lift} />
       <div className="flex items-center justify-between gap-3">
-        <StopHowTo />
+        <StopHowTo idp="menu-" />
         <span data-testid="controls-day" className="tc-num text-[11.5px] text-ink-low"
           title={`trading day · ${typeof day.tz === "string" ? day.tz : "zone not sent"}${day.valid === false ? " (zone unreadable: UTC)" : ""} · ends ${typeof day.ends_at === "string" ? day.ends_at : "not sent"}`}>
           day {typeof day.day === "string" ? day.day : "—"}

@@ -117,7 +117,7 @@ test.describe("a kill nobody pressed", () => {
 
 test.describe("a stop that failed never reads as set", () => {
   const press = async (page: Page, name: "kill" | "halt") => {
-    const b = page.getByTestId(`emergency-${name}`);
+    const b = page.getByTestId(`menu-emergency-${name}`);
     await b.click();
     await expect(b).toHaveText(/^Confirm/);
     await b.click();
@@ -141,7 +141,7 @@ test.describe("a stop that failed never reads as set", () => {
           ? r.fulfill({ status: 200, contentType: "text/html", body: "<html>ok</html>" })
           : answer.abort ? r.abort() : r.fulfill(json(answer)));
         await press(page, name);
-        const said = page.getByTestId("emergency-result");
+        const said = page.getByTestId("menu-emergency-result");
         await expect(said).toContainText(name === "kill" ? "KILL" : "HALT");
         await expect(said).toHaveAttribute("data-ok", "false");
         await expect(said).toContainText("press again");
@@ -156,8 +156,8 @@ test.describe("a stop that failed never reads as set", () => {
     await page.getByTestId("rail-controls").locator("summary").click();
     await page.route("**/api/ops/trading-kill", (r) => r.fulfill(json({ body: { ok: true, kill: true, until: at(60), source: "operator" } })));
     await press(page, "kill");
-    await expect(page.getByTestId("emergency-result")).toHaveAttribute("data-ok", "true");
-    await expect(page.getByTestId("emergency-result")).toContainText("next tick cancels its resting orders");
+    await expect(page.getByTestId("menu-emergency-result")).toHaveAttribute("data-ok", "true");
+    await expect(page.getByTestId("menu-emergency-result")).toContainText("next tick cancels its resting orders");
   });
 
   test("four fast taps send one KILL", async ({ page }) => {
@@ -170,8 +170,8 @@ test.describe("a stop that failed never reads as set", () => {
       await r.fulfill(json({ body: { ok: true, kill: true, until: at(60) } }));
     });
     // real pointer events, no pause between them: arm, send, and two more
-    await page.getByTestId("emergency-kill").click({ clickCount: 4 });
-    await expect(page.getByTestId("emergency-result")).toContainText("KILL set");
+    await page.getByTestId("menu-emergency-kill").click({ clickCount: 4 });
+    await expect(page.getByTestId("menu-emergency-result")).toContainText("KILL set");
     expect(sent).toBe(1);
   });
 
@@ -191,16 +191,16 @@ test("a kill lifted: the lift's answer stays, and 'KILL set' does not", async ({
   await page.route("**/api/ops/trading-kill", (r) => { killed = true; return r.fulfill(json({ body: { ok: true, until: at(60) } })); });
   await page.route("**/api/ops/trading-kill-lift", (r) => { killed = false; return r.fulfill(json({ body: { ok: true, lifted: true, kill_until: null, env_kill: false } })); });
   await page.getByTestId("rail-controls").locator("summary").click();
-  await page.getByTestId("emergency-kill").click();
-  await page.getByTestId("emergency-kill").click();
+  await page.getByTestId("menu-emergency-kill").click();
+  await page.getByTestId("menu-emergency-kill").click();
   await expect(page.getByTestId("rail-trading")).toContainText("KILLED");
   await expect(page.getByTestId("emergency-result")).toContainText("KILL set");
-  await page.getByRole("button", { name: "Lift operator kill" }).click();
+  await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
   await page.getByTestId("kill-lift-confirm").click();
   await expect(page.getByTestId("rail-trading")).toContainText("LIVE");
   await page.getByTestId("rail-controls").locator("summary").click();
-  await expect(page.getByTestId("kill-lift-result")).toContainText("Operator kill lifted");
-  await expect(page.getByTestId("emergency-result")).toHaveCount(0);
+  await expect(page.getByTestId("menu-kill-lift-result")).toContainText("Operator kill lifted");
+  await expect(page.getByTestId("menu-emergency-result")).toHaveCount(0);
 });
 
 test.describe("the app away, and back", () => {
@@ -397,4 +397,127 @@ test("the hand-over question, its market and its buttons are in view on a phone,
       expect(b.x + b.width, `scrolled ${left}`).toBeLessThanOrEqual(375);
     }
   }
+});
+
+test.describe("the emergency buttons are always one tap away", () => {
+  const halt = (reason: string) => ({ halt: { active: true, reason, since: at(-3), rearm: "x" }, last_tick: tick(-0.1, "halted") });
+  const STATES: [string, Obj][] = [
+    ["before the first tick", { last_tick: tick(WEEK, "traded") }],
+    ...["fill_gap_open", "pnl_unreadable", "reconcile_failed", "journal_unwritable", "locked_by_another_process",
+      "halted", "some_new_code"].map((o): [string, Obj] => [o, { last_tick: tick(-0.1, o) }]),
+    ["kill unreadable", { kill: true, kill_until: null, kill_unreadable: true, last_tick: tick(-0.1, "killed") }],
+    ["a kill", { kill: true, kill_until: at(42), last_tick: tick(-0.1, "killed") }],
+    ["an operator halt", { operator_halt: { until: at(50), set_at: at(-5) } }],
+    ["a drawdown halt", halt("drawdown_halt")],
+    ["a daily loss halt", halt("daily_loss_halt")],
+    ["trading disabled", { enabled: false, last_tick: tick(WEEK, "traded") }],
+    ["trading", {}],
+  ];
+  for (const width of [375, 320]) {
+    test(`${width}x667, every state: Controls in view with no scrolling, KILL one tap behind it`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height: 667 });
+      let status: Obj = st();
+      await open(page, () => ({ body: status }));
+      const box = async (id: string) => (await page.getByTestId(id).boundingBox())!;
+      for (const [what, over] of STATES) {
+        status = st({ ...over, version: `state: ${what}` });
+        // a new token is a new read at once: no waiting out the cadence
+        await page.locator("#watch-token").fill(`${TOKEN}-${what}`);
+        await expect(page.getByText(`state: ${what} ·`), "this state is the one drawn").toHaveCount(1);
+        // open for every state but trading itself: the case that hid Controls
+        await expect(page.getByTestId("ops-safety"), what).toHaveCount(what === "trading" ? 0 : 1);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        const c = page.getByTestId("rail-controls").locator("summary");
+        await expect(c, what).toBeInViewport({ ratio: 1 });
+        const b = (await c.boundingBox())!;
+        expect(b.x + b.width, what).toBeLessThanOrEqual(width);
+        // the pills give way, never the button
+        expect((await box("rail-trading")).x, what).toBeLessThan(b.x);
+        await c.click();
+        const kill = page.getByTestId("menu-emergency-kill");
+        await expect(kill, what).toBeInViewport({ ratio: 1 });
+        await expect(kill, what).toBeEnabled();
+        await expect(page.getByTestId("menu-emergency-halt"), what).toBeInViewport({ ratio: 1 });
+        await c.click();
+        await expect(kill, what).toBeHidden();
+        // no id twice on the page
+        expect(await page.evaluate(() => {
+          const ids = [...document.querySelectorAll('[data-testid*="emergency"], [data-testid*="kill-lift"], [data-testid*="halt-lift"], [data-testid*="ops-stop"]')]
+            .map((e) => e.getAttribute("data-testid")!);
+          const dom = [...document.querySelectorAll("[id]")].map((e) => e.id);
+          return [ids, dom].flatMap((l) => l.filter((x, i) => l.indexOf(x) !== i));
+        }), what).toEqual([]);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+  }
+
+  test("two copies, one state: armed in one is armed in the other, one send, one answer", async ({ page }) => {
+    await open(page, () => ({ body: st({ last_tick: tick(-0.1, "fill_gap_open") }) }));
+    const sent: unknown[] = [];
+    let answer: () => void = () => {};
+    await page.route("**/api/ops/trading-kill", async (r) => {
+      sent.push(r.request().postDataJSON());
+      await new Promise<void>((ok) => { answer = ok; });
+      await r.fulfill(json({ body: { ok: true, kill: true, until: at(1440) } }));
+    });
+    const panel = page.getByTestId("emergency-kill");
+    const menu = page.getByTestId("menu-emergency-kill");
+    await page.getByTestId("rail-controls").locator("summary").click();
+    // the length is one choice
+    await page.getByTestId("menu-emergency-dur-day").click();
+    await expect(page.getByTestId("emergency-dur-day")).toHaveAttribute("data-checked", "true");
+    await menu.click();
+    await expect(menu).toHaveText(/^Confirm KILL/);
+    await expect(panel).toHaveText(/^Confirm KILL/);
+    // both let go together after five seconds
+    await expect(panel).toHaveText("KILL", { timeout: 7_000 });
+    await expect(menu).toHaveText("KILL");
+    expect(sent).toEqual([]);
+    // armed in the menu, sent from the panel: both wait, neither can send again
+    await menu.click();
+    await panel.click();
+    await expect(menu).toHaveText("Sending KILL…");
+    await expect(menu).toBeDisabled();
+    await expect(panel).toBeDisabled();
+    await expect.poll(() => sent.length).toBe(1);
+    await page.evaluate(() => {
+      for (const id of ["emergency-kill", "menu-emergency-kill"]) {
+        const b = document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
+        b.disabled = false;
+        b.click();
+      }
+    });
+    answer();
+    await expect(page.getByTestId("emergency-result")).toContainText("KILL set");
+    await expect(page.getByTestId("menu-emergency-result")).toContainText("KILL set");
+    await expect(panel).toHaveText("KILL");
+    await expect(menu).toHaveText("KILL");
+    expect(sent).toEqual([{ minutes: 1440 }]);
+  });
+
+  test("two copies of a lift: one question, one send", async ({ page }) => {
+    await open(page, () => ({ body: st({ kill: true, kill_until: at(60), operator_halt: { until: at(50), set_at: at(-5) } }) }));
+    const sent: string[] = [];
+    for (const n of ["kill-lift", "halt-lift"]) {
+      await page.route(`**/api/ops/trading-${n}`, async (r) => {
+        sent.push(n);
+        await new Promise((ok) => setTimeout(ok, 300));
+        await r.fulfill(json({ status: 403, body: { detail: "operator credentials required" } }));
+      });
+    }
+    await page.getByTestId("rail-controls").locator("summary").click();
+    await page.getByTestId("menu-halt-lift").click();
+    await expect(page.getByTestId("halt-lift-confirm")).toBeVisible();
+    await page.getByTestId("halt-lift-confirm").click();
+    await expect(page.getByTestId("emergency-result")).toContainText("Halt lift refused");
+    await expect(page.getByTestId("menu-halt-lift-confirm")).toHaveCount(0);
+    await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
+    await expect(page.getByTestId("menu-kill-lift-confirm")).toHaveCount(1);
+    await page.getByTestId("kill-lift-confirm").click();
+    await expect(page.getByTestId("kill-lift-result")).toContainText("token rejected");
+    await expect(page.getByTestId("menu-kill-lift-confirm")).toHaveCount(0);
+    expect(sent).toEqual(["halt-lift", "kill-lift"]);
+  });
 });

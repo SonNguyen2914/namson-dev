@@ -58,11 +58,11 @@ function SafetyCell({ label, value, state, sub, inline, testid }: {
 /** HOW TO STOP IT and WHAT THIS CONSOLE CAN CHANGE — the words that used
  *  to sit open on the Safety panel, now one ⓘ away wherever the lift
  *  control is (the unfolded panel, or the rail's Controls menu). */
-export function StopHowTo() {
+export function StopHowTo({ idp = "" }: { idp?: string }) {
   return (
-    <span data-testid="ops-stop" className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-low">
+    <span data-testid={`${idp}ops-stop`} className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-low">
       How to stop
-      <Info label="how to stop it" testid="ops-stop-info">
+      <Info label="how to stop it" testid={`${idp}ops-stop-info`}>
         <span className="block">
           Set <code className="font-mono text-ink-hi">TRADING_KILL=true</code> on the Railway backend service (the
           next tick places nothing), or delete the agent&apos;s Kalshi API key.

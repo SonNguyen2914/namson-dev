@@ -22,7 +22,7 @@
 // refusal, a missing token, a timeout — and a backend without the halt
 // route (no `operator_halt` in its status, or a 404 on the POST) shows
 // HALT disabled, "not on this backend yet".
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
 import { Info, when } from "./primitives";
@@ -40,8 +40,61 @@ export interface Outcome { ok: boolean; text: string }
 export interface EmergencyMemory {
   said: Outcome | null; setSaid: (o: Outcome | null) => void;
   haltMissing: boolean; setHaltMissing: (b: boolean) => void;
-  /** the kill lift's own answer, held here for the same reason */
-  lift: { outcome: Outcome | null; setOutcome: (o: Outcome | null) => void };
+  /** TWO COPIES, ONE SET OF CONTROLS (2026-12-21). The rail's menu is always
+   *  on screen, beside the Safety panel's own copy while that is open. What
+   *  is armed, what is being sent and how long for live here, so both draw
+   *  the same thing and a press in one cannot be sent again from the other */
+  armed: { action: Action; at: number } | null; setArmed: (a: { action: Action; at: number } | null) => void;
+  pending: ReadonlySet<Flight>;
+  /** claims a send; false when that send is already out */
+  begin: (k: Flight) => boolean; end: (k: Flight) => void;
+  dur: Dur; setDur: (d: Dur) => void;
+  haltLift: Ask;
+  lift: LiftMemory;
+}
+type Flight = Action | "halt-lift" | "kill-lift";
+interface Ask { asking: boolean; setAsking: (b: boolean) => void }
+/** the kill lift's question, its send and its answer (../TradingKillLift) */
+export interface LiftMemory extends Ask {
+  busy: boolean; begin: () => boolean; end: () => void;
+  outcome: Outcome | null; setOutcome: (o: Outcome | null) => void;
+}
+
+/** The one memory, held by ConsoleApp above both copies. */
+export function useEmergencyMemory(statusAt: number): EmergencyMemory {
+  const [said, setSaid] = useState<Outcome | null>(null);
+  const [lifted, setLifted] = useState<Outcome | null>(null);
+  // A 404 ON THE HALT LASTS ONLY UNTIL THE NEXT GOOD STATUS READ: HALT must
+  // come back with the app
+  const [haltMissingAt, setHaltMissingAt] = useState<number | null>(null);
+  const [armed, setArmed] = useState<{ action: Action; at: number } | null>(null);
+  const [dur, setDur] = useState<Dur>("hour");
+  const [askHalt, setAskHalt] = useState(false);
+  const [askKill, setAskKill] = useState(false);
+  const [pending, setPending] = useState<ReadonlySet<Flight>>(() => new Set());
+  const out = useRef(new Set<Flight>());
+  const begin = (k: Flight) => {
+    if (out.current.has(k)) return false;
+    out.current.add(k);
+    setPending(new Set(out.current));
+    return true;
+  };
+  const end = (k: Flight) => {
+    out.current.delete(k);
+    setPending(new Set(out.current));
+  };
+  // it disarms by itself, whichever copy (if any) is still drawn
+  useEffect(() => {
+    if (armed === null) return;
+    const t = setTimeout(() => setArmed(null), Math.max(0, armed.at + ARM_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [armed]);
+  return { said, setSaid, armed, setArmed, pending, begin, end, dur, setDur,
+    haltMissing: haltMissingAt !== null && haltMissingAt === statusAt,
+    setHaltMissing: (b) => setHaltMissingAt(b ? statusAt : null),
+    haltLift: { asking: askHalt, setAsking: setAskHalt },
+    lift: { outcome: lifted, setOutcome: setLifted, asking: askKill, setAsking: setAskKill,
+      busy: pending.has("kill-lift"), begin: () => begin("kill-lift"), end: () => end("kill-lift") } };
 }
 
 const ARM_MS = 5_000;
@@ -111,25 +164,23 @@ export function describeEmergency(action: Action, status: number, body: unknown)
 
 const RED = "rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40";
 
-function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid }: {
+function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid, memory }: {
+  memory: EmergencyMemory;
   action: Action; minutes: number | null; token: string; onDone: (o: Outcome & { missing?: boolean }) => void;
   disabledWhy: string | null; testid: string;
 }) {
   const NAME = action === "kill" ? "KILL" : "HALT";
-  const [armedAt, setArmedAt] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
+  const armedAt = memory.armed?.action === action ? memory.armed.at : null;
+  const busy = memory.pending.has(action);
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (armedAt === null) return;
-    const t = setInterval(() => {
-      const n = Date.now();
-      if (n - armedAt >= ARM_MS) setArmedAt(null); else setNow(n);
-    }, 200);
+    const t = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(t);
   }, [armedAt]);
-  const left = armedAt === null ? 0 : Math.max(1, Math.ceil((ARM_MS - ((now || armedAt) - armedAt)) / 1000));
+  const left = armedAt === null ? 0 : Math.min(5, Math.max(1, Math.ceil((ARM_MS - (now - armedAt)) / 1000)));
   const send = async () => {
-    setBusy(true);
+    if (!memory.begin(action)) return;
     let o: Outcome & { missing?: boolean };
     try {
       const r = await fetch(`/api/ops/trading-${action}`, {
@@ -150,13 +201,13 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid }
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
       o = { ok: false, text: `${NAME} NOT CONFIRMED: no answer came back — the status is read again to show whether it went through. ${CHECK(NAME)}` };
     }
-    setBusy(false);
-    setArmedAt(null);
+    memory.end(action);
+    memory.setArmed(null);
     onDone(o);
   };
   const press = () => {
     if (busy || disabledWhy || minutes === null) return;
-    if (armedAt === null) { const n = Date.now(); setArmedAt(n); setNow(n); return; }
+    if (armedAt === null) { const n = Date.now(); memory.setArmed({ action, at: n }); setNow(n); return; }
     void send();
   };
   const armed = armedAt !== null;
@@ -171,14 +222,16 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid }
 }
 
 /** the halt's lift: inline Confirm / Cancel, like the kill's */
-function HaltLift({ token, onDone }: { token: string; onDone: (o: Outcome) => void }) {
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
+function HaltLift({ token, onDone, memory, idp }: {
+  token: string; onDone: (o: Outcome) => void; memory: EmergencyMemory; idp: string;
+}) {
+  const { asking, setAsking } = memory.haltLift;
+  const busy = memory.pending.has("halt-lift");
   // ending a halt RAISES risk: the second factor rides along (2026-12-20);
   // KILL and HALT themselves lower it and never carry it
   const [secret] = useTradingSecret();
   const lift = async () => {
-    setBusy(true);
+    if (!memory.begin("halt-lift")) return;
     let o: Outcome;
     try {
       const r = await fetch("/api/ops/trading-halt-lift", { method: "POST", cache: "no-store",
@@ -200,19 +253,19 @@ function HaltLift({ token, onDone }: { token: string; onDone: (o: Outcome) => vo
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
       o = { ok: false, text: "Halt lift: no answer came back — the status is read again." };
     }
-    setBusy(false);
+    memory.end("halt-lift");
     setAsking(false);
     onDone(o);
   };
   return !asking ? (
-    <button type="button" data-testid="halt-lift" onClick={() => setAsking(true)}
+    <button type="button" data-testid={`${idp}halt-lift`} onClick={() => setAsking(true)}
       className="rounded-md border border-warn/60 px-2.5 py-1 text-[12.5px] text-warn outline-none hover:bg-warn/10 focus-visible:ring-2 focus-visible:ring-accent">
       Lift operator halt
     </button>
   ) : (
     <span className="inline-flex flex-wrap items-center gap-2">
       <span className="text-[12.5px] text-ink-hi">Lift the operator halt?</span>
-      <button type="button" data-testid="halt-lift-confirm" disabled={busy} onClick={() => void lift()}
+      <button type="button" data-testid={`${idp}halt-lift-confirm`} disabled={busy} onClick={() => void lift()}
         className="rounded-md border border-warn/60 bg-warn/10 px-2.5 py-1 text-[12.5px] font-medium text-warn outline-none hover:bg-warn/20 focus-visible:ring-2 focus-visible:ring-accent">
         {busy ? "Sending…" : "Confirm lift"}
       </button>
@@ -225,11 +278,13 @@ function HaltLift({ token, onDone }: { token: string; onDone: (o: Outcome) => vo
 }
 
 /** KILL and HALT with their duration, their answers and the halt's lift */
-export function EmergencyControls({ d, token, onDone, now, memory }: {
+export function EmergencyControls({ d, token, onDone, now, memory, idp = "" }: {
+  /** what this copy's ids start with: "" in the Safety panel, "menu-" in
+   *  the rail's menu, so no id is on the page twice */
+  idp?: string;
   d: Obj; token: string; onDone: () => void; now: number; memory: EmergencyMemory;
 }) {
-  const [dur, setDur] = useState<Dur>("hour");
-  const { said, setSaid, haltMissing, setHaltMissing } = memory;
+  const { said, setSaid, haltMissing, setHaltMissing, dur, setDur } = memory;
   const today = minutesToDayEnd(d, now);
   const minutes = dur === "hour" ? 60 : dur === "day" ? 1440 : today;
   const halt = operatorHalt(d, now);
@@ -248,13 +303,13 @@ export function EmergencyControls({ d, token, onDone, now, memory }: {
     ["day", "24 hours", true],
   ];
   return (
-    <div data-testid="emergency" className="space-y-2">
+    <div data-testid={`${idp}emergency`} className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-low">
           Emergency
-          <Info label="the emergency buttons" testid="emergency-info">
-            <span id="emergency-kill-what" className="block"><b className="text-ink-hi">KILL — stop everything.</b> Cancels every resting agent order and places nothing until it ends or is lifted.</span>
-            <span id="emergency-halt-what" className="mt-1 block"><b className="text-ink-hi">HALT — stop buying, keep protecting.</b> No new buys, resting buys cancelled, positions held, protective sells continue.</span>
+          <Info label="the emergency buttons" testid={`${idp}emergency-info`}>
+            <span id={`${idp}emergency-kill-what`} className="block"><b className="text-ink-hi">KILL — stop everything.</b> Cancels every resting agent order and places nothing until it ends or is lifted.</span>
+            <span id={`${idp}emergency-halt-what`} className="mt-1 block"><b className="text-ink-hi">HALT — stop buying, keep protecting.</b> No new buys, resting buys cancelled, positions held, protective sells continue.</span>
             <span className="mt-1 block">Press once to arm, again within 5 s to send. Neither can lift or override TRADING_KILL on Railway.</span>
           </Info>
         </span>
@@ -263,10 +318,10 @@ export function EmergencyControls({ d, token, onDone, now, memory }: {
             // THE LABEL IS THE TARGET (the touch floor reads a 13 px native radio
             // as too small): the radio is visually hidden, still focused and
             // read; the label wears the choice and the focus ring
-            <label key={k} data-testid={`emergency-dur-${k}`} data-checked={dur === k || undefined}
+            <label key={k} data-testid={`${idp}emergency-dur-${k}`} data-checked={dur === k || undefined}
               className={`relative flex cursor-pointer items-center rounded-md border px-2 py-0.5 text-[11.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
               dur === k ? "border-accent/60 text-ink-hi" : "border-tc-line text-ink-mid"} ${ok ? "" : "cursor-not-allowed opacity-40"}`}>
-              <input type="radio" name="emergency-duration" value={k}
+              <input type="radio" name={`${idp}emergency-duration`} value={k}
                 checked={dur === k} disabled={!ok} onChange={() => setDur(k)}
                 className="pointer-events-none absolute h-px w-px opacity-0" />
               {label}
@@ -276,14 +331,14 @@ export function EmergencyControls({ d, token, onDone, now, memory }: {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5">
-          <EmergencyButton action="kill" minutes={minutes} token={token} testid="emergency-kill"
+          <EmergencyButton action="kill" minutes={minutes} token={token} testid={`${idp}emergency-kill`} memory={memory}
             disabledWhy={tokenWhy} onDone={(o) => done(o, "kill")} />
           <span className="text-[11.5px] text-ink-low">stop everything</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <EmergencyButton action="halt" minutes={minutes} token={token} testid="emergency-halt"
+          <EmergencyButton action="halt" minutes={minutes} token={token} testid={`${idp}emergency-halt`} memory={memory}
             disabledWhy={haltWhy ?? tokenWhy} onDone={(o) => done(o, "halt")} />
-          <span data-testid="emergency-halt-note" className={`text-[11.5px] ${haltWhy ? "text-warn" : "text-ink-low"}`}>
+          <span data-testid={`${idp}emergency-halt-note`} className={`text-[11.5px] ${haltWhy ? "text-warn" : "text-ink-low"}`}>
             {haltWhy ? `◆ HALT ${haltWhy}` : "stop buying, keep protecting"}
           </span>
         </span>
@@ -291,12 +346,12 @@ export function EmergencyControls({ d, token, onDone, now, memory }: {
       </div>
       {halt.active && (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span data-testid="emergency-halt-active" className="text-neg">■ HALT ACTIVE{halt.until ? ` · until ${when(halt.until, true)}` : ""}</span>
-          <HaltLift token={token} onDone={(o) => { setSaid(o); onDone(); }} />
+          <span data-testid={`${idp}emergency-halt-active`} className="text-neg">■ HALT ACTIVE{halt.until ? ` · until ${when(halt.until, true)}` : ""}</span>
+          <HaltLift token={token} memory={memory} idp={idp} onDone={(o) => { setSaid(o); onDone(); }} />
         </div>
       )}
       {said && (
-        <p data-testid="emergency-result" data-ok={said.ok ? "true" : "false"} role={said.ok ? "status" : "alert"}
+        <p data-testid={`${idp}emergency-result`} data-ok={said.ok ? "true" : "false"} role={said.ok ? "status" : "alert"}
           className={`rounded-md border px-3 py-1.5 text-[12.5px] leading-snug ${said.ok ? "border-tc-line-strong text-ink-hi" : "border-warn/40 text-warn"}`}>
           {said.text}
         </p>
