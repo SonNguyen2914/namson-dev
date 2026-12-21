@@ -24,7 +24,7 @@
 // to be written on, and `watchlist.declare` has no `source` parameter
 // left to write one with.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, timeoutAnswer } from "../../../../lib/suggesterProxy";
+import { reach, relayJson, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -85,8 +85,5 @@ export default async function handler(
         + "not the state of the declared set",
     });
   }
-  res.status(r.status);
-  res.setHeader("content-type",
-    r.headers.get("content-type") || "application/json");
-  return res.send(raw);
+  return relayJson(res, r, raw);
 }

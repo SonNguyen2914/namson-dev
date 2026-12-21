@@ -18,7 +18,7 @@
 // so "this event has no fixture row" and "we did not ask" cannot render
 // alike.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, readJson, timeoutAnswer } from "../../../../lib/suggesterProxy";
+import { reach, readJson, relayJson, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -59,7 +59,7 @@ async function resolveOne(id: string):
     // NOT cached and NOT folded into "no fixture": a failed read is not
     // evidence of an absent row.
     return { value: null,
-             note: `the resolver answered ${r.status} for this event, so `
+             note: `the resolver answered ${got.upstreamStatus} for this event, so `
                  + "whether it has a live-plane fixture is unknown" };
   }
   const parsed = await readJson(r);
@@ -168,10 +168,7 @@ export default async function handler(
             + "backend's and this bulk join was NOT performed",
         });
       }
-      res.status(gate.status);
-      res.setHeader("content-type",
-        gate.headers.get("content-type") || "application/json");
-      return res.send(gr);
+      return relayJson(res, gate, gr);
     }
 
     const resolved: Record<string, Resolved> = {};

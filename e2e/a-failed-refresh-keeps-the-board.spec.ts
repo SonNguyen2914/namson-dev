@@ -55,7 +55,7 @@ test.describe("the edge may hold a public board read", () => {
         ["/api/championships/board?days=8", { cookie: "a=b" }],
         ["/api/championships/board?days=8", { authorization: "Bearer x" }],
         ["/api/championships/board?days=8", { "x-admin-token": "x" }],
-        ["/api/mls/scoreboard?x=1", {}],
+        ["/api/mls/scoreboard?__standin_x=1", {}],
       ];
       for (const [path, headers] of cases) {
         const r = await request.get(`${path}&__standin_delay_ms=0`, { headers });

@@ -19,7 +19,8 @@
 //     token, not the body. (The hand-over route also sets its own
 //     `content-type: application/json` on the body IT wrote; that is this
 //     layer describing its own bytes, not a caller's header passed on.)
-//   * THE STATUS AND THE BODY PASS THROUGH UNEDITED, with one exception:
+//   * THE STATUS AND THE BODY PASS THROUGH UNEDITED, as application/json
+//     (a body that is not JSON is wrapped by `relayJson`), with one exception:
 //     a backend 404 that is NOT one of the route's own refusals
 //     (`{"ok":false,"error":<code>}`) means the backend has no such route
 //     yet, and is answered `404 {"available":false}` so the console can
@@ -29,7 +30,7 @@
 //     504 for a backend that did not answer in time, and 502 when the
 //     backend was never reached or its body could not be read.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, timeoutAnswer } from "./suggesterProxy";
+import { reach, relayJson, timeoutAnswer } from "./suggesterProxy";
 
 export const OPERATOR_BACKEND =
   process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
@@ -91,10 +92,7 @@ export async function relayOperator(
       detail: `the backend has no ${what} route yet`,
     });
   }
-  res.status(r.status);
-  res.setHeader("content-type",
-    r.headers.get("content-type") || "application/json");
-  res.send(raw);
+  relayJson(res, r, raw);
 }
 
 // ------------------------------------------------- the operator writes
