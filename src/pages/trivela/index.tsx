@@ -72,10 +72,10 @@ import {
 const useIsoLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 import { FieldRead, fetchRatings } from "../../lib/fieldApi";
-import { TZ, dayLabel, localDay } from "../../lib/matchday";
+import { TZ, dayKeyOf, dayLabel, localDay } from "../../lib/matchday";
 import {
   BOARD_RETRY_DELAY_MS, Board, BoardTimeout, CUP_COMP_KEY, DEFAULT_DAYS,
-  REFRESH_BACKOFF_MS, RetryableRead, SEASON_BLEND_K, THIN_ASK_SIZE,
+  BOARD_REFRESH_MS, REFRESH_BACKOFF_MS, RetryableRead, SEASON_BLEND_K, THIN_ASK_SIZE,
   waitOrAbort,
   WIDE_SPREAD_C, askHonoured, boardColumns, columnsOf, declarationOf,
   isFoldedCupTie,
@@ -157,11 +157,17 @@ const loadColumns = (): Promise<Columns | null> =>
 const COLUMNS_FAILED =
   "the board's cards could not be downloaded. Reload the page to try again";
 
-/** "HH:MM" in the site's zone, for "showing data from …" (audit C-19). */
-const hhmm = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-US", {
+/** For "showing data from …" (audit C-19): the time in the site's zone,
+ *  with its day when that is not today — a tab left open overnight holds
+ *  yesterday's board. */
+const dataFrom = (iso: string) => {
+  const at = new Date(iso);
+  return at.toLocaleString("en-US", {
     timeZone: TZ, hour: "numeric", minute: "2-digit",
+    ...(dayKeyOf(at) === dayKeyOf(new Date()) ? {}
+      : { month: "short" as const, day: "numeric" as const }),
   });
+};
 
 /** THE BOARD, OPTIONALLY NARROWED TO ONE COLUMN.
  *
@@ -344,6 +350,12 @@ export default function PickerBoard({
   const heldReviewKey = useRef<string | null>(null);
   const [staleReview, setStaleReview] = useState<{ retrying: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
+  /* THE QUIET REFRESH (2026-12-22): counted apart from `nonce`, which is a
+     reader's press, because it re-reads only the board and its tail.
+     `settledAt` is when the board's last read ended, however it ended. */
+  const [quiet, setQuiet] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const settledAt = useRef(0);
   // The finished tail rides on its OWN state, its own request and its own
   // window. A dead review must not blank the board, and a slow one must
   // not hold the board's first paint. The window itself is a constant
@@ -461,13 +473,14 @@ export default function PickerBoard({
         if (!cards) throw new Error(COLUMNS_FAILED);
         setColumns(cards);
         heldBoardKey.current = key;
-        setBoard(b);
+        // another edge may still hold an older copy than the one on screen
+        setBoard((on) => (holding && on && on.generated_at > b.generated_at ? on : b));
         setError("");
         setStaleBoard(null);
       } catch (e) {
         if (signal.aborted) return;
         if (e instanceof RetryableRead && attempt < REFRESH_BACKOFF_MS.length) {
-          const wait = REFRESH_BACKOFF_MS[attempt];
+          const wait = Math.max(REFRESH_BACKOFF_MS[attempt], e.waitMs);
           if (holding) {
             setStaleBoard({ retrying: true });
           } else {
@@ -478,8 +491,10 @@ export default function PickerBoard({
           if (await waitOrAbort(wait, signal)) return;
           continue;
         }
-        if (holding && e instanceof RetryableRead) {
-          // asked enough: the last good board stays, said, with a button
+        if (holding) {
+          // asked enough, or an answer asking again will not change: the
+          // last good board stays, said to be old, with a button. A quiet
+          // refresh nobody pressed for must not blank the page.
           setStaleBoard({ retrying: false });
         } else {
           heldBoardKey.current = null;
@@ -489,9 +504,11 @@ export default function PickerBoard({
         }
       }
       if (!signal.aborted) {
+        settledAt.current = Date.now();
         setLoading(false);
         setBuilding(false);
         setRetrying(null);
+        setRefreshing(false);
       }
       return;
     }
@@ -505,7 +522,32 @@ export default function PickerBoard({
     // load() lands in a callback rather than cascading a render
     const t = setTimeout(() => { void load(ac.signal); }, 0);
     return () => { clearTimeout(t); ac.abort(); };
-  }, [load, nonce, deepLink, mode]);
+  }, [load, nonce, quiet, deepLink, mode]);
+
+  /* A TAB LEFT OPEN DOES NOT KEEP ITS BOARD FOR EVER (2026-12-22). Once the
+     last read is BOARD_REFRESH_MS old the board is asked again — at once
+     when the tab is looked at, on a timer while it stays in view, never
+     while it is hidden. The board on screen stays through it (`holding`)
+     and its "built" stamp says it is refreshing; a failure is the stale
+     line above. The cost is worked out beside BOARD_REFRESH_MS. */
+  useEffect(() => {
+    if (loading || refreshing) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      clearTimeout(timer);
+      if (document.visibilityState === "hidden") return;
+      const left = settledAt.current + BOARD_REFRESH_MS - Date.now();
+      if (left > 0) { timer = setTimeout(check, left); return; }
+      setRefreshing(true);
+      setQuiet((n) => n + 1);
+    };
+    timer = setTimeout(check, 0);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [loading, refreshing]);
 
   /* THE FINISHED TAIL ASKS THE SAME QUESTION THE BOARD ABOVE IT DOES
      (2026-09-10). It used to ask none: `fetchReview(back)` fetched the
@@ -537,7 +579,7 @@ export default function PickerBoard({
                               ask === "" ? undefined : ask.split(","));
         if (signal.aborted) return;
         heldReviewKey.current = key;
-        setReview(r);
+        setReview((on) => (holding && on && on.generated_at > r.generated_at ? on : r));
         setReviewFor(mode);
         setReviewError("");
         setStaleReview(null);
@@ -545,10 +587,11 @@ export default function PickerBoard({
         if (signal.aborted) return;
         if (e instanceof RetryableRead && attempt < REFRESH_BACKOFF_MS.length) {
           if (holding) setStaleReview({ retrying: true });
-          if (await waitOrAbort(REFRESH_BACKOFF_MS[attempt], signal)) return;
+          if (await waitOrAbort(Math.max(REFRESH_BACKOFF_MS[attempt], e.waitMs),
+                                signal)) return;
           continue;
         }
-        if (holding && e instanceof RetryableRead) {
+        if (holding) {
           setStaleReview({ retrying: false });
         } else {
           // Same contract as the board: on failure the previous payload is
@@ -576,7 +619,7 @@ export default function PickerBoard({
     const ac = new AbortController();
     const t = setTimeout(() => { void loadReview(ac.signal); }, 0);
     return () => { clearTimeout(t); ac.abort(); };
-  }, [loadReview, nonce, deepLink, mode]);
+  }, [loadReview, nonce, quiet, deepLink, mode]);
 
 
 
@@ -1775,6 +1818,7 @@ export default function PickerBoard({
                 timeZone: TZ, month: "short", day: "numeric",
                 hour: "numeric", minute: "2-digit", second: "2-digit",
               })}
+              {refreshing && !staleBoard && " · refreshing"}
               {" · slate "}{etDate(board.date)} ET · {rows.length} fixture{rows.length === 1 ? "" : "s"}
             </span>
           )}
@@ -1954,7 +1998,7 @@ export default function PickerBoard({
               {board && staleBoard && (
                 <p data-testid="board-stale" role="status"
                   className="mb-4 font-mono text-[11px] text-ink-low">
-                  couldn&apos;t refresh — showing data from {hhmm(board.generated_at)}
+                  couldn&apos;t refresh — showing data from {dataFrom(board.generated_at)}
                   {staleBoard.retrying ? " · asking again shortly" : (
                     <>
                       {" · "}
@@ -1970,7 +2014,7 @@ export default function PickerBoard({
                 <p data-testid="review-stale" role="status"
                   className="mb-4 font-mono text-[11px] text-ink-low">
                   couldn&apos;t refresh the finished matches — showing data
-                  from {hhmm(reviewHere.generated_at)}
+                  from {dataFrom(reviewHere.generated_at)}
                   {staleReview.retrying ? " · asking again shortly" : ""}
                 </p>
               )}

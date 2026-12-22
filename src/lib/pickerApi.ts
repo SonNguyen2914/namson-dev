@@ -15,6 +15,7 @@ import type { RatingsAsOf } from "./ratingsAsOf";
 import type { NextMatch } from "./offSeason";
 import { detailText } from "./httpFailure";
 import { saysBackendOffline } from "./backendOffline";
+import { askedWaitMs } from "./retryAfter";
 
 export type Src = "current" | "prior";
 
@@ -1933,16 +1934,20 @@ export async function fetchBoard(
  *  2026-11-15): the request never reached the server, or the server
  *  answered 5xx. Carried so the page can keep the board it already shows
  *  and ask again on a backoff, instead of blanking to the red card on a
- *  503 the backend recovers from a minute later. A 4xx, a non-JSON 200
+ *  503 the backend recovers from a minute later. So is a 429, after the
+ *  wait it asks for. Any other 4xx, a non-JSON 200
  *  or a `null` payload is NOT this — asking again would get the same. */
 export class RetryableRead extends Error {
   /** The proxy's named 503 for a stopped backend (lib/backendOffline),
    *  read by its code: the page says so while it asks again. */
   readonly offline: boolean;
-  constructor(message: string, offline = false) {
+  /** how long the answer asked us to stay away (lib/retryAfter), or 0 */
+  readonly waitMs: number;
+  constructor(message: string, offline = false, waitMs = 0) {
     super(message);
     this.name = "RetryableRead";
     this.offline = offline;
+    this.waitMs = waitMs;
   }
 }
 
@@ -1956,6 +1961,16 @@ export class BoardTimeout extends RetryableRead {
 /** How long the page waits before each further ask after a retryable
  *  failure, and — by its length — how many it makes before it stops. */
 export const REFRESH_BACKOFF_MS: readonly number[] = [15_000, 30_000, 60_000];
+
+/** HOW OLD A BOARD IN VIEW MAY GET BEFORE IT IS ASKED FOR AGAIN.
+ *
+ *  THE COST. One visible tab asks at most 6 times an hour for the board
+ *  and 6 for its finished tail; a hidden tab asks nothing. All four
+ *  addresses are held at the edge (EDGE_CACHED_ROUTES: fresh 60 s, then
+ *  served stale up to 10 min while ONE request revalidates), so however
+ *  many tabs are open an edge region passes on at most one request a
+ *  minute per address, and one lone tab adds at most 12 an hour. */
+export const BOARD_REFRESH_MS = 10 * 60_000;
 
 /** Wait `ms`, or less if `signal` aborts first. True when it aborted. */
 export function waitOrAbort(ms: number, signal: AbortSignal): Promise<boolean> {
@@ -2005,7 +2020,8 @@ async function readBoard(path: string, signal?: AbortSignal): Promise<Board> {
     } catch { /* non-JSON body; the status is all we have */ }
     const message = detail || `board request failed (${r.status})`;
     throw timedOut ? new BoardTimeout(message)
-      : r.status >= 500 ? new RetryableRead(message, offline) : new Error(message);
+      : r.status >= 500 || r.status === 429
+        ? new RetryableRead(message, offline, askedWaitMs(r)) : new Error(message);
   }
   // A 200 IS NOT A PAYLOAD. `return r.json()` folded three findings
   // into one: a SyntaxError in the browser's own vocabulary for a 204
