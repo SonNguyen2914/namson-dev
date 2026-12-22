@@ -43,12 +43,15 @@ import { useEffect, useState } from "react";
 import { NavChip, RouteProgress, TopBar } from "../../components/chrome";
 import { useOperatorToken, useTradingSecret } from "../../components/OperatorToken";
 import { ConsoleApp } from "../../components/console/ConsoleApp";
-import { clockTime } from "../../lib/consoleTime";
+import { EmergencyControls, NO_STATUS, useEmergencyMemory } from "../../components/console/Emergency";
+import { clockTime, serverNow } from "../../lib/consoleTime";
 import { ago } from "../../components/console/primitives";
 import { unreadWords, useNow, useStatusRead } from "../../components/console/useConsoleData";
 
 const TOKEN_DEBOUNCE_MS = 600;
 const STALE_MS = 45_000;
+/** a first read still unanswered after this is treated as one that failed */
+const SLOW_MS = 5_000;
 
 /** A CHARACTER NO HEADER CAN CARRY (2026-12-22): a pasted curly quote, a
  *  hidden space or an accent makes the browser refuse to send the read at
@@ -71,7 +74,22 @@ export default function TradingConsole() {
   const status = useStatusRead(armed);
   const read = status.source.read;
   const last = status.source.last;
-  const now = useNow(last !== null, 1_000);
+  const now = useNow(last !== null || armed !== "", 1_000);
+
+  const emergency = useEmergencyMemory(last?.at ?? 0, last?.data ?? NO_STATUS,
+    last ? serverNow(last.data.generated_at, last.at, now) : now);
+
+  // THE STOPS DO NOT WAIT FOR THE STATUS (2026-12-22): KILL and HALT are
+  // their own routes, and may work when the status read does not
+  const waiting = armed !== "" && !last && read.kind === "idle";
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => { clearTimeout(t); setSlow(false); };
+  }, [waiting]);
+  const stopsOnly = armed !== "" && !last
+    && (read.kind === "error" || read.kind === "not_ready" || (waiting && slow));
 
   // A REAL DEBOUNCE: every keystroke restarts the clock, so a half-typed
   // token is never sent. Clearing the field disarms at once and drops what
@@ -87,6 +105,7 @@ export default function TradingConsole() {
       // clearing the token is leaving: the second factor goes with it
       setSecret("");
       setArmed("");
+      emergency.reset();
       status.clear();
     }
   };
@@ -163,7 +182,7 @@ export default function TradingConsole() {
       {last ? (
         <ConsoleApp d={last.data} statusAt={last.at} statusRead={read}
           statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
-          tokenField={tokenField} />
+          tokenField={tokenField} emergency={emergency} />
       ) : (
         <main className="mx-auto max-w-[1760px] px-4 pb-24 pt-8 sm:px-6">
           <div className="max-w-xl">
@@ -177,6 +196,15 @@ export default function TradingConsole() {
             </p>
             <div className="mt-5 rounded-lg border border-tc-line bg-tc-panel px-4 py-4">
               {tokenField}
+              {stopsOnly && (
+                // first, before what went wrong: on a phone both buttons are on screen
+                <section data-testid="stops-only" aria-label="emergency stops" className="mt-4 border-t border-tc-line pt-3">
+                  <p className="mb-2 text-[12.5px] leading-snug text-ink-mid">
+                    The status could not be read, so this page cannot say what the trader is doing. KILL and HALT can still be sent.
+                  </p>
+                  <EmergencyControls d={NO_STATUS} token={armed} onDone={status.bump} now={now} memory={emergency} />
+                </section>
+              )}
               {read.kind === "refused" && (
                 <p data-testid="ops-refused" role="alert"
                   className="mt-3 rounded-md border border-neg/40 bg-neg/[0.06] px-3 py-2 text-[12.5px] text-neg">

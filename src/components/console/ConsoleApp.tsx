@@ -16,7 +16,7 @@ import { accountUnread } from "../TradingBook";
 import { Freshness, ago } from "./primitives";
 import { CollapseAllControls, CollapseProvider } from "./collapse";
 import { SortProvider, useTableSort } from "./sorting";
-import { EmergencyControls, type Outcome, useEmergencyMemory } from "./Emergency";
+import { EmergencyControls, type EmergencyMemory, type Outcome } from "./Emergency";
 import { OperatorStatusBar, ViewNav } from "./shell";
 import { useHashRoute } from "./route";
 import { type Read, unreadWords, useSectionReads } from "./useConsoleData";
@@ -41,9 +41,9 @@ export function ConsoleApp(p: AppProps) {
   return <SortProvider><ConsoleAppInner {...p} /></SortProvider>;
 }
 
-function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bumpStatus, tokenField }: {
+function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bumpStatus, tokenField, emergency }: {
   d: Obj; statusAt: number; statusRead: Read; statusStale: boolean; now: number;
-  token: string; bumpStatus: () => void; tokenField: ReactNode;
+  token: string; bumpStatus: () => void; tokenField: ReactNode; emergency: EmergencyMemory;
 }) {
   const reads = useSectionReads(token);
   const { route, go, replaceParams } = useHashRoute();
@@ -135,7 +135,6 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
     now: srv, unread, statusFailed: statusRead.kind === "error" || statusRead.kind === "not_ready" || statusRead.kind === "refused",
     statusStale, readsFailed: [...readsFailed],
   });
-  const emergency = useEmergencyMemory(statusAt, d, srv);
   // "KILL set — until 17:45" is over once the kill is lifted, or may be
   const onKillLift = (o: Outcome) => {
     if (o.ok || o.mayHaveLifted) emergency.dropKillAnswer();

@@ -63,6 +63,8 @@ export interface EmergencyMemory {
   dur: Dur; setDur: (d: Dur) => void;
   haltLift: Ask;
   lift: LiftMemory;
+  /** the token was cleared: nothing said or asked with it stays */
+  reset: () => void;
 }
 type Flight = Action | "halt-lift" | "kill-lift";
 /** the last answer, when it came, and whether a later status showed its stop */
@@ -77,7 +79,13 @@ export interface LiftMemory extends Ask {
   outcome: Outcome | null; setOutcome: (o: Outcome | null) => void;
 }
 
-/** The one memory, held by ConsoleApp above both copies. */
+/** WHILE NO STATUS HAS BEEN READ: nothing is known, and the stops are still
+ *  offered. `operator_halt` present = HALT is not held back as "not on this
+ *  backend"; an app without it answers 404, and that is said. */
+export const NO_STATUS: Obj = { operator_halt: null };
+
+/** The one memory, held by the page (pages/ops/trading.tsx) above every copy:
+ *  a stop pressed before the console could open keeps its answer when it does. */
 export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): EmergencyMemory {
   const [last, setLast] = useState<Said | null>(null);
   const setSaid = (o: Outcome | null, about: Action) => setLast(o ? { ...o, about, at: Date.now(), seen: false } : null);
@@ -116,9 +124,11 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
     return () => clearTimeout(t);
   }, [armed]);
   return { said, setSaid, dropKillAnswer, armed, setArmed, pending, begin, end, dur, setDur,
-    haltMissing: haltMissingAt !== null && haltMissingAt === statusAt,
+    // with no status read at all, nothing could bring HALT back: never held then
+    haltMissing: statusAt > 0 && haltMissingAt !== null && haltMissingAt === statusAt,
     setHaltMissing: (b) => setHaltMissingAt(b ? statusAt : null),
     haltLift: { asking: askHalt, setAsking: setAskHalt },
+    reset: () => { setLast(null); setLifted(null); setArmed(null); setAskHalt(false); setAskKill(false); },
     lift: { recorded: "pending_stops" in d, outcome: lifted, setOutcome: setLifted, asking: askKill, setAsking: setAskKill,
       busy: pending.has("kill-lift"), begin: () => begin("kill-lift"), end: () => end("kill-lift") } };
 }

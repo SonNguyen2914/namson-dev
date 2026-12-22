@@ -1,0 +1,115 @@
+import { expect, test, type Page } from "@playwright/test";
+import { hydrated, view } from "./operator-console";
+import { at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
+
+// THE CONTROLS THEMSELVES (2026-12-22, for the owner's yes): KILL and HALT
+// without a status, 24 hours first and 44 px tall; a lift's question that
+// lapses; a limit on every send; the second factor dropped on leaving.
+// Hermetic: every read and POST is page.route'd, tokens made up.
+
+type Obj = Record<string, unknown>;
+type Answer = { status?: number; body?: unknown };
+const TOKEN = "controls-token-made-up";
+const json = (a: Answer) => ({ status: a.status ?? 200, contentType: "application/json", body: JSON.stringify(a.body ?? null) });
+const st = (over: Obj = {}): Obj => qaStatusWithCareful({ operator_halt: { until: null, set_at: null }, ...over });
+
+async function type(page: Page, status: () => Answer | "hang", fakeClock = false) {
+  await page.route("**/api/ops/trading-status", (r) => {
+    const a = status();
+    return a === "hang" ? undefined : r.fulfill(json(a));
+  });
+  await page.route("**/api/ops/trading-book", (r) => r.fulfill(json({ body: qaBook() })));
+  await page.route("**/api/ops/trading-candidates", (r) => r.fulfill(json({ body: qaCandidates() })));
+  await page.route("**/api/ops/trading-ledger**", (r) => r.fulfill(json({ body: qaLedger() })));
+  await page.goto("/ops/trading");
+  await hydrated(page, fakeClock);
+  await page.locator("#watch-token").fill(TOKEN);
+  if (fakeClock) await page.clock.runFor(700);
+}
+async function capture(page: Page, route: string, answer: () => Answer) {
+  const sent: { body: unknown; headers: Record<string, string> }[] = [];
+  await page.route(`**/api/ops/${route}`, (r) => {
+    sent.push({ body: r.request().postDataJSON(), headers: r.request().headers() });
+    return r.fulfill(json(answer()));
+  });
+  return sent;
+}
+
+test.use({ viewport: { width: 375, height: 667 } });
+
+test.describe("the stops do not wait for the status (H6)", () => {
+  for (const [what, answer] of [
+    ["502", { status: 502, body: { error: "proxy_unreachable", detail: "never reached" } }],
+    ["500", { status: 500, body: { detail: "status fell over" } }],
+    ["503 not ready", { status: 503, body: { detail: "the live plane is not configured" } }],
+  ] as [string, Answer][]) {
+    test(`status ${what}: KILL and HALT send, two presses each, never with the second factor`, async ({ page }) => {
+      await type(page, () => answer);
+      await page.locator("#trading-secret").fill("made-up-second-factor");
+      const stops = page.getByTestId("stops-only");
+      await expect(stops).toBeVisible();
+      for (const name of ["kill", "halt"]) {
+        const sent = await capture(page, `trading-${name}`, () => ({ body: { ok: true, until: at(1440) } }));
+        const b = page.getByTestId(`emergency-${name}`);
+        await expect(b).toBeInViewport({ ratio: 1 });
+        await b.click();
+        await expect(b).toHaveText(/^Confirm/);
+        expect(sent).toEqual([]);
+        await b.click();
+        await expect(page.getByTestId("emergency-result")).toContainText(`${name.toUpperCase()} set — until`);
+        expect(sent).toHaveLength(1);
+        expect(sent[0].body).toEqual({ minutes: 60 });
+        expect(sent[0].headers["x-admin-token"]).toBe(TOKEN);
+        expect(sent[0].headers["x-trading-operator-secret"]).toBeUndefined();
+      }
+      // nothing that raises risk is offered blind
+      await expect(page.getByRole("button", { name: /lift/i })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    });
+  }
+
+  test("a HALT answered 404 while nothing can be read can be pressed again", async ({ page }) => {
+    await type(page, () => ({ status: 404, body: {} }));
+    const sent = await capture(page, "trading-halt", () => ({ status: 404, body: { available: false } }));
+    const halt = page.getByTestId("emergency-halt");
+    for (const n of [1, 2]) {
+      await halt.click();
+      await halt.click();
+      await expect.poll(() => sent.length).toBe(n);
+      await expect(page.getByTestId("emergency-result")).toContainText("HALT was NOT set");
+      await expect(halt).toHaveText("HALT");
+      await expect(halt).toBeEnabled();
+    }
+  });
+
+  test("a status that never answers: offered after five seconds", async ({ page }) => {
+    await page.clock.install();
+    await type(page, () => "hang", true);
+    await expect(page.getByTestId("stops-only")).toHaveCount(0);
+    await page.clock.runFor(5_500);
+    await expect(page.getByTestId("emergency-kill")).toBeEnabled();
+  });
+
+  test("the answer is still there when the console opens; a refused token is offered nothing", async ({ page }) => {
+    await page.clock.install();
+    let status: Answer = { status: 502, body: {} };
+    await type(page, () => status, true);
+    await capture(page, "trading-kill", () => ({ status: 504, body: { error: "backend_timeout" } }));
+    await page.getByTestId("emergency-kill").click();
+    await page.getByTestId("emergency-kill").click();
+    await expect(page.getByTestId("emergency-result")).toContainText("KILL NOT CONFIRMED");
+    status = { body: st() };
+    await page.clock.runFor(61_000);
+    await expect(page.getByTestId("ops-console")).toBeVisible();
+    await page.getByTestId("rail-controls").locator("summary").click();
+    await expect(page.getByTestId("menu-emergency-result")).toContainText("KILL NOT CONFIRMED");
+    // clearing the token clears it
+    status = { status: 403, body: { detail: "operator credentials required" } };
+    await page.locator("#watch-token").fill("");
+    await page.locator("#watch-token").fill("another");
+    await page.clock.runFor(700);
+    await expect(page.getByTestId("ops-refused")).toBeVisible();
+    await expect(page.getByTestId("stops-only")).toHaveCount(0);
+    await expect(page.getByText("KILL NOT CONFIRMED")).toHaveCount(0);
+  });
+});
