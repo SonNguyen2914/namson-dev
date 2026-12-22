@@ -43,6 +43,27 @@ test("a competition page says the server is offline, and comes back",
     await expect(page.getByTestId("comp-read-failed")).toHaveCount(0);
   });
 
+test("the board says the server is offline while it asks again",
+  async ({ page }) => {
+    await outage(page, OFFLINE, {});
+    await page.clock.install();
+    await page.goto("/trivela");
+    const retrying = page.getByTestId("board-retrying");
+    await expect(retrying).toContainText("The server is offline right now");
+    await expect(retrying).toContainText("asking again in 15s");
+  });
+
+test("a match page whose feed is offline still has its one heading",
+  async ({ page }) => {
+    await outage(page, OFFLINE, {});
+    for (const path of ["/trivela/epl/740000", "/trivela/friendlies/12345"]) {
+      await page.goto(path);
+      await expect(page.getByTestId("feed-failed"))
+        .toContainText("the server is offline right now");
+      await expect(page.locator("h1")).toHaveCount(1);
+    }
+  });
+
 test("a competition page that read a 404 recovers when a later read answers",
   async ({ page }) => {
     const api = await outage(page, NOT_FOUND, { "**/api/comp/ucl/fixtures**": UCL });

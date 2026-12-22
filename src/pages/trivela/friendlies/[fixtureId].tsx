@@ -459,6 +459,9 @@ export default function FriendlyMatchPage() {
       <TopBar back={{ href: "/trivela/friendlies", label: "friendlies" }}
         title="Club friendly" />
       <main className="mx-auto max-w-2xl px-5 pb-24 pt-10">
+        {/* the heading before the fixture is read (2026-12-21); the
+            fixture's own replaces it below */}
+        {!f && <h1 data-testid="fixture-title-pending" className="sr-only">Club friendly</h1>}
         {err && !d && (
           <p data-testid="feed-failed" role="status"
             className="font-mono text-[11px] leading-relaxed text-warn">
