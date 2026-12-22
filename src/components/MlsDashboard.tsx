@@ -6,7 +6,7 @@
 // recommendation, and real-money signals stay disabled server-side.
 import Link from "next/link";
 import { useState } from "react";
-import { failedRead, feedDown, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
+import { failedRead, feedDown, noTable, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
@@ -49,6 +49,7 @@ export default function MlsDashboard() {
   const [week, setWeek] = useState<Load<Fixture[]>>({ s: "loading" });
   const [tables, setTables] = useState<Load<Conference[]>>({ s: "loading" });
   const [aged, setAged] = useState<string | null>(null);
+  const [bare, setBare] = useState("");
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
   // THE ODDS MAP IS A READ, NOT A DEFAULT. `{}` meant "no shadow number
@@ -67,7 +68,7 @@ export default function MlsDashboard() {
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/mls/standings").then(j)
-      .then((d) => { if (!alive) return; setTables(settle<Conference[]>(d?.conferences ?? [])); setAged(tableAge(d)); })
+      .then((d) => { if (!alive) return; setTables(settle<Conference[]>(d?.conferences ?? [])); setAged(tableAge(d)); setBare(noTable(d)); })
       .catch((e) => { if (!alive) return; setTables(failedRead(e)); setAged(null); });
     return settled();
   }, 5 * 60_000, []);
@@ -230,7 +231,7 @@ export default function MlsDashboard() {
           ) : tables.s === "error" ? (
             <Empty>{feedDown(tables, "mls standings")}</Empty>
           ) : tables.d.length === 0 ? (
-            <Empty>the standings feed carried no table</Empty>
+            <Empty>{bare}</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {tables.d.map((c) => <ConferenceTable key={c.conference} c={c} />)}
