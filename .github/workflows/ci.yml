@@ -29,20 +29,38 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# THE SHAPE (2026-12-22). One job used to do everything in ~16 minutes,
+# 14 of them the hermetic browser suite on two workers:
+#
+#   checks ─┐
+#   build ──┼─> e2e (one job per shard) ─> frontend
+#
+# `frontend` is the ONE required status check on main and keeps its name.
+# It passes only when every other job SUCCEEDED (a skipped or cancelled one
+# is a failure), and then runs the live stage itself. So "re-run failed
+# jobs" after a production outage repeats that stage alone, not the suite.
+#
+# This repository is public, so the extra jobs cost no Actions minutes.
 jobs:
-  frontend:
+  checks:
     runs-on: ubuntu-latest
-    # A CEILING ON A RUN THAT HANGS. GitHub's default is 360 minutes, so
-    # one wedged step — a Playwright server that never binds, a browser
-    # that never exits — can spend six hours of the month's allowance on
-    # a single job while reporting nothing. (corrected 2026-11-15) The
-    # ~7 min average / ~10.5 min slowest figures written here earlier are
-    # stale: the suite has grown, and on 2026-11-15 the hermetic e2e step
-    # alone took 13.7-15.9 min (run 43676253270: 15.9 min for that step,
-    # 18.3 min for the whole job). 30 is still wide enough that a slow
-    # runner is not failed for being slow, but the margin is now ~1.6x,
-    # not ~3x.
-    timeout-minutes: 30
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -60,33 +78,81 @@ jobs:
       - name: Install
         run: npm install --no-audit --no-fund
 
-      - name: TypeScript typecheck
-        run: npx tsc --noEmit
-
-      - name: Lint
-        run: npm run lint
-
       - name: Production build
         run: npm run build
 
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
+      - name: Keep the build for the browser jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build
+          # `.next` is a dot-directory: hidden files are left out by default
+          include-hidden-files: true
+          path: |
+            .next
+            !.next/cache
+          if-no-files-found: error
+          retention-days: 1
 
-      # HERMETIC SINCE 2026-09-25. This step used to run the whole suite
-      # against the production backend (through the board hold-out) and
-      # sent it ~2,400 GETs per run — measured against a counting stand-in
-      # that day: 578 + 578 CompRail cup-fixture reads, 418 watched-strip
-      # polls, 95 Leagues Cup field reads, and so on. The same day the
-      # backend's worker pool starved and it hung twice. The default run
-      # now talks to e2e/stand-in-backend.mjs only; see e2e/backend.ts.
+  # HERMETIC SINCE 2026-09-25. This step used to run the whole suite
+  # against the production backend (through the board hold-out) and
+  # sent it ~2,400 GETs per run — measured against a counting stand-in
+  # that day: 578 + 578 CompRail cup-fixture reads, 418 watched-strip
+  # polls, 95 Leagues Cup field reads, and so on. The same day the
+  # backend's worker pool starved and it hung twice. The default run
+  # now talks to e2e/stand-in-backend.mjs only; see e2e/backend.ts.
+  #
+  # SHARDED BY FILE. Playwright gives every test to exactly one shard and,
+  # with `fullyParallel` off, never splits a file: several specs end with a
+  # test about what the ones before it did. Each shard is its own runner
+  # with its own app, stand-in and hold-out, on the same two workers as
+  # before, so nothing competes for more than it did.
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      # every shard reports: a red one does not hide what the others found
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/e2e-setup
       - name: E2E — hermetic (local stand-in backend, no network)
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  frontend:
+    needs: [checks, build, e2e]
+    # ALWAYS, and then judged below. Without this a failed job above would
+    # leave `frontend` SKIPPED, and GitHub counts a skipped required check
+    # as a passing one.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Every job before this one succeeded
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          BUILD: ${{ needs.build.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "checks=$CHECKS build=$BUILD e2e=$E2E"
+          test "$CHECKS" = success
+          test "$BUILD" = success
+          test "$E2E" = success
+
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/e2e-setup
 
       # THE LIVE SET: only the tests tagged @live, whose claim is about the
       # DEPLOYED backend (its route table, a real standings table, the
       # shadow framing on a real match). One worker, and the hold-out
       # spaces forwarded reads at least 250ms apart; the board is still
-      # never forwarded. Each test skips with its reason when the backend
-      # does not answer, so an outage there does not fail this branch.
+      # never forwarded.
+      #
+      # PRODUCTION OFFLINE FAILS THIS STAGE, ON PURPOSE. (corrected
+      # 2026-12-22: this said each test skips when the backend does not
+      # answer. The page tests do; the route-table and standings ones
+      # fail, because an unread route table is an unchecked allowlist.)
       - name: E2E — live set (@live, rate-limited, read-only)
         run: npm run test:e2e:live
