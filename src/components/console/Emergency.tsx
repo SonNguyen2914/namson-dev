@@ -25,7 +25,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
-import { PENDING_HALT_WORDS, killUnread, pendingStop, pendingWords, shorterWords } from "../../lib/consoleModel";
+import { PENDING_HALT_WORDS, killUnread, pendingStop, shorterWords } from "../../lib/consoleModel";
 import { LIFT_UNSURE, liftUnsure } from "../TradingKillLift";
 import { Info, when, whenShort } from "./primitives";
 import { useTradingSecret } from "../OperatorToken";
