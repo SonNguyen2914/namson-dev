@@ -20,9 +20,29 @@ export type FailedRead = { s: "error"; offline?: boolean };
 export const failedRead = (why?: unknown): FailedRead =>
   ({ s: "error", offline: why === OFFLINE_READ });
 
-/** "retrying every …" is not said of an outage: the poll slows down while
- *  it lasts (lib/usePoll). */
-export const feedDown = (f: FailedRead, feed: string, every: string) =>
+/** No pace is named: a failing poll slows down, and waits as long as a
+ *  refusal asks (lib/usePoll). */
+export const feedDown = (f: FailedRead, feed: string) =>
   f.offline
     ? `${OFFLINE_DETAIL} — ${feed} feed not read, asking again by itself`
-    : `${feed} feed unavailable — retrying every ${every}`;
+    : `${feed} feed unavailable — retrying, less often while it keeps failing`;
+
+type AnyRead = { s: "loading" | "ok" | "error" };
+
+/** THE SLATE'S HEADING, FROM WHAT WAS READ (2026-12-22). "Today's slate ·
+ *  live data · 60s poll" used to stand over a scoreboard nobody had read.
+ *  The day and the pace are said only of a scoreboard on screen, and the
+ *  pace only while every read of its round answers: one failing read slows
+ *  the round for all of them (lib/usePoll). */
+export function slateHeading(
+  today: AnyRead, beside: readonly AnyRead[], allToday: boolean, feed: string,
+): { live: string; title: string; note: string | null } {
+  if (today.s !== "ok") return { live: "", title: "Matches", note: null };
+  return {
+    live: " · live data",
+    title: allToday ? "Today's slate" : "Next matchday",
+    note: beside.some((r) => r.s === "error")
+      ? `· ${feed}, read less often while another read fails`
+      : `· ${feed}, 60s poll`,
+  };
+}
