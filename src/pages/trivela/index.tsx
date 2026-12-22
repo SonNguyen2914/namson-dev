@@ -110,7 +110,6 @@ import {
 } from "../../lib/offSeason";
 import { ColumnChooser } from "../../components/ColumnChooser";
 import LiveSection from "../../components/OperatorLiveSection";
-import { LeagueColumn, NotesPanel } from "../../components/PickerColumn";
 import { hueOf } from "../../lib/leagueHue";
 import {
   LeagueRibbon, VIEW, VIEW_NARROW, useBoardLoop,
@@ -146,6 +145,17 @@ const BOARD_MODE_KEY = "board-mode";
 
 const etDate = (d: string) =>
   /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : d;
+
+/* THE COLUMNS' CODE COMES BESIDE THE BOARD, NOT BEFORE THE PAGE
+   (2026-12-22). No column is drawn until the board answers, so the card
+   (PickerColumn and what it draws with) is asked for in the same breath as
+   the board and the skeleton stands until both are here: the columns never
+   arrive after the frame they belong in. */
+type Columns = typeof import("../../components/PickerColumn");
+const loadColumns = (): Promise<Columns | null> =>
+  import("../../components/PickerColumn").catch(() => null);
+const COLUMNS_FAILED =
+  "the board's cards could not be downloaded. Reload the page to try again";
 
 /** "HH:MM" in the site's zone, for "showing data from …" (audit C-19). */
 const hhmm = (iso: string) =>
@@ -312,6 +322,7 @@ export default function PickerBoard({
   const [railOn, setRailOn] = useState(false);
   const [headSlots, setHeadSlots] = useState<Record<string, HTMLElement>>({});
   const [board, setBoard] = useState<Board | null>(null);
+  const [columns, setColumns] = useState<Columns | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   /* The first read timed out at the proxy and the second is on its way:
@@ -419,6 +430,7 @@ export default function PickerBoard({
     if (!holding) setLoading(true);
     setBuilding(false);
     setRetrying(null);
+    const code = loadColumns();
     /* ONE ROUTE PER MODE, NEVER BOTH. The Leagues read is the string it
        has always been; the Championships read is its own route, which
        writes nothing. e2e/championships-board.spec.ts counts both. */
@@ -444,7 +456,10 @@ export default function PickerBoard({
           if (await waitOrAbort(BOARD_RETRY_DELAY_MS, signal)) return;
           b = await read();
         }
+        const cards = await code;
         if (signal.aborted) return;
+        if (!cards) throw new Error(COLUMNS_FAILED);
+        setColumns(cards);
         heldBoardKey.current = key;
         setBoard(b);
         setError("");
@@ -2082,7 +2097,7 @@ export default function PickerBoard({
                       CODE rather than once per row: two ties that left
                       for the same reason share one finding, and printing
                       it twice would read as two. */}
-                  <NotesPanel
+                  {columns && <columns.NotesPanel
                     label={`why ${offBoard.length} fixture`
                       + `${offBoard.length === 1 ? "" : "s"} left the board`}
                     idPrefix="off-board" testidOpen="off-board-why"
@@ -2090,7 +2105,7 @@ export default function PickerBoard({
                     sections={offWhy.map((o) => ({
                       id: `off-board-why-${o.code}`,
                       head: o.code.replace(/_/g, " "),
-                      body: o.why, tone: "text-warn" }))} />
+                      body: o.why, tone: "text-warn" }))} />}
                 </div>
               )}
               {undeclared.length > 0 && (
@@ -2357,8 +2372,8 @@ export default function PickerBoard({
                     ? "md:-mx-1 md:gap-y-2 md:overflow-x-auto md:overscroll-x-contain md:px-1 md:[grid-template-columns:repeat(var(--cols),var(--colw,minmax(0,1fr)))]"
                     : `xl:gap-y-2 xl:[grid-template-columns:repeat(var(--cols),var(--colw,minmax(0,1fr)))] ${
                         soleColumn ? "" : "md:grid-cols-2"}`}`}>
-                {drawnSlugs.map((slug, ci) => (
-                  <LeagueColumn key={slug} slug={slug} days={days}
+                {columns && drawnSlugs.map((slug, ci) => (
+                  <columns.LeagueColumn key={slug} slug={slug} days={days}
                     dayKeys={dayKeys} sortFor={sortFor}
                     dayLabels={dayLabelFor} colIndex={ci + 1}
                     dense={Boolean(soleColumn)}
