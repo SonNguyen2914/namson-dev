@@ -22,7 +22,7 @@
 // and a failure that renders as "no fixtures" is a worse one.
 import Link from "next/link";
 import { useState } from "react";
-import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
+import { failedRead, feedDown, readJson as j, tableAge, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
@@ -104,6 +104,8 @@ export default function LaligaDashboard() {
   // section whose silences it explains.
   const [stateReadFailed, setStateReadFailed] =
     useState<{ odds: boolean; status: boolean }>({ odds: false, status: false });
+
+  const aged = standings.s === "ok" ? tableAge(standings.d) : null;
 
   // THE SLOW READS, every 5 minutes (2026-12-21, review P4): the week, the
   // table and the model's status change by the matchday, and were asked
@@ -376,6 +378,9 @@ export default function LaligaDashboard() {
         <section>
           <Eyebrow className="mb-2" tone="accent">the table</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">Standings</h2>
+          {aged && (
+            <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>
+          )}
           {standings.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : standings.s === "error" ? (

@@ -11,7 +11,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // header states which tournament is being served.
 import Link from "next/link";
 import { useState } from "react";
-import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
+import { failedRead, feedDown, readJson as j, tableAge, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -51,6 +51,7 @@ export default function LigamxDashboard() {
   const [today, setToday] = useState<Load<Fixture[]>>({ s: "loading" });
   const [week, setWeek] = useState<Load<Fixture[]>>({ s: "loading" });
   const [tables, setTables] = useState<Load<TournamentTable[]>>({ s: "loading" });
+  const [aged, setAged] = useState<string | null>(null);
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
   // THE ODDS MAP IS A READ, NOT A DEFAULT: `{}` reads as "no shadow
@@ -71,8 +72,8 @@ export default function LigamxDashboard() {
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/ligamx/standings").then(j)
-      .then((d) => alive && setTables(settle<TournamentTable[]>(d?.tables ?? [])))
-      .catch((e) => alive && setTables(failedRead(e)));
+      .then((d) => { if (!alive) return; setTables(settle<TournamentTable[]>(d?.tables ?? [])); setAged(tableAge(d)); })
+      .catch((e) => { if (!alive) return; setTables(failedRead(e)); setAged(null); });
     return settled();
   }, 5 * 60_000, []);
 
@@ -246,6 +247,9 @@ export default function LigamxDashboard() {
             ESPN itself names; a tournament that has not kicked off shows
             no table at all.
           </p>
+          {aged && (
+            <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>
+          )}
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
