@@ -123,6 +123,7 @@ import {
 import {
   Collapse, NavChip, RouteProgress, SkeletonRows, TopBar,
 } from "../../components/chrome";
+import { boardFrom } from "../../lib/boardAge";
 import AnalystNavChip from "../../components/analyst/AnalystNavChip";
 
 // THE FORWARD WINDOW MOVED TO src/lib/pickerApi.ts ON 2026-09-16, and
@@ -172,26 +173,28 @@ const dataFrom = (iso: string) => {
 const BOARD_AGE_FROM_MS = 10 * 60_000;
 
 /** A TAB LEFT OPEN SAYS HOW OLD ITS BOARD IS, AND THE READER DECIDES
- *  (2026-12-22). From ten minutes after the read the stamp gives its age and
- *  a refresh button. THE PAGE NEVER ASKS BY ITSELF: a board read captures
- *  snapshots, and an open tab must not change when they are taken
+ *  (2026-12-22). From ten minutes on (lib/boardAge: from the read, or from the
+ *  build when that is older) the stamp gives its age and a refresh button.
+ *  THE PAGE NEVER ASKS BY ITSELF: a board read captures snapshots, and an open tab must not change when they are taken
  *  (e2e/a-live-minute-has-an-age.spec.ts). A leaf of its own, so its clock
  *  re-renders nothing else. */
-function BoardAge({ readAt, busy, onRefresh }: {
-  readAt: number; busy: boolean; onRefresh: () => void;
+function BoardAge({ readAt, generatedAt, busy, onRefresh }: {
+  readAt: number; generatedAt: string; busy: boolean; onRefresh: () => void;
 }) {
   const [now, setNow] = useState(readAt);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
-  const min = Math.floor((now - readAt) / 60_000);
-  if (now - readAt < BOARD_AGE_FROM_MS) return null;
+  // a fresh read is newer than this clock's last tick
+  const old = Math.max(now, readAt) - boardFrom(readAt, generatedAt);
+  const min = Math.floor(old / 60_000);
+  if (old < BOARD_AGE_FROM_MS) return null;
   const age = min < 60 ? `${min} min`
     : min < 48 * 60 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} days`;
   return (
     <span data-testid="board-age" className="text-warn">
-      {" · read "}{age}{" ago · "}
+      {" · "}{age}{" old · "}
       <button type="button" onClick={onRefresh} disabled={busy}
         className="underline hover:text-ink-hi">
         {busy ? "refreshing" : "refresh"}
@@ -1821,7 +1824,7 @@ export default function PickerBoard({
               })}
               {" · slate "}{etDate(board.date)} ET · {rows.length} fixture{rows.length === 1 ? "" : "s"}
               {readAt !== null && !staleBoard && (
-                <BoardAge readAt={readAt} busy={refreshing}
+                <BoardAge readAt={readAt} generatedAt={board.generated_at} busy={refreshing}
                   onRefresh={() => { setRefreshing(true); setNonce((n) => n + 1); }} />
               )}
             </span>

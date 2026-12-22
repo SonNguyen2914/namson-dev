@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { boardFrom } from "../src/lib/boardAge";
 import { BOARD_EIGHT, REVIEW_EIGHT, routeEight } from "./eight-columns";
 
 // A TAB LEFT OPEN SAYS HOW OLD ITS BOARD IS (2026-12-22), and asks for a new
@@ -52,12 +53,12 @@ test("the stamp gives the board's age from ten minutes on, and time or a return 
     await pass(page, 8 * 60_000);
     await expect(age(page)).toHaveCount(0);
     await pass(page, 2 * 60_000);
-    await expect(age(page)).toHaveText(/read 1[01] min ago · refresh/);
+    await expect(age(page)).toHaveText(/ 1[01] min old · refresh/);
     await setHidden(page, true);
     await pass(page, 26 * 3_600_000);
     await setHidden(page, false);
     await page.clock.runFor(120_000);
-    await expect(age(page)).toContainText("read 26 h ago");
+    await expect(age(page)).toContainText("26 h old");
     expect(seen).toEqual({ board: 1, review: 1 });
   });
 
@@ -78,6 +79,23 @@ test("pressing refresh reads the board once, with the old one on screen until "
     expect(await page.evaluate(() => (window as unknown as { __gone?: boolean }).__gone))
       .toBeUndefined();
   });
+
+test("the age counts from the older of the read and the build", () => {
+  const read = Date.parse(later(20));
+  expect(boardFrom(read, later(9))).toBe(Date.parse(later(9)));
+  expect(boardFrom(read, later(25))).toBe(read);   // built "ahead": a clock that is off
+  for (const none of ["", "soon", null, undefined]) expect(boardFrom(read, none)).toBe(read);
+});
+
+test("a press answered with an eleven-minute-old copy does not look fresh", async ({ page }) => {
+  // the second read, about 11 minutes in, gets the board built at the start
+  const seen = await open(page, () => board(0));
+  await pass(page, 11 * 60_000);
+  await refresh(page).click();
+  await expect.poll(() => seen.board).toBe(2);
+  await expect(refresh(page)).toBeVisible();
+  await expect(age(page)).toContainText(/1[12] min old/);
+});
 
 for (const [name, bad] of [
   ["a 503", json({ detail: "picker board unavailable" }, 503)],
