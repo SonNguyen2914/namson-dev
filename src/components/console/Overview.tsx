@@ -353,7 +353,7 @@ export function CapitalPanel({ d, now, srv, stale, statusAt }: { d: Obj; now: nu
           sub="The daily loss halt: halts trading for the day at the limit." />
         <RiskBar testid="meter-drawdown" label="Drawdown" cls="agent" used={dd.used} limit={dd.limit}
           flag={drawdownMissing(d) ? <span className="text-warn">◆ not measured: this is not zero</span> : undefined}
-          sub="Halts until TRADING_REARM_TOKEN changes." />
+          sub="Halts until TRADING_REARM_TOKEN is set to a value never used before." />
         <KickoffHours d={d} />
       </div>
     </Panel>

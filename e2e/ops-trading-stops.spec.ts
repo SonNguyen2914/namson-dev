@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { hydrated } from "./operator-console";
 import { at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
 import { attention, pendingWords, rearmTokenWords } from "../src/lib/consoleModel";
 import { railItems } from "../src/components/console/shell";
 import { answerNow, describeEmergency, describeHaltLift } from "../src/components/console/Emergency";
+import { REGISTRY_WORDS } from "../src/lib/tradingConsole";
 import { describeLift } from "../src/components/TradingKillLift";
 
 // A STOP THAT IS NOT SAVED, AND A LIFT THAT MAY HAVE WORKED (2026-12-22).
@@ -260,7 +263,7 @@ test("no answer is a paragraph: about 160 characters, two exact texts and the sh
 });
 
 test.describe("the loss halt's two later fields", () => {
-  const halt = (over: Obj, active = true): Obj => ({ halt: { active, reason: active ? "drawdown_halt" : null, since: active ? at(-3) : null, rearm: active ? "change TRADING_REARM_TOKEN" : null, ...over } });
+  const halt = (over: Obj, active = true): Obj => ({ halt: { active, reason: active ? "drawdown_halt" : null, since: active ? at(-3) : null, rearm: active ? "change TRADING_REARM_TOKEN to a value never used before" : null, ...over } });
   test("the re-arm token: said when it cannot lift the halt", () => {
     const USED = "This re-arm token was used before. Set a value never used before.";
     expect(rearmTokenWords(st(halt({ token: "used_before" })))).toBe(USED);
@@ -269,6 +272,14 @@ test.describe("the loss halt's two later fields", () => {
     for (const token of ["unchanged", "new", undefined, null, 7]) expect(rearmTokenWords(st(halt({ token }))), String(token)).toBeNull();
     expect(rearmTokenWords(st(halt({ token: "used_before" }, false))), "no halt to lift").toBeNull();
     expect(alarm(before(halt({})), "halt").detail).not.toContain("token was used");
+  });
+
+  test("a drawdown halt ends only with a value never used before, wherever it is said", () => {
+    const RULE = "until TRADING_REARM_TOKEN is set to a value never used before.";
+    expect(REGISTRY_WORDS.drawdown_halted).toBe(`A drawdown halt holds ${RULE}`);
+    const overview = readFileSync(join(__dirname, "..", "src", "components", "console", "Overview.tsx"), "utf8");
+    expect(overview).toContain(`Halts ${RULE}`);
+    expect(overview).not.toContain("TRADING_REARM_TOKEN changes");
   });
 
   test("waiting for results: why nothing is placed", () => {
