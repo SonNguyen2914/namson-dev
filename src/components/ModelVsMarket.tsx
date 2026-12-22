@@ -37,6 +37,10 @@ export type MinuteRow = {
   m: number; at?: string | null; tape: boolean;
   score?: { home: number; away: number } | null;
   model?: Tri | null; model_from?: number | null; model_refused?: string;
+  /** when the model was read, on a minute whose newest row is later: the
+   *  half-time break keeps the last reading of 45. Absent when both are
+   *  one instant. */
+  model_at?: string | null;
   model_source?: string; market?: Tri | null; market_at?: string | null;
 };
 export type SeriesEvent = { m: number; type: "goal" | "red" | string;
@@ -113,7 +117,9 @@ const DRAW_LINE = "#8b8b95";
 type Mode = "live" | "held" | "pre" | "post";
 type Read = { model: Tri | null; market: Tri | null; modelFrom: number | null;
   stale: boolean; refused?: string; score?: { home: number; away: number } | null;
-  at?: string | null; marketAt?: string | null };
+  at?: string | null; marketAt?: string | null;
+  /** the wall time of a reading older than its minute (`model_at`) */
+  modelAt?: string | null };
 
 function stepAt<T extends { t: number }>(pts: T[], t: number): T | null {
   let hit: T | null = null;
@@ -193,7 +199,9 @@ function buildSeries(series: Series, match: MvmMatch, nowMs: number, readAtMs = 
     if (!row) return { model: null, market: null, modelFrom: null, stale: false };
     return { model: row.model ?? null, market: row.market ?? null,
       modelFrom: row.model_from ?? null,
-      stale: !!row.model && row.model_from != null && row.model_from !== row.m,
+      stale: !!row.model && (!!row.model_at
+        || (row.model_from != null && row.model_from !== row.m)),
+      modelAt: row.model ? wall(row.model_at) : null,
       refused: row.model ? undefined : row.model_refused,
       score: row.score ?? null, at: row.at ?? null, marketAt: row.market_at ?? null };
   };
@@ -659,7 +667,10 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
                   style={{ borderBottom: `2px ${rd.stale || (b.mode === "held" && atNow) ? "dashed" : "solid"} ${cols[o]}` }}>
                   {m == null ? "—" : notYetCertain(m, 1, running) ?? f1(m)}
                 </span>
-                {rd.stale && rd.modelFrom != null && (
+                {rd.stale && rd.modelAt && (
+                  <div data-testid={`mvm-read-at-${o}`} className="ml-auto max-w-[6rem] font-mono text-[11px] text-warn">model read at {rd.modelAt}</div>
+                )}
+                {rd.stale && !rd.modelAt && rd.modelFrom != null && (
                   <div data-testid={`mvm-held-${o}`} className="font-mono text-[11px] text-warn">model held {rd.modelFrom}{PRIME}</div>
                 )}
                 {!rd.stale && b.mode === "held" && atNow && (
@@ -687,6 +698,8 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
           {score ? `${score}. ` : ""}
           {rd.refused
             ? `No ${lw} read at this minute: ${rd.refused}. `
+            : rd.stale && rd.modelAt
+              ? `Not live: the ${lw} was read at ${rd.modelAt}. `
             : rd.stale && rd.modelFrom != null
               ? `Missed tape refresh: the ${lw} is held from ${rd.modelFrom}${PRIME}. `
               : ""}
