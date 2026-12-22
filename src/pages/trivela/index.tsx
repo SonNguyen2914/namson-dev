@@ -328,7 +328,7 @@ export default function PickerBoard({
   const heldBoardKey = useRef<string | null>(null);
   const [staleBoard, setStaleBoard] = useState<{ retrying: boolean } | null>(null);
   const [retrying, setRetrying] = useState<
-    { attempt: number; of: number; inS: number } | null>(null);
+    { attempt: number; of: number; inS: number; offline: boolean } | null>(null);
   const heldReviewKey = useRef<string | null>(null);
   const [staleReview, setStaleReview] = useState<{ retrying: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
@@ -457,7 +457,7 @@ export default function PickerBoard({
           } else {
             setBuilding(false);
             setRetrying({ attempt: attempt + 1, of: REFRESH_BACKOFF_MS.length,
-                          inS: wait / 1000 });
+                          inS: wait / 1000, offline: e.offline });
           }
           if (await waitOrAbort(wait, signal)) return;
           continue;
@@ -1896,7 +1896,11 @@ export default function PickerBoard({
               {retrying && (
                 <p data-testid="board-retrying" role="status"
                   className="mb-4 text-sm text-ink-low">
-                  The board could not be loaded yet — asking again
+                  {/* the named 503 for a stopped backend says so at once,
+                      not only after the last try (2026-12-21 audit) */}
+                  {retrying.offline
+                    ? "The server is offline right now"
+                    : "The board could not be loaded yet"} — asking again
                   in {retrying.inS}s (try {retrying.attempt} of {retrying.of}).
                 </p>
               )}

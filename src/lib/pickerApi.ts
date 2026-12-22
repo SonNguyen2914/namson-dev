@@ -14,6 +14,7 @@
 import type { RatingsAsOf } from "./ratingsAsOf";
 import type { NextMatch } from "./offSeason";
 import { detailText } from "./httpFailure";
+import { saysBackendOffline } from "./backendOffline";
 
 export type Src = "current" | "prior";
 
@@ -1935,9 +1936,13 @@ export async function fetchBoard(
  *  503 the backend recovers from a minute later. A 4xx, a non-JSON 200
  *  or a `null` payload is NOT this — asking again would get the same. */
 export class RetryableRead extends Error {
-  constructor(message: string) {
+  /** The proxy's named 503 for a stopped backend (lib/backendOffline),
+   *  read by its code: the page says so while it asks again. */
+  readonly offline: boolean;
+  constructor(message: string, offline = false) {
     super(message);
     this.name = "RetryableRead";
+    this.offline = offline;
   }
 }
 
@@ -1991,14 +1996,16 @@ async function readBoard(path: string, signal?: AbortSignal): Promise<Board> {
     // load" does not.
     let detail = "";
     let timedOut = false;
+    let offline = false;
     try {
       const body = await r.json();
       detail = detailText(body, r.status);
       timedOut = r.status === 504 && body?.reason === "backend_timeout";
+      offline = saysBackendOffline(r.status, body);
     } catch { /* non-JSON body; the status is all we have */ }
     const message = detail || `board request failed (${r.status})`;
     throw timedOut ? new BoardTimeout(message)
-      : r.status >= 500 ? new RetryableRead(message) : new Error(message);
+      : r.status >= 500 ? new RetryableRead(message, offline) : new Error(message);
   }
   // A 200 IS NOT A PAYLOAD. `return r.json()` folded three findings
   // into one: a SyntaxError in the browser's own vocabulary for a 204
