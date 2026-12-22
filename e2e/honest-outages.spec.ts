@@ -129,7 +129,11 @@ for (const { name, path, reads } of SLOW) {
       });
       await page.clock.install();
       await page.goto(path);
-      await expect(page.getByText(/feed unavailable — retrying every 5 min/))
+      // the league pages name the outage (2026-12-22, lib/feedRead); the
+      // friendlies page still says its feed and its pace
+      await expect(page.getByText(name === "friendlies"
+        ? /feed unavailable — retrying every 5 min/
+        : /server is offline right now — .*(schedule|standings) feed not read/))
         .toHaveCount(reads);
       expect(week).toBe(1);
       await page.clock.runFor(200_000);
@@ -143,6 +147,25 @@ for (const { name, path, reads } of SLOW) {
       });
       await page.clock.runFor(900_000);
       expect(week, "a hidden tab kept asking").toBe(2);
+    });
+}
+
+// A stopped backend is named on every section of a league page; a feed that
+// failed while the backend is up is still called that feed's failure.
+for (const league of ["epl", "laliga", "mls", "ligamx"]) {
+  test(`${league}: a stopped backend is named, and a failed feed is not `
+    + "called one", async ({ page }) => {
+      let answer = OFFLINE;
+      await page.route("**/api/**", (r) => r.fulfill(answer));
+      const main = page.locator(".mode-stage");
+      await page.goto(`/trivela/leagues?league=${league}`);
+      await expect(main.getByText(/the server is offline right now — .* feed not read, asking again by itself/))
+        .toHaveCount(4);
+      await expect(main).not.toContainText(/feed unavailable/);
+      answer = json({ detail: "the database is busy" }, 503);
+      await page.reload();
+      await expect(main.getByText(/feed unavailable — retrying every/)).toHaveCount(4);
+      await expect(main).not.toContainText(/server is offline/);
     });
 }
 

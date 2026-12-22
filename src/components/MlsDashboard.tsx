@@ -6,6 +6,7 @@
 // recommendation, and real-money signals stay disabled server-side.
 import Link from "next/link";
 import { useState } from "react";
+import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
@@ -27,7 +28,6 @@ type Conference = { conference: string; entries: StandingEntry[] };
 type OddsRow = { espn_event_id: string; run_type?: string; locked?: boolean;
   outcomes?: Record<string, number> };
 
-const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
 
 // LOADING, FAILED AND EMPTY ARE THREE DIFFERENT FACTS.
 // Every read on this hub used to end in `.catch(() => {})`, which left
@@ -40,7 +40,7 @@ const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
 // another owner's and src/lib is not this change's to add to. Four
 // hubs now carry the same three lines; the duplication is named so a
 // later extraction knows what it is collecting.
-type Load<T> = { s: "loading" } | { s: "error" } | { s: "ok"; d: T };
+type Load<T> = { s: "loading" } | FailedRead | { s: "ok"; d: T };
 const settle = <T,>(v: T | null | undefined): Load<T> =>
   v == null ? { s: "error" } : { s: "ok", d: v };
 
@@ -64,10 +64,10 @@ export default function MlsDashboard() {
     const { get, settled } = pollReads(signal);
     get("/api/mls/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
-      .catch(() => alive && setWeek({ s: "error" }));
+      .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/mls/standings").then(j)
       .then((d) => alive && setTables(settle<Conference[]>(d?.conferences ?? [])))
-      .catch(() => alive && setTables({ s: "error" }));
+      .catch((e) => alive && setTables(failedRead(e)));
     return settled();
   }, 5 * 60_000, []);
 
@@ -80,17 +80,17 @@ export default function MlsDashboard() {
     const { get, settled } = pollReads(signal);
     get("/api/mls/scoreboard").then(j)
       .then((d) => alive && setToday(settle<Fixture[]>(d?.fixtures ?? [])))
-      .catch(() => alive && setToday({ s: "error" }));
+      .catch((e) => alive && setToday(failedRead(e)));
     get("/api/mls/markets").then(j)
       .then((d) => { if (!alive) return; setBooks(settle<GameBook[]>(d?.games ?? [])); setUnavail(unavailableOf(d)); })
-      .catch(() => alive && setBooks({ s: "error" }));
+      .catch((e) => alive && setBooks(failedRead(e)));
     get("/api/mls/odds").then(j)
       .then((d) => {
         if (!alive) return;
         const map: Record<string, OddsRow> = {};
         for (const o of d.odds ?? []) map[o.espn_event_id] = o;
         setOdds({ s: "ok", d: map });
-      }).catch(() => alive && setOdds({ s: "error" }));
+      }).catch((e) => alive && setOdds(failedRead(e)));
     return settled();
   }, 60000, []);
 
@@ -131,7 +131,7 @@ export default function MlsDashboard() {
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>mls fixture feed unavailable — retrying every 60s</Empty>
+            <Empty>{feedDown(today, "mls fixture", "60s")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no MLS fixtures scheduled</Empty>
           ) : (
@@ -173,7 +173,7 @@ export default function MlsDashboard() {
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>kalshi book feed unavailable — retrying every 60s</Empty>
+            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>no open MLS books right now</Empty>
           ) : (
@@ -189,7 +189,7 @@ export default function MlsDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>mls schedule feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(week, "mls schedule", "5 min")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no mls fixtures inside seven days</Empty>
           ) : (
@@ -223,7 +223,7 @@ export default function MlsDashboard() {
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>mls standings feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(tables, "mls standings", "5 min")}</Empty>
           ) : tables.d.length === 0 ? (
             <Empty>the standings feed carried no table</Empty>
           ) : (
