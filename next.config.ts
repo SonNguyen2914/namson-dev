@@ -24,11 +24,28 @@ const COMP_PAGES = entries
   .filter((e) => e.isFile() && /^[a-z0-9-]+\.tsx$/.test(e.name) && e.name !== "index.tsx")
   .map((e) => e.name.replace(/\.tsx$/, "")).sort();
 
+// The CSP holds only directives that cannot touch a script, a style or
+// the Sofascore iframe (2026-12-21 audit): who may frame us, no <base>
+// from anywhere else, no plugins, and forms post only here (both forms
+// on the site are handled in script). Permissions-Policy switches off
+// device features no page uses, for this page and anything it embeds;
+// clipboard and fullscreen are left alone (the market page copies its
+// link).
+const CSP = [
+  "frame-ancestors 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "form-action 'self'",
+].join("; ");
+const PERMISSIONS_POLICY =
+  "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+
 const SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
-  { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+  { key: "Content-Security-Policy", value: CSP },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
 ];
 
 const nextConfig: NextConfig = {
@@ -48,7 +65,7 @@ const nextConfig: NextConfig = {
   // kill-lift through /api/ops/* — and browsers were free to sniff types
   // and send full URLs as the referrer. Framing is limited to this
   // origin (X-Frame-Options for old browsers, CSP frame-ancestors for
-  // new ones). The CSP is frame-ancestors ONLY on purpose: a script/style
+  // new ones). The CSP has no script/style/frame-src directive on purpose: a script/style
   // policy needs nonces for Next's inline bootstrap and would have to
   // list the Sofascore momentum iframe; it is a separate change.
   // e2e/security-headers.spec.ts holds these.
