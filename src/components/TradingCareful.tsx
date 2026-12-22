@@ -197,7 +197,13 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
                 sub="Edges above the ceiling: probable data errors, never bet." />
             </div>
 
-            <h3 className={H3}>competitions <Info label="the competition switches">Off = paper only.</Info></h3>
+            <h3 className={H3}>competitions <Info label="the competition switches">Off = paper only, for the careful strategy alone.</Info></h3>
+            {c.enabled !== true && (
+              <p data-testid="careful-archived" className="mb-2 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] leading-snug text-warn">
+                ◆ These switches do NOT stop Picker or signal bets. They belong to the careful strategy, which is not
+                running. To stop bets, use HALT or KILL (Controls, at the top).
+              </p>
+            )}
             <div data-testid="careful-competitions" className="flex flex-wrap gap-1.5">
               {Object.entries(comps).map(([k, v]) => {
                 const on = local[k] ?? (obj(v)?.on !== false);

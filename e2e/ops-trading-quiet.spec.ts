@@ -122,7 +122,7 @@ test.describe("the quiet pass keeps every long word one tap away", () => {
     await expect(safety).toBeVisible();
     await expect(page.getByTestId("safety-why")).toContainText("kill on");
     await expect(page.getByTestId("safety-kill")).toHaveAttribute("data-state", "bad");
-    await expect(page.getByTestId("safety-trading")).toContainText("Blocked");
+    await expect(page.getByTestId("safety-trading")).toContainText("Kill set, waiting");
     // the lift is ON SCREEN, not in a menu, while a kill holds
     await expect(safety.getByRole("button", { name: "Lift operator kill" })).toBeVisible();
     // the rail's Controls stay (2026-12-21; the menu used to step aside)

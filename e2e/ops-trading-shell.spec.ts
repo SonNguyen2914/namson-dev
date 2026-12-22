@@ -229,7 +229,7 @@ test.describe("attention", () => {
     await expect(page.getByTestId("ops-candidates")).toBeVisible();
     await expect(page.locator('[data-testid="cand-decision"][data-decision="error"]')).toHaveAttribute("aria-pressed", "true");
     // the rail says it too, in words and a shape
-    await expect(page.getByTestId("rail-trading")).toContainText("KILLED");
+    await expect(page.getByTestId("rail-trading")).toContainText("KILL SET, WAITING");
     await expect(page.getByTestId("rail-trading")).toHaveAttribute("data-state", "bad");
   });
 });
@@ -246,7 +246,7 @@ test.describe("the kill control", () => {
       await expect(page.getByTestId("ops-console")).not.toContainText(/\bresume\b/i);
       // the kill's source is not claimed
       await expect(page.getByTestId("safety-kill")).toContainText("TRADING_KILL or an operator kill");
-      await expect(page.getByTestId("safety-trading")).toContainText("Blocked");
+      await expect(page.getByTestId("safety-trading")).toContainText("Kill set, waiting");
     });
 
   test("every answer of the lift is worded without a resume and names TRADING_KILL when it holds", () => {

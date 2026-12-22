@@ -65,7 +65,8 @@ test.describe("on is not trading", () => {
       await expect(trading).toContainText(pill);
       await expect(trading).not.toContainText("LIVE");
       await expect(trading).not.toHaveAttribute("data-state", "info");
-      await expect(page.getByTestId("safety-trading")).toContainText("On, not trading");
+      await expect(page.getByTestId("safety-trading")).toContainText(
+        outcome === "locked_by_another_process" ? "Other copy may be trading" : "On, not trading");
       const said = page.getByTestId("tick-hold");
       await expect(said).toContainText(words);
       await expect(said).toBeInViewport();
@@ -152,18 +153,21 @@ test.describe("a stop that failed never reads as set", () => {
   }
 
   test("a stop that is set says what happens to the resting orders, and when", async ({ page }) => {
-    await open(page, () => ({ body: st() }));
+    // the status shows a kill once one is sent, as the backend's does: a
+    // status that never shows it is said as NOT CONFIRMED (ops-trading-truth)
+    let killed = false;
+    await open(page, () => ({ body: st(killed ? { kill: true, kill_until: at(60) } : {}) }));
     await page.getByTestId("rail-controls").locator("summary").click();
-    await page.route("**/api/ops/trading-kill", (r) => r.fulfill(json({ body: { ok: true, kill: true, until: at(60), source: "operator" } })));
+    await page.route("**/api/ops/trading-kill", (r) => { killed = true; return r.fulfill(json({ body: { ok: true, kill: true, until: at(60), source: "operator" } })); });
     await press(page, "kill");
     await expect(page.getByTestId("menu-emergency-result")).toHaveAttribute("data-ok", "true");
     await expect(page.getByTestId("menu-emergency-result")).toContainText("next tick cancels its resting orders");
   });
 
   test("four fast taps send one KILL", async ({ page }) => {
-    await open(page, () => ({ body: st() }));
-    await page.getByTestId("rail-controls").locator("summary").click();
     let sent = 0;
+    await open(page, () => ({ body: st(sent ? { kill: true, kill_until: at(60) } : {}) }));
+    await page.getByTestId("rail-controls").locator("summary").click();
     await page.route("**/api/ops/trading-kill", async (r) => {
       sent += 1;
       await new Promise((ok) => setTimeout(ok, 400));
@@ -187,7 +191,7 @@ test.describe("a stop that failed never reads as set", () => {
 
 test("a kill lifted: the lift's answer stays, and 'KILL set' does not", async ({ page }) => {
   let killed = false;
-  await open(page, () => ({ body: st(killed ? { kill: true, kill_until: at(60) } : {}) }));
+  await open(page, () => ({ body: st(killed ? { kill: true, kill_until: at(60), last_tick: tick(-0.1, "killed") } : {}) }));
   await page.route("**/api/ops/trading-kill", (r) => { killed = true; return r.fulfill(json({ body: { ok: true, until: at(60) } })); });
   await page.route("**/api/ops/trading-kill-lift", (r) => { killed = false; return r.fulfill(json({ body: { ok: true, lifted: true, kill_until: null, env_kill: false } })); });
   await page.getByTestId("rail-controls").locator("summary").click();
@@ -459,8 +463,9 @@ test.describe("the emergency buttons are always one tap away", () => {
   }
 
   test("two copies, one state: armed in one is armed in the other, one send, one answer", async ({ page }) => {
-    await open(page, () => ({ body: st({ last_tick: tick(-0.1, "fill_gap_open") }) }));
     const sent: unknown[] = [];
+    await open(page, () => ({ body: st({ last_tick: tick(-0.1, "fill_gap_open"),
+      ...(sent.length ? { kill: true, kill_until: at(1440) } : {}) }) }));
     let answer: () => void = () => {};
     await page.route("**/api/ops/trading-kill", async (r) => {
       sent.push(r.request().postDataJSON());

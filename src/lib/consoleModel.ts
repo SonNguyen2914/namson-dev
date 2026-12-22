@@ -15,6 +15,7 @@ import {
   type Candidate, type Candidates, type Decision, PLAIN_WORDS, REGISTRY_WORDS,
   SKIP_WORDS, decisionWords, isObj, num, str,
 } from "./tradingConsole";
+import { whenShort } from "./consoleTime";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (isObj(v) ? v : null);
@@ -327,6 +328,20 @@ export const KILL_UNREAD_WORDS = "Nobody pressed it: the trader could not read t
   + " so it cancels its own orders and places nothing. It clears by itself on the first tick that can read it;"
   + " lifting the kill does not help.";
 
+/** A KILL SET IS NOT A KILL OBEYED (2026-12-22). `kill` turns true the
+ *  moment the kill is written; the trader's orders are cancelled by the next
+ *  tick that ends `killed`. Until then one may still rest, or go out. */
+export function killObeyed(d: Obj): boolean {
+  return str(obj(d.last_tick)?.outcome) === "killed";
+}
+export const KILL_WAIT_WORDS = "The kill is set, but the newest tick has not carried it out yet:"
+  + " an order may still rest, or still go out. The first pill turns to KILLED when a tick has.";
+export const KILL_OFF_WORDS = "A kill is set and trading is switched off, so nothing is placed."
+  + " No tick reports KILLED while trading is off.";
+
+/** past this the last good status read no longer says what is true now */
+export const STATUS_OLD_MS = 45_000;
+
 // ------------------------------------------------- why it is not trading
 
 /** past this the newest tick is old: the loop ticks at least once a
@@ -368,8 +383,9 @@ const HOLD: Record<string, Omit<TickHold, "code">> = {
     title: "Not trading: the trader cannot write to its database",
     detail: "It cancels its own orders and places nothing until it can. This is not normal after a restart." },
   locked_by_another_process: { value: "OTHER COPY", severity: "warning",
-    title: "This copy is waiting: another copy of the app holds the trader's lock",
-    detail: "Normal for a minute or two while a new version replaces the old one. Only one copy ever trades." },
+    title: "The other copy may be trading: another copy of the app holds the trader's lock",
+    detail: "This copy is waiting and places nothing, but the other one may be placing real orders right now."
+      + " Normal for a minute or two while a new version replaces the old one. Only the copy with the lock can trade." },
   halted: { value: "HOLDING", severity: "warning",
     title: "Not trading: the newest tick stopped at the loss limits, and no halt is recorded",
     detail: "Usually the drawdown is over its limit only because results are not checked yet."
@@ -402,7 +418,17 @@ export function tickHold(d: Obj, now: number): TickHold | null {
         + " After a restart the first tick can take about 4 minutes. The figures below are from its last ticks." };
   }
   const code = str(last.outcome);
-  if (code === null || code === "traded") return null;
+  // MISSING IS NOT "TRADED" (2026-12-22)
+  if (code === null) {
+    return { code: "no_outcome", value: "NOT CONFIRMED", severity: "warning",
+      title: "Not known whether it is trading: the newest tick did not say how it ended",
+      detail: "Only a tick that ends \"traded\" went as far as trading." };
+  }
+  if (code === "traded") {
+    return Number.isFinite(age) ? null : { code: "no_clock", value: "NOT CONFIRMED", severity: "warning",
+      title: "Not known whether it is trading: the newest tick has no readable time",
+      detail: "It ended \"traded\", but nothing says when." };
+  }
   const h = HOLD[code];
   return h ? { code, ...h, detail: h.detail + ticksToday(d, code) }
     : { code, value: "NOT CONFIRMED", severity: "warning",
@@ -450,6 +476,12 @@ export interface AttentionInput {
   now: number;
 }
 
+/** the newest settlement pass raised (backend journal_settlements) */
+export const settlementPassFailed = (d: Obj): boolean =>
+  str(obj(obj(d.settlement_reads)?.latest)?.outcome) === "error";
+/** no drawdown figure: not a drawdown of 0 */
+export const drawdownMissing = (d: Obj): boolean => num(obj(d.drawdown)?.used) === null;
+
 const sumOf = (v: unknown): number => {
   const o = obj(v);
   if (!o) return 0;
@@ -482,19 +514,40 @@ export function attention(i: AttentionInput): AttentionItem[] {
       link: { view: "overview" } });
   }
   if (d) {
+    // an old read's kill or halt may have ended since
+    const old = i.statusAgeMs !== null && i.statusAgeMs > STATUS_OLD_MS ? " (old)" : "";
     if (killUnread(d)) {
       push({ id: "kill", severity: "critical", subsystem: "safety",
-        title: "Stopped to be safe: the kill switch could not be read", detail: KILL_UNREAD_WORDS,
+        title: `Stopped to be safe: the kill switch could not be read${old}`, detail: KILL_UNREAD_WORDS,
         link: { view: "overview", params: { focus: "safety" } } });
     } else if (d.kill === true) {
-      push({ id: "kill", severity: "critical", subsystem: "safety", title: "Kill switch active",
+      push({ id: "kill", severity: "critical", subsystem: "safety", title: `Kill switch active${old}`,
         detail: typeof d.kill_until === "string" ? "TRADING_KILL or an operator kill · ends" : "TRADING_KILL or an operator kill · no end time sent",
         at: str(d.kill_until), link: { view: "overview", params: { focus: "safety" } } });
+    }
+    // KILLED, AND STILL ORDERS (2026-12-22): counted at the last account
+    // read, which a tick takes before its own cancels
+    const resting = num(d.open_agent_orders);
+    if (d.kill === true && resting !== null && resting > 0) {
+      push({ id: "kill-orders", severity: "critical", subsystem: "safety",
+        title: `Killed, but ${resting} of the trader's order${resting === 1 ? " was" : "s were"} still resting at the last account read (${
+          str(d.account_read_at) ? whenShort(d.account_read_at, i.now) : "time not sent"})${old}`,
+        detail: "They can still fill. The tick that carries out the kill cancels them, and the next account read should say 0. If it does not, cancel them on Kalshi.",
+        link: { view: "portfolio" } });
+    }
+    // the operator halt: buys stopped by hand
+    const oh = obj(d.operator_halt);
+    const ohUntil = str(oh?.until);
+    if (oh && (oh.active === true || (ohUntil !== null && Date.parse(ohUntil) > i.now))) {
+      push({ id: "operator-halt", severity: "critical", subsystem: "safety",
+        title: `Operator halt active${ohUntil ? ` until ${whenShort(ohUntil, i.now)}` : ""}: no new buys${old}`,
+        detail: "Resting buys are cancelled, positions are held, protective sells continue.",
+        link: { view: "overview", params: { focus: "safety" } } });
     }
     const halt = obj(d.halt);
     if (halt?.active === true) {
       push({ id: "halt", severity: "critical", subsystem: "safety",
-        title: `Trading halted — ${str(halt.reason) ?? "reason not sent"}`,
+        title: `Trading halted — ${str(halt.reason) ?? "reason not sent"}${old}`,
         detail: halt.reason === "drawdown_halt" ? `${DRAWDOWN_FIRST} · ${str(halt.rearm) ?? "re-arm not sent"}`
           : str(halt.rearm) ?? undefined, at: str(halt.since),
         link: { view: "overview", params: { focus: "safety" } } });
@@ -588,6 +641,14 @@ export function attention(i: AttentionInput): AttentionItem[] {
       title: "Markets refused for a stale book", count: staleBooks, link: { view: "system" } });
     // settlements and fills
     const s = obj(d.settlement_reads);
+    if (settlementPassFailed(d)) push({ id: "settle-pass", severity: "warning", subsystem: "settlement",
+      title: "The newest settlement check failed: settled markets may not be counted yet",
+      detail: "Until a check works, the P&L, the day's loss and the drawdown can be wrong.",
+      at: str(obj(s?.latest)?.at), link: { view: "system" } });
+    // a block that was never sent is an older backend; the Safety panel says it
+    if (obj(d.drawdown) && drawdownMissing(d)) push({ id: "drawdown-missing", severity: "warning", subsystem: "risk",
+      title: "Drawdown not measured: this page cannot say how close the drawdown halt is",
+      link: { view: "overview" } });
     if (s && typeof s.error === "string") push({ id: "settle-error", severity: "warning", subsystem: "settlement",
       title: "Settlement-read summary failed", detail: s.error, link: { view: "system" } });
     const ambiguous = num(s?.unknown_result);
@@ -670,29 +731,34 @@ export function attention(i: AttentionInput): AttentionItem[] {
  *  read, and a field the backend did not send counts as NOT normal. */
 export function safetyTriggers(d: Obj, o: {
   now: number; statusFailed: boolean; statusStale: boolean; readsFailed: string[];
+  /** the last good status read is over 45 s old: what it said may be over */
+  unread?: boolean;
 }): string[] {
   const out: string[] = [];
+  const old = o.unread ? " (old)" : "";
   const share = (b: Obj | null) => {
     const u = num(b?.used), l = num(b?.limit);
     return u !== null && l !== null && l > 0 ? u / l : null;
   };
-  if (killUnread(d)) out.push("kill switch not read");
-  else if (d.kill === true) out.push("kill on");
+  if (killUnread(d)) out.push(`kill switch not read${old}`);
+  else if (d.kill === true) out.push(`kill on${old}`);
   else if (d.kill !== false) out.push("kill not stated");
   const halt = obj(d.halt);
-  if (halt?.active === true) out.push("halt hit");
+  if (halt?.active === true) out.push(`halt hit${old}`);
   else if (halt?.active !== false) out.push("halt not stated");
   // the operator halt (2026-10-07): buys stopped by hand
   const oh = obj(d.operator_halt);
   const ohUntil = Date.parse(String(oh?.until ?? ""));
-  if (oh && (oh.active === true || (Number.isFinite(ohUntil) && ohUntil > o.now))) out.push("operator halt");
+  if (oh && (oh.active === true || (Number.isFinite(ohUntil) && ohUntil > o.now))) out.push(`operator halt${old}`);
   if (d.enabled === false) out.push("trading disabled");
   else if (d.enabled !== true) out.push("trading not stated");
   if (d.paper_only === true) out.push("paper only");
   const b = obj(d.daily_budget);
   if (b && b.readable === false) out.push("budget unreadable");
   else if (b && ((share(b) ?? 0) >= 0.8 || (num(b.remaining) !== null && num(b.remaining)! <= 0))) out.push("budget ≥ 80%");
-  if ((share(obj(d.drawdown)) ?? 0) >= 0.8) out.push("drawdown ≥ 80%");
+  if (drawdownMissing(d)) out.push("drawdown not measured");
+  else if ((share(obj(d.drawdown)) ?? 0) >= 0.8) out.push("drawdown ≥ 80%");
+  if (settlementPassFailed(d)) out.push("settlement check failed");
   if ((share(obj(d.daily_loss)) ?? 0) >= 0.8) out.push("daily loss ≥ 80%");
   const last = obj(d.last_tick);
   const at = str(last?.at);

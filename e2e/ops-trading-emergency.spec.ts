@@ -26,13 +26,13 @@ const json = (status: number, body: unknown) => ({ status, contentType: "applica
 type Obj = Record<string, unknown>;
 const HALT_SERVED = { operator_halt: { until: null, set_at: null } };
 
-// THE TIME A KILL OR HALT RUNS TO is printed by whenShort(): "14:55" when it
-// ends on the viewer's today, "Oct 13 00:15" when it ends on another day —
+// THE TIME A KILL OR HALT RUNS TO is printed by whenShort(): "07:55 PT" when it
+// ends today (the site's zone, America/Los_Angeles), "Oct 13 00:15 PT" when it ends on another day —
 // a bare "00:15" late at night would read as a time already past. So a
 // test of that text pins the wall clock (page and fixtures alike) and the
 // zone; on the run's own clock it went red every night after 23:05.
-const MIDDAY = Date.parse("2026-10-12T14:00:00Z");
-const NEAR_MIDNIGHT = Date.parse("2026-10-12T23:20:00Z");
+const MIDDAY = Date.parse("2026-10-12T14:00:00Z");                      // 07:00 PT
+const NEAR_MIDNIGHT = Date.parse("2026-10-13T06:20:00Z");
 async function pinClock(page: Page, ms: number) {
   pinFixtureClock(ms);
   await page.clock.setFixedTime(ms);
@@ -77,8 +77,9 @@ test.describe("KILL and HALT", () => {
 
   test("one press sends nothing; a second within 5 s sends {minutes:60} with the token; the answer is said", async ({ page }) => {
     await page.clock.install();
-    await open(page, () => qaStatusWithCareful(HALT_SERVED), { fakeClock: true });
-    const sent = await capture(page, "trading-kill", () => ({ status: 200, body: { killed: true, kill_until: at(60) } }));
+    let killed = false;
+    await open(page, () => qaStatusWithCareful({ ...HALT_SERVED, kill: killed, kill_until: killed ? at(60) : null }), { fakeClock: true });
+    const sent = await capture(page, "trading-kill", () => { killed = true; return { status: 200, body: { killed: true, kill_until: at(60) } }; });
     const menu = await controls(page);
     const kill = menu.getByTestId("menu-emergency-kill");
     await expect(kill).toHaveText("KILL");
@@ -111,8 +112,9 @@ test.describe("KILL and HALT", () => {
   });
 
   test("the duration: until the end of the trading day, and 24 hours", async ({ page }) => {
-    await open(page, () => qaStatusWithCareful(HALT_SERVED));
-    const sent = await capture(page, "trading-halt", () => ({ status: 200, body: { until: at(840) } }));
+    let halted = false;
+    await open(page, () => qaStatusWithCareful(halted ? { operator_halt: { until: at(840), set_at: at(0) } } : HALT_SERVED));
+    const sent = await capture(page, "trading-halt", () => { halted = true; return { status: 200, body: { until: at(840) } }; });
     const menu = await controls(page);
     await menu.getByTestId("menu-emergency-dur-today").click();
     await expect(menu.getByTestId("menu-emergency-dur-today")).toHaveAttribute("data-checked", "true");
@@ -160,7 +162,7 @@ test.describe("KILL and HALT", () => {
       : { until: at(55), set_at: at(-5) } }));
     const lifts = await capture(page, "trading-halt-lift", () => { lifted = true; return { status: 200, body: { lifted: true } }; });
     const pill = page.getByTestId("rail-halt");
-    await expect(pill).toContainText("ACTIVE · until 14:55");
+    await expect(pill).toContainText("ACTIVE · until 07:55 PT");
     await expect(pill).toHaveAttribute("data-state", "bad");
     await expect(page.getByTestId("rail-trading")).toContainText("HALTED");
     const safety = page.getByTestId("ops-safety");
@@ -186,7 +188,7 @@ test.describe("KILL and HALT", () => {
     await pinClock(page, MIDDAY);
     await open(page, () => qaStatusWithCareful({ ...HALT_SERVED, kill: true, kill_until: at(42) }));
     const pill = page.getByTestId("rail-kill");
-    await expect(pill).toContainText("ACTIVE · until 14:42");
+    await expect(pill).toContainText("ACTIVE · until 07:42 PT");
     await expect(pill).toHaveAttribute("data-state", "bad");
     const safety = page.getByTestId("ops-safety");
     await expect(safety.getByTestId("emergency-kill")).toBeVisible();
@@ -207,19 +209,20 @@ test.describe("KILL and HALT", () => {
     let untilMin = 55;                                   // 00:15, tomorrow
     await open(page, () => qaStatusWithCareful({ operator_halt: { until: at(untilMin), set_at: at(-5) },
       kill: true, kill_until: at(untilMin) }));
-    await expect(page.getByTestId("rail-halt")).toContainText("ACTIVE · until Oct 13 00:15");
-    await expect(page.getByTestId("rail-kill")).toContainText("ACTIVE · until Oct 13 00:15");
+    await expect(page.getByTestId("rail-halt")).toContainText("ACTIVE · until Oct 13 00:15 PT");
+    await expect(page.getByTestId("rail-kill")).toContainText("ACTIVE · until Oct 13 00:15 PT");
     untilMin = 35;                                       // 23:55, today
     await page.reload();
     await hydrated(page);
     await page.locator("#watch-token").fill(TOKEN);
-    await expect(page.getByTestId("rail-halt")).toContainText(/ACTIVE · until 23:55$/);
-    await expect(page.getByTestId("rail-kill")).toContainText(/ACTIVE · until 23:55$/);
+    await expect(page.getByTestId("rail-halt")).toContainText(/ACTIVE · until 23:55 PT$/);
+    await expect(page.getByTestId("rail-kill")).toContainText(/ACTIVE · until 23:55 PT$/);
   });
 
   test("keyboard: Enter arms, Enter again sends", async ({ page }) => {
-    await open(page, () => qaStatusWithCareful(HALT_SERVED));
-    const sent = await capture(page, "trading-kill", () => ({ status: 200, body: { kill_until: at(60) } }));
+    let killed = false;
+    await open(page, () => qaStatusWithCareful({ ...HALT_SERVED, kill: killed, kill_until: killed ? at(60) : null }));
+    const sent = await capture(page, "trading-kill", () => { killed = true; return { status: 200, body: { kill_until: at(60) } }; });
     const menu = await controls(page);
     const kill = menu.getByTestId("menu-emergency-kill");
     await kill.focus();

@@ -8,9 +8,11 @@
 // book, the candidates and the ledger are read from here
 // (useSectionReads), never for a plane that refused or is not ready.
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { attention, holdInForce, type ReadState, safetyTriggers } from "../../lib/consoleModel";
+import { STATUS_OLD_MS, attention, holdInForce, type ReadState, safetyTriggers } from "../../lib/consoleModel";
+import { serverNow } from "../../lib/consoleTime";
 import { TradingKillLift } from "../TradingKillLift";
 import { liveTotals } from "../../lib/tradingConsole";
+import { accountUnread } from "../TradingBook";
 import { Freshness, ago } from "./primitives";
 import { CollapseAllControls, CollapseProvider } from "./collapse";
 import { SortProvider, useTableSort } from "./sorting";
@@ -46,6 +48,11 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   const reads = useSectionReads(token);
   const { route, go, replaceParams } = useHashRoute();
   const view = route.view;
+  // THE STATUS IS READ AGAINST THE BACKEND'S OWN CLOCK (2026-12-22): `srv`
+  // for the ages of what it carries, `now` (this device's) for how long ago
+  // this page read something, and for what KILL and HALT send
+  const srv = serverNow(d.generated_at, statusAt, now);
+  const unread = now - statusAt > STATUS_OLD_MS;
 
   // ---- UI state that outlives every refresh and every view switch
   // THE CANDIDATES' SORT rides in the hash (deep links) and is remembered
@@ -99,7 +106,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   const candidates = reads.candidates.last?.data ?? null;
   const ledger = reads.ledger.last?.data ?? null;
 
-  const nowBucket = Math.floor(now / 30_000);
+  const nowBucket = Math.floor(srv / 30_000);
   const items = useMemo(() => attention({
     status: d, statusRead: asReadState(statusRead),
     statusAgeMs: statusStale ? now - statusAt : null,
@@ -125,10 +132,10 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   const readsFailed = ([["candidates", reads.candidates.read], ["book", reads.book.read], ["ledger", reads.ledger.read]] as const)
     .filter(([, r]) => r.kind === "error" || r.kind === "refused" || r.kind === "not_ready").map(([n]) => n);
   const safety = safetyTriggers(d, {
-    now, statusFailed: statusRead.kind === "error" || statusRead.kind === "not_ready" || statusRead.kind === "refused",
+    now: srv, unread, statusFailed: statusRead.kind === "error" || statusRead.kind === "not_ready" || statusRead.kind === "refused",
     statusStale, readsFailed: [...readsFailed],
   });
-  const emergency = useEmergencyMemory(statusAt);
+  const emergency = useEmergencyMemory(statusAt, d, srv);
   const { setSaid } = emergency;
   // "KILL set — until 17:45" is over once the kill is lifted
   const onKillLift = (o: Outcome) => {
@@ -140,7 +147,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   // scroll away on a phone, and an emergency is when it is open
   const controls = (
     <>
-      <EmergencyControls idp="menu-" d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} />
+      <EmergencyControls idp="menu-" d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} unread={unread} />
       <TradingKillLift idp="menu-" token={token} onDone={onKillLift} active={d.kill === true} memory={emergency.lift} />
       <div className="flex items-center justify-between gap-3">
         <StopHowTo idp="menu-" />
@@ -154,13 +161,13 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
 
   const counts = {
     trading: candidates ? String(candidates.rows.length) : undefined,
-    portfolio: book ? String(book.positions.length + book.orders.length) : undefined,
+    portfolio: book && !accountUnread(book) ? String(book.positions.length + book.orders.length) : undefined,
     trades: ledger ? String(reads.ledger.rows.length) : undefined,
   };
 
   // WHY NOTHING IS PLACED, in words on every view (a phone has no hover).
   // Not while the status itself is unread: that is said above instead.
-  const hold = statusStale || d.paper_only === true ? null : holdInForce(d, now);
+  const hold = statusStale || d.paper_only === true ? null : holdInForce(d, srv);
 
   const statusFresh = (
     <Freshness testid="fresh-status" at={statusAt} now={now} cadenceMs={15_000}
@@ -170,7 +177,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   return (
     <div data-testid="ops-console" data-stale={statusStale || undefined}>
       <div className="sticky top-[var(--topbar-h,48px)] z-40">
-        <OperatorStatusBar d={d} now={now} unread={now - statusAt > 45_000} attention={items} freshness={statusFresh} controls={controls} />
+        <OperatorStatusBar d={d} now={srv} unread={unread} attention={items} freshness={statusFresh} controls={controls} />
       </div>
       <div className="border-b border-tc-line bg-tc-app">
         <div className="mx-auto flex max-w-[1760px] flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-6">
@@ -217,7 +224,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
         <CollapseProvider view={view}>
         <div className="-mt-1 mb-2 flex justify-end"><CollapseAllControls /></div>
         {view === "overview" && (
-          <Overview d={d} now={now} token={token} reads={reads} attention={items}
+          <Overview d={d} now={now} srv={srv} unread={unread} token={token} reads={reads} attention={items}
             bumpStatus={bumpStatus} go={go} statusStale={statusStale} statusAt={statusAt} safety={safety}
             emergency={emergency} onKillLift={onKillLift} />
         )}
@@ -240,7 +247,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
             statusDailyLimit={numOrNull((d.daily_loss as Obj | undefined)?.limit)} />
         )}
         {view === "model" && <ModelView d={d} now={now} token={token} />}
-        {view === "system" && <SystemView d={d} now={now} candidates={candidates} go={go} />}
+        {view === "system" && <SystemView d={d} now={srv} candidates={candidates} go={go} />}
         </CollapseProvider>
 
         <p className="mt-8 font-mono text-[10.5px] text-ink-faint">

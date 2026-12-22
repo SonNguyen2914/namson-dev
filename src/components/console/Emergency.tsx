@@ -33,7 +33,11 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (isObj(v) ? v : null);
 export type Action = "kill" | "halt";
 type Dur = "hour" | "today" | "day";
-export interface Outcome { ok: boolean; text: string }
+export interface Outcome {
+  ok: boolean; text: string;
+  /** a stop the backend named an end for: which one, and until when */
+  stop?: { action: Action; until: string };
+}
 /** the answer and the "no halt here" finding, held ABOVE the controls: the
  *  controls move between the Safety panel and the rail's menu as the
  *  status changes, and the answer must not vanish with the move */
@@ -53,6 +57,8 @@ export interface EmergencyMemory {
   lift: LiftMemory;
 }
 type Flight = Action | "halt-lift" | "kill-lift";
+/** the last answer, when it came, and whether a later status showed its stop */
+export interface Said extends Outcome { at: number; seen: boolean }
 interface Ask { asking: boolean; setAsking: (b: boolean) => void }
 /** the kill lift's question, its send and its answer (../TradingKillLift) */
 export interface LiftMemory extends Ask {
@@ -61,8 +67,13 @@ export interface LiftMemory extends Ask {
 }
 
 /** The one memory, held by ConsoleApp above both copies. */
-export function useEmergencyMemory(statusAt: number): EmergencyMemory {
-  const [said, setSaid] = useState<Outcome | null>(null);
+export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): EmergencyMemory {
+  const [last, setLast] = useState<Said | null>(null);
+  const setSaid = (o: Outcome | null) => setLast(o ? { ...o, at: Date.now(), seen: false } : null);
+  if (last?.stop && !last.seen && statusAt > last.at && stopInForce(last.stop.action, d, serverMs) === true) {
+    setLast({ ...last, seen: true });
+  }
+  const said = answerNow(last, d, statusAt, serverMs);
   const [lifted, setLifted] = useState<Outcome | null>(null);
   // A 404 ON THE HALT LASTS ONLY UNTIL THE NEXT GOOD STATUS READ: HALT must
   // come back with the app
@@ -118,7 +129,7 @@ export function operatorHalt(d: Obj, now: number): { served: boolean; active: bo
   return { served: true, active, until };
 }
 
-const CHECK = (name: string) => `If the first pill at the top does not turn to ${name === "KILL" ? "KILLED" : "HALTED"}, press again.`;
+const CHECK = (name: string) => `If the first pill at the top does not turn to ${name === "KILL" ? "KILL SET or KILLED" : "HALTED"}, press again.`;
 
 const offlineWords = (what: string) => `${what} NOT SENT: the trading app is offline, so nothing was changed. An order already resting on Kalshi stays there. Press again when the app is back.`;
 
@@ -130,6 +141,27 @@ function describeLiftFailure(status: number, body: unknown): string {
   if (status === 403) return "Halt lift refused: token rejected.";
   const b = obj(body) ?? {};
   return `Halt lift not confirmed: ${status === 504 ? "no answer in time" : `HTTP ${status}${typeof b.detail === "string" ? ` — ${b.detail}` : ""}`}. The status is read again.`;
+}
+
+/** WHAT IS STILL TRUE OF THE LAST ANSWER (2026-12-22). "KILL set — until
+ *  14:42" is said only while it is: not past its end, and not once a status
+ *  read made after the answer says otherwise. If that read had shown the stop
+ *  before, it is over and nothing is said; if no read ever showed it, that is
+ *  said, because a stop that never took is not one that ended. */
+export function answerNow(said: Said | null, d: Obj, statusAt: number, serverMs: number): Outcome | null {
+  if (!said || !said.ok || !said.stop) return said;
+  const { action, until } = said.stop;
+  if (Date.parse(until) <= serverMs) return null;
+  if (statusAt <= said.at || stopInForce(action, d, serverMs) !== false) return said;
+  if (said.seen) return null;
+  const NAME = action === "kill" ? "KILL" : "HALT";
+  return { ok: false, text: `${NAME} NOT CONFIRMED: the app answered that it was set, but the newest status does not show it. ${CHECK(NAME)}` };
+}
+/** is the operator's stop in force, by this status? null = it does not say */
+function stopInForce(action: Action, d: Obj, serverMs: number): boolean | null {
+  if (action === "kill") return d.kill === true ? true : d.kill === false ? false : null;
+  const h = operatorHalt(d, serverMs);
+  return h.served ? h.active : null;
 }
 
 /** what an answer says, in plain words. Exported for tests. */
@@ -144,7 +176,7 @@ export function describeEmergency(action: Action, status: number, body: unknown)
     if (b.ok === false || !until) {
       return { ok: false, text: `${NAME} NOT CONFIRMED: an answer came back (HTTP ${status}) but it named no end time. ${CHECK(NAME)}` };
     }
-    return { ok: true, text: `${NAME} set — until ${when(until, true)}. ${action === "kill"
+    return { ok: true, stop: { action, until }, text: `${NAME} set — until ${when(until, true)}. ${action === "kill"
       ? "The trader's next tick cancels its resting orders and places nothing."
       : "The trader's next tick cancels its resting buys; no new buy goes out."}` };
   }
@@ -278,7 +310,9 @@ function HaltLift({ token, onDone, memory, idp }: {
 }
 
 /** KILL and HALT with their duration, their answers and the halt's lift */
-export function EmergencyControls({ d, token, onDone, now, memory, idp = "" }: {
+export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unread = false }: {
+  /** the last good status read is over 45 s old: words only, no control */
+  unread?: boolean;
   /** what this copy's ids start with: "" in the Safety panel, "menu-" in
    *  the rail's menu, so no id is on the page twice */
   idp?: string;
@@ -346,7 +380,7 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "" }: {
       </div>
       {halt.active && (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
-          <span data-testid={`${idp}emergency-halt-active`} className="text-neg">■ HALT ACTIVE{halt.until ? ` · until ${when(halt.until, true)}` : ""}</span>
+          <span data-testid={`${idp}emergency-halt-active`} className="text-neg">■ HALT ACTIVE{halt.until ? ` · until ${when(halt.until, true)}` : ""}{unread ? " (old)" : ""}</span>
           <HaltLift token={token} memory={memory} idp={idp} onDone={(o) => { setSaid(o); onDone(); }} />
         </div>
       )}
