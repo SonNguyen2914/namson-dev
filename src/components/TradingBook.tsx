@@ -40,6 +40,7 @@ import {
 } from "../lib/tradingConsole";
 import { Info } from "./console/primitives";
 import { saysBackendOffline } from "../lib/backendOffline";
+import { SEND_MS } from "../lib/consoleSend";
 import { when } from "../lib/consoleTime";
 import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
@@ -472,6 +473,7 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
           ...(e.action === "handover" ? secondFactorHeader(secret) : {}) },
         body: JSON.stringify({ action: e.action, ticker: e.ticker,
                                side: e.side, contracts: n }),
+        signal: AbortSignal.timeout(SEND_MS),
       });
       let body: unknown = null;
       try { body = await r.json(); } catch {

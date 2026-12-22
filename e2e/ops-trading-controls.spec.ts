@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { hydrated, view } from "./operator-console";
 import { at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
+import { SEND_MS } from "../src/lib/consoleSend";
 
 // THE CONTROLS THEMSELVES (2026-12-22, for the owner's yes): KILL and HALT
 // without a status, 24 hours first and 44 px tall; a lift's question that
@@ -173,4 +174,35 @@ test.describe("a lift's question lapses (M6)", () => {
     await expect(page.getByTestId("kill-lift-confirm")).toHaveCount(0);
     await expect(page.getByTestId("halt-lift-confirm")).toBeVisible();
   });
+});
+
+test("no send waits for ever: lifts, a hand-over and a switch give up after 20 seconds (M7)", async ({ page }) => {
+  // AbortSignal.timeout runs on the browser's own clock: shortened here, and
+  // the length each send asked for is checked
+  await page.addInitScript(() => {
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    const asked: number[] = [];
+    (window as unknown as { asked: number[] }).asked = asked;
+    AbortSignal.timeout = (ms: number) => { asked.push(ms); return real(300); };
+  });
+  await type(page, () => ({ body: st({ kill: true, kill_until: at(300), operator_halt: { until: at(300), set_at: at(-5) } }) }));
+  for (const n of ["kill-lift", "halt-lift", "handover", "careful"]) {
+    await page.route(`**/api/ops/trading-${n}`, () => { /* never answered */ });
+  }
+  await page.getByTestId("halt-lift").click();
+  await page.getByTestId("halt-lift-confirm").click();
+  await expect(page.getByTestId("emergency-result")).toContainText("Lift not confirmed");
+  await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
+  await page.getByTestId("kill-lift-confirm").click();
+  await expect(page.getByTestId("kill-lift-result")).toContainText("Lift not confirmed");
+  await view(page, "#portfolio");
+  await page.getByTestId("hand-over").first().click();
+  await page.getByTestId("book-confirm").click();
+  await expect(page.getByTestId("book-outcome")).toContainText("no answer came back");
+  await view(page, "#model");
+  await page.getByTestId("careful-comp").first().click();
+  await expect(page.getByTestId("careful-said")).toContainText("may or may not have changed");
+  await expect(page.getByTestId("careful-comp").first()).toBeEnabled();
+  expect(await page.evaluate(() => (window as unknown as { asked: number[] }).asked)).toEqual([SEND_MS, SEND_MS, SEND_MS, SEND_MS]);
+  expect(SEND_MS).toBe(20_000);
 });

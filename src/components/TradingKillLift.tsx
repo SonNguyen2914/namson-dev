@@ -14,6 +14,7 @@
 // answer is said in plain words; `onDone` asks the page to read the
 // status again at once.
 import { saysBackendOffline } from "../lib/backendOffline";
+import { SEND_MS } from "../lib/consoleSend";
 import { when } from "../lib/consoleTime";
 import type { LiftMemory } from "./console/Emergency";
 import { Info } from "./console/primitives";
@@ -107,6 +108,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
       const r = await fetch("/api/ops/trading-kill-lift", {
         method: "POST", cache: "no-store",
         headers: { "x-admin-token": token, ...secondFactorHeader(secret) },
+        signal: AbortSignal.timeout(SEND_MS),
       });
       let body: unknown = null;
       try { body = await r.json(); } catch {

@@ -26,6 +26,7 @@
 import { useEffect, useRef, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
+import { SEND_MS } from "../../lib/consoleSend";
 import { PENDING_HALT_WORDS, killUnread, pendingStop, shorterWords } from "../../lib/consoleModel";
 import { LIFT_UNSURE, liftUnsure } from "../TradingKillLift";
 import { Info, when, whenShort } from "./primitives";
@@ -160,8 +161,6 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
 const ARM_MS = 5_000;
 /** a lift's "Confirm lift" stays on screen this long */
 const ASK_MS = 15_000;
-/** longer than the proxy's own 15 s, so its answer is the one that is read */
-const SEND_MS = 20_000;
 
 /** minutes until the trading day ends, 1..1440; null when not sent */
 export function minutesToDayEnd(d: Obj, now: number): number | null {
@@ -380,7 +379,8 @@ function HaltLift({ token, onDone, memory, idp }: {
     let o: Outcome;
     try {
       const r = await fetch("/api/ops/trading-halt-lift", { method: "POST", cache: "no-store",
-        headers: { "x-admin-token": token, ...secondFactorHeader(secret) } });
+        headers: { "x-admin-token": token, ...secondFactorHeader(secret) },
+        signal: AbortSignal.timeout(SEND_MS) });
       let body: unknown = null;
       try { body = await r.json(); } catch {
         /* SWALLOWED(emergency:lift-body-parse) — registered in
