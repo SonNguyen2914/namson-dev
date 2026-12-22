@@ -18,6 +18,7 @@ import { TZ } from "../../../lib/matchday";
 import { failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
 
 import { RouteProgress, TopBar } from "../../../components/chrome";
+import { CrestImage } from "../../../components/CrestImage";
 import { Eyebrow, Reveal } from "../../../components/ui";
 import { ScoreAnnouncer } from "../../../components/ScoreAnnouncer";
 import MarketVsRead, { type MarketVsReadData }
@@ -118,7 +119,7 @@ function TeamRow({ s, goals, live }: {
   return (
     <div className="flex items-center gap-3">
       {s?.crest
-        ? <img src={s.crest} alt="" className="h-7 w-7 shrink-0" />
+        ? <CrestImage src={s.crest} size={28} eager />
         : <div className="h-7 w-7 shrink-0 rounded-full border border-line" />}
       <span className="min-w-0 flex-1 truncate text-base text-ink-hi">
         {s?.name ?? "—"}

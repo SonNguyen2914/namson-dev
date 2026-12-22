@@ -130,6 +130,17 @@ test("P7: ESPN crests are drawn through the one component", () => {
   }
 });
 
+// 2026-12-21: the friendly match page drew its two crests with a bare
+// <img> (no width/height, eager). Pages are read too, for `.crest`.
+test("P7: no page draws an ESPN crest with a bare <img>", () => {
+  const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true })
+    .flatMap((e) => e.isDirectory() ? walk(join(d, e.name))
+      : e.name.endsWith(".tsx") ? [join(d, e.name)] : []);
+  for (const f of walk(join(__dirname, "..", "src", "pages"))) {
+    expect(readFileSync(f, "utf8"), f).not.toMatch(/<img[^>]*\.crest\b/);
+  }
+});
+
 test("P2: the World Cup watermark is drawn, and is under 60 KB",
   async ({ page }) => {
     await page.goto("/trivela/wc26");
