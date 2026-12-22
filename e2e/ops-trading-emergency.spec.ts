@@ -83,6 +83,7 @@ test.describe("KILL and HALT", () => {
     const menu = await controls(page);
     const kill = menu.getByTestId("menu-emergency-kill");
     await expect(kill).toHaveText("KILL");
+    await menu.getByTestId("menu-emergency-dur-hour").click();
     await kill.click();
     await expect(kill).toHaveText("Confirm KILL · 5");
     await page.clock.runFor(1_100);

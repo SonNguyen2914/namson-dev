@@ -58,7 +58,7 @@ test.describe("the stops do not wait for the status (H6)", () => {
         await b.click();
         await expect(page.getByTestId("emergency-result")).toContainText(`${name.toUpperCase()} set — until`);
         expect(sent).toHaveLength(1);
-        expect(sent[0].body).toEqual({ minutes: 60 });
+        expect(sent[0].body).toEqual({ minutes: 1440 });
         expect(sent[0].headers["x-admin-token"]).toBe(TOKEN);
         expect(sent[0].headers["x-trading-operator-secret"]).toBeUndefined();
       }
@@ -112,4 +112,23 @@ test.describe("the stops do not wait for the status (H6)", () => {
     await expect(page.getByTestId("stops-only")).toHaveCount(0);
     await expect(page.getByText("KILL NOT CONFIRMED")).toHaveCount(0);
   });
+});
+
+test("24 hours is chosen first, and every control is at least 44 px (M2)", async ({ page }) => {
+  await type(page, () => ({ body: st({ kill: true, kill_until: at(300), operator_halt: { until: at(300), set_at: at(-5) } }) }));
+  const sent = await capture(page, "trading-kill", () => ({ body: { ok: true, until: at(1440) } }));
+  await page.getByTestId("rail-controls").locator("summary").click();
+  await expect(page.getByTestId("menu-emergency-dur-day")).toHaveAttribute("data-checked", "true");
+  await page.getByTestId("menu-halt-lift").click();
+  await page.getByTestId("menu-kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
+  for (const id of ["emergency-kill", "emergency-halt", "emergency-dur-hour", "emergency-dur-today", "emergency-dur-day",
+    "halt-lift-confirm", "kill-lift-confirm", "kill-lift-cancel"]) {
+    const b = (await page.getByTestId(`menu-${id}`).boundingBox())!;
+    expect(b.height, id).toBeGreaterThanOrEqual(44);
+    expect(b.width, id).toBeGreaterThanOrEqual(44);
+  }
+  await page.getByTestId("menu-emergency-kill").click();
+  await page.getByTestId("menu-emergency-kill").click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0].body).toEqual({ minutes: 1440 });
 });

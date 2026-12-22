@@ -15,8 +15,9 @@
 // TWO PRESSES, IN THE PAGE (never window.confirm): the first press arms the
 // button — "Confirm KILL · 5" counting down — and a second press within
 // five seconds sends; otherwise it disarms. The duration is chosen first:
-// one hour, until the end of the trading day (from the status route's
-// `trading_day.ends_at`, America/Los_Angeles), or 24 hours.
+// 24 hours unless another is chosen (2026-12-22), one hour, or
+// until the end of the trading day (from the status route's
+// `trading_day.ends_at`, America/Los_Angeles).
 //
 // NEVER A SILENT NO-OP: every answer is said — the backend's "until", a
 // refusal, a missing token, a timeout — and a backend without the halt
@@ -102,7 +103,7 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
   // come back with the app
   const [haltMissingAt, setHaltMissingAt] = useState<number | null>(null);
   const [armed, setArmed] = useState<{ action: Action; at: number } | null>(null);
-  const [dur, setDur] = useState<Dur>("hour");
+  const [dur, setDur] = useState<Dur>("day");
   const [askHalt, setAskHalt] = useState(false);
   const [askKill, setAskKill] = useState(false);
   const [pending, setPending] = useState<ReadonlySet<Flight>>(() => new Set());
@@ -279,7 +280,9 @@ export function describeEmergency(action: Action, status: number, body: unknown)
   return { ok: false, text: unsure(NAME, status === 504 ? "no answer in time" : `the app answered with error ${status}`) };
 }
 
-const RED = "rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40";
+/** a real 44 px target, not only a wider hit area around a small one */
+const TALL = "min-h-11 min-w-11";
+const RED = "min-h-11 min-w-16 rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40";
 
 function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid, memory }: {
   memory: EmergencyMemory;
@@ -371,18 +374,18 @@ function HaltLift({ token, onDone, memory, idp }: {
   };
   return !asking ? (
     <button type="button" data-testid={`${idp}halt-lift`} onClick={() => setAsking(true)}
-      className="rounded-md border border-warn/60 px-2.5 py-1 text-[12.5px] text-warn outline-none hover:bg-warn/10 focus-visible:ring-2 focus-visible:ring-accent">
+      className={`${TALL} rounded-md border border-warn/60 px-2.5 py-1 text-[12.5px] text-warn outline-none hover:bg-warn/10 focus-visible:ring-2 focus-visible:ring-accent`}>
       Lift operator halt
     </button>
   ) : (
     <span className="inline-flex flex-wrap items-center gap-2">
       <span className="text-[12.5px] text-ink-hi">Lift the operator halt?</span>
       <button type="button" data-testid={`${idp}halt-lift-confirm`} disabled={busy} onClick={() => void lift()}
-        className="rounded-md border border-warn/60 bg-warn/10 px-2.5 py-1 text-[12.5px] font-medium text-warn outline-none hover:bg-warn/20 focus-visible:ring-2 focus-visible:ring-accent">
+        className={`${TALL} rounded-md border border-warn/60 bg-warn/10 px-2.5 py-1 text-[12.5px] font-medium text-warn outline-none hover:bg-warn/20 focus-visible:ring-2 focus-visible:ring-accent`}>
         {busy ? "Sending…" : "Confirm lift"}
       </button>
       <button type="button" disabled={busy} onClick={() => setAsking(false)}
-        className="rounded-md border border-tc-line-strong px-2.5 py-1 text-[12.5px] text-ink-mid outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
+        className={`${TALL} rounded-md border border-tc-line-strong px-2.5 py-1 text-[12.5px] text-ink-mid outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent`}>
         Cancel
       </button>
     </span>
@@ -433,7 +436,7 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
             // as too small): the radio is visually hidden, still focused and
             // read; the label wears the choice and the focus ring
             <label key={k} data-testid={`${idp}emergency-dur-${k}`} data-checked={dur === k || undefined}
-              className={`relative flex cursor-pointer items-center rounded-md border px-2 py-0.5 text-[11.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
+              className={`relative flex min-h-11 cursor-pointer items-center rounded-md border px-2 py-0.5 text-[11.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
               dur === k ? "border-accent/60 text-ink-hi" : "border-tc-line text-ink-mid"} ${ok ? "" : "cursor-not-allowed opacity-40"}`}>
               <input type="radio" name={`${idp}emergency-duration`} value={k}
                 checked={dur === k} disabled={!ok} onChange={() => setDur(k)}

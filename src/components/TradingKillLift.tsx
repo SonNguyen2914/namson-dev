@@ -83,7 +83,7 @@ export function describeLift(status: number, body: unknown, recorded = false): O
   return { ok: false, text: `Lift failed: ${why}.` };
 }
 
-const BTN = "whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
+const BTN = "min-h-11 min-w-11 whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
 
 export function TradingKillLift({ token, onDone, active = false, memory, idp = "" }: {
   token: string; onDone: (o: Outcome) => void;
