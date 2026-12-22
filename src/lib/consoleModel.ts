@@ -339,6 +339,28 @@ export const KILL_WAIT_WORDS = "The kill is set, but the newest tick has not car
 export const KILL_OFF_WORDS = "A kill is set and trading is switched off, so nothing is placed."
   + " No tick reports KILLED while trading is off.";
 
+/** A STOP THAT IS NOT SAVED YET (backend `pending_stops`, 2026-12-22): the
+ *  pill has turned, but only the app process that took the press knows of it.
+ *  `outlasted`: a longer, recorded one holds as well, so a restart forgets
+ *  only the shorter. null when none waits, or on a backend that sends no
+ *  such field. */
+export function pendingStop(d: Obj, kind: "kill" | "halt"): { until: string | null; outlasted: boolean } | null {
+  const p = obj(obj(d.pending_stops)?.[kind]);
+  if (!p) return null;
+  const until = str(p.until);
+  const held = kind === "kill" ? str(d.kill_until) : str(obj(d.operator_halt)?.until);
+  return { until, outlasted: until !== null && held !== null && Date.parse(held) > Date.parse(until) };
+}
+export const PENDING_WORDS = "Holds in this app process only: not recorded yet. A restart forgets it.";
+export const PENDING_SHORTER_WORDS = "A longer one is recorded and holds; a shorter one pressed here is not recorded yet.";
+export const PENDING_HALT_WORDS = "While it cannot be saved, every trader order is withdrawn, protective sells too.";
+/** what to read about a stop that waits for its row, or null */
+export function pendingWords(d: Obj, kind: "kill" | "halt"): string | null {
+  const p = pendingStop(d, kind);
+  if (!p) return null;
+  return (p.outlasted ? PENDING_SHORTER_WORDS : PENDING_WORDS) + (kind === "halt" ? ` ${PENDING_HALT_WORDS}` : "");
+}
+
 /** past this the last good status read no longer says what is true now */
 export const STATUS_OLD_MS = 45_000;
 
@@ -521,8 +543,11 @@ export function attention(i: AttentionInput): AttentionItem[] {
         title: `Stopped to be safe: the kill switch could not be read${old}`, detail: KILL_UNREAD_WORDS,
         link: { view: "overview", params: { focus: "safety" } } });
     } else if (d.kill === true) {
-      push({ id: "kill", severity: "critical", subsystem: "safety", title: `Kill switch active${old}`,
-        detail: typeof d.kill_until === "string" ? "TRADING_KILL or an operator kill · ends" : "TRADING_KILL or an operator kill · no end time sent",
+      // the detail is cut to one line on a phone: the title says it too
+      const waits = pendingWords(d, "kill");
+      push({ id: "kill", severity: "critical", subsystem: "safety",
+        title: `Kill switch active${waits && !pendingStop(d, "kill")!.outlasted ? ", not recorded yet" : ""}${old}`,
+        detail: (waits ? `${waits} ` : "") + (typeof d.kill_until === "string" ? "TRADING_KILL or an operator kill · ends" : "TRADING_KILL or an operator kill · no end time sent"),
         at: str(d.kill_until), link: { view: "overview", params: { focus: "safety" } } });
     }
     // KILLED, AND STILL ORDERS (2026-12-22): counted at the last account
@@ -539,9 +564,12 @@ export function attention(i: AttentionInput): AttentionItem[] {
     const oh = obj(d.operator_halt);
     const ohUntil = str(oh?.until);
     if (oh && (oh.active === true || (ohUntil !== null && Date.parse(ohUntil) > i.now))) {
+      const waits = pendingWords(d, "halt");
       push({ id: "operator-halt", severity: "critical", subsystem: "safety",
-        title: `Operator halt active${ohUntil ? ` until ${whenShort(ohUntil, i.now)}` : ""}: no new buys${old}`,
-        detail: "Resting buys are cancelled, positions are held, protective sells continue.",
+        title: `Operator halt active${ohUntil ? ` until ${whenShort(ohUntil, i.now)}` : ""}${
+          waits && !pendingStop(d, "halt")!.outlasted ? ", not recorded yet" : ""}: no new buys${old}`,
+        detail: waits ? `${waits} Positions are held.`
+          : "Resting buys are cancelled, positions are held, protective sells continue.",
         link: { view: "overview", params: { focus: "safety" } } });
     }
     const halt = obj(d.halt);

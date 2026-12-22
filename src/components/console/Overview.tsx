@@ -8,7 +8,7 @@
 import type { ReactNode } from "react";
 import {
   BADGES, DRAWDOWN_FIRST, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, type AttentionItem, type Severity,
-  drawdownMissing, holdInForce, killObeyed, killUnread, tickSummary,
+  drawdownMissing, holdInForce, killObeyed, killUnread, pendingWords, tickSummary,
 } from "../../lib/consoleModel";
 import { compLabel, isObj, liveTotals, num, str } from "../../lib/tradingConsole";
 import { TradingKillLift } from "../TradingKillLift";
@@ -74,7 +74,7 @@ export function StopHowTo({ idp = "" }: { idp?: string }) {
         <span className="mt-1.5 block text-ink-low">
           This console places nothing. It changes these things: KILL (an operator kill for a chosen time: every
           resting agent order cancelled, nothing placed) and HALT (an operator halt: no new buys, protective sells
-          continue), each lifted early by its own lift; which of your positions the trader may manage (a take-back
+          continue (if the halt cannot be saved, protective sells are withdrawn too)), each lifted early by its own lift; which of your positions the trader may manage (a take-back
           also cancels the trader&apos;s own resting orders on that market, on its next tick); and the careful
           strategy&apos;s per-competition switch (off = paper only for that strategy; it does NOT stop Picker or signal
           bets: use HALT or KILL for those). It cannot lift TRADING_KILL on Railway.
@@ -104,6 +104,7 @@ export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, 
   const loud = stopped && !unread;
   const old = unread ? " (old)" : "";
   const hold = d.paper_only === true ? null : holdInForce(d, srv);
+  const killWaits = killed ? pendingWords(d, "kill") : null;
   const waiting = killed && !killUnread(d) && !killObeyed(d);
   return (
     <section data-testid="ops-safety" data-focus="safety" aria-labelledby="safety-h"
@@ -138,8 +139,9 @@ export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, 
         <SafetyCell testid="safety-kill" label="Kill switch"
           value={`${killUnread(d) ? "Could not be read" : killed ? "ACTIVE" : d.kill === false ? "Off" : "Not stated"}${old}`}
           state={killed ? (unread ? "warn" : "bad") : d.kill === false ? "info" : "warn"}
-          inline={killUnread(d) ? KILL_UNREAD_WORDS : killed && (waiting || (typeof d.kill_until === "string" && d.kill_until !== "")) ? <>
+          inline={killUnread(d) ? KILL_UNREAD_WORDS : killed && (waiting || killWaits || (typeof d.kill_until === "string" && d.kill_until !== "")) ? <>
             {typeof d.kill_until === "string" && d.kill_until !== "" ? <>until {when(d.kill_until, true)}</> : null}
+            {killWaits && <span data-testid="kill-pending" className="block text-warn">{killWaits}</span>}
             {waiting && <span data-testid="kill-waiting" className="block text-warn">{d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS}</span>}
           </> : undefined}
           sub={killed ? "Source not stated by the status route — TRADING_KILL or an operator kill."
