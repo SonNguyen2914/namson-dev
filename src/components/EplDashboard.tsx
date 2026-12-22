@@ -9,7 +9,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // forecast or a fabricated preseason table.
 import Link from "next/link";
 import { useState } from "react";
-import { failedRead, feedDown, readJson as j, slateHeading, type FailedRead } from "../lib/feedRead";
+import { failedRead, feedDown, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -62,6 +62,7 @@ export default function EplDashboard() {
   const [today, setToday] = useState<Load<Fixture[]>>({ s: "loading" });
   const [week, setWeek] = useState<Load<Fixture[]>>({ s: "loading" });
   const [tables, setTables] = useState<Load<LeagueTable[]>>({ s: "loading" });
+  const [aged, setAged] = useState<string | null>(null);
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
   // THE ODDS MAP IS A READ, NOT A DEFAULT: `{}` is "no shadow number
@@ -83,8 +84,8 @@ export default function EplDashboard() {
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/epl/standings").then(j)
-      .then((d) => alive && setTables(settle<LeagueTable[]>(d?.tables ?? [])))
-      .catch((e) => alive && setTables(failedRead(e)));
+      .then((d) => { if (!alive) return; setTables(settle<LeagueTable[]>(d?.tables ?? [])); setAged(tableAge(d)); })
+      .catch((e) => { if (!alive) return; setTables(failedRead(e)); setAged(null); });
     get("/api/epl/markets/discovery").then(j)
       .then((d) => alive && setDisco(settle<Discovery>(d)))
       .catch((e) => alive && setDisco(failedRead(e)));
@@ -272,6 +273,9 @@ export default function EplDashboard() {
         <section>
           <Eyebrow className="mb-2" tone="accent">the table</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">Standings</h2>
+          {aged && (
+            <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>
+          )}
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
