@@ -1,0 +1,63 @@
+name: E2E setup
+description: >-
+  Dependencies, the production build made once by the `build` job, and
+  Chromium. One place, shared by every shard and by the live stage in
+  .github/workflows/ci.yml. The caller checks the repository out first.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+        cache: "npm"
+
+    # npm install, not npm ci: see ci.yml's `build` job
+    - name: Install
+      shell: bash
+      run: npm install --no-audit --no-fund
+
+    # THE SAME BUILD FOR EVERY SHARD. `next start` serves it as it is; a
+    # job that could not fetch it stops here, so no shard can go on to
+    # test a tree nobody built.
+    - name: Fetch the production build
+      uses: actions/download-artifact@v4
+      with:
+        name: next-build
+        path: .next
+
+    # keyed by the exact Playwright version, which fixes the browser
+    # revision: a bump misses the cache and downloads the new one
+    - name: Playwright version
+      id: pw
+      shell: bash
+      run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+    - name: Cache Chromium
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
+    - name: Chromium (a no-op when the cache had it)
+      shell: bash
+      run: npx playwright install chromium
+
+    # THE SYSTEM PACKAGES, BOUNDED. The runner image has every library
+    # already; what apt adds is fonts, which the layout specs draw with.
+    # It takes ~12 s, except when the mirror crawls: 6 of 105 installs
+    # took 3 to 13 minutes (run 40278789314: 25.9 MB at 41.6 kB/s), and
+    # with several jobs a run waits for its unluckiest one. So a crawling
+    # download is dropped after 90 s and asked for again (apt resumes the
+    # part it has). A third failure fails the job.
+    # As root, so that `timeout` can end the apt it started.
+    - name: Browser system packages
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          if sudo env "PATH=$PATH" timeout --kill-after=10 90 \
+              node node_modules/@playwright/test/cli.js install-deps chromium; then
+            exit 0
+          fi
+          echo "::warning::browser system packages: attempt $attempt did not finish"
+          sudo dpkg --configure -a || true
+        done
+        exit 1
