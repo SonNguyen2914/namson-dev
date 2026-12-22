@@ -376,6 +376,23 @@ test.describe("named absences, never a crash", () => {
     expect(errors).toEqual([]);
   });
 
+  // 2026-12-22: a tab open through a backend restart kept "not running" for good
+  for (const [code, again] of [["plane_dark", true], ["no_live_plane", false]] as const) {
+    test(`a refusal with ${code} is ${again ? "asked again" : "final"}`, async ({ page }) => {
+      let asked = 0;
+      await page.clock.install();
+      await serve(page, { state: "in", minute: "63'", series: (r: Route) => {
+        asked += 1;
+        return r.fulfill({ json: { available: false, code, reason: "WHY" } });
+      } });
+      await page.goto(`/trivela/mls/${EVENT}`);
+      await expect(page.getByTestId("mvm-absent")).toContainText("WHY");
+      expect(asked).toBe(1);
+      await page.clock.runFor(31_000);
+      await expect.poll(() => asked).toBe(again ? 2 : 1);
+    });
+  }
+
   test("a live match whose tape is empty", async ({ page }) => {
     const s = { ...liveSeries({ last: 10, tapeAgeS: 5 }), minutes: [] };
     await serve(page, { state: "in", minute: "63'", series: s });
