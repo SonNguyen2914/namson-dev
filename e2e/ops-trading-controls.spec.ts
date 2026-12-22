@@ -206,3 +206,15 @@ test("no send waits for ever: lifts, a hand-over and a switch give up after 20 s
   expect(await page.evaluate(() => (window as unknown as { asked: number[] }).asked)).toEqual([SEND_MS, SEND_MS, SEND_MS, SEND_MS]);
   expect(SEND_MS).toBe(20_000);
 });
+
+test("leaving the page drops the second factor and keeps the token", async ({ page }) => {
+  await type(page, () => ({ body: st() }));
+  await expect(page.getByTestId("ops-console")).toBeVisible();
+  await page.locator("#trading-secret").fill("made-up-second-factor");
+  // the logo's client-side hop: the same tab, the same app shell
+  await page.getByTestId("home-logo").first().click();
+  await expect(page.locator("#trading-secret")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
+  await expect(page.locator("#trading-secret")).toHaveValue("");
+});

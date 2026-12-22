@@ -68,6 +68,13 @@ export default function TradingConsole() {
   // the SECOND FACTOR (2026-12-20, security item 8), typed separately and
   // held under the token's rules; only the risk-raising presses send it
   const [secret, setSecret] = useTradingSecret();
+  // LEAVING THE PAGE DROPS IT (2026-12-22): the token goes on to the board,
+  // the second factor is for this page alone
+  useEffect(() => {
+    const drop = () => setSecret("");
+    window.addEventListener("pagehide", drop);
+    return () => { window.removeEventListener("pagehide", drop); drop(); };
+  }, [setSecret]);
   const typed = token.trim();
   // ARRIVING WITH A TOKEN IS NOT TYPING ONE: armed from the first render
   const [armed, setArmed] = useState(typed);

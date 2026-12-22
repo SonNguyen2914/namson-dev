@@ -31,7 +31,8 @@ interface Ctx {
   /** the trading operator secret (2026-12-20, security item 8): the
    *  second factor the backend asks for on writes that RAISE risk. Held
    *  under exactly the token's rules — React state only, "" on the
-   *  server, forgotten on reload — and typed separately, on /ops/trading. */
+   *  server, forgotten on reload — typed separately, on /ops/trading, and dropped
+   *  when that page is left. */
   secret: string;
   setSecret: (v: string) => void;
 }
