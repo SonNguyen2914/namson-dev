@@ -37,6 +37,7 @@ import { RouteProgress, TopBar } from "../../components/chrome";
 import CupBracket, { Season } from "../../components/CupBracket";
 import { Eyebrow } from "../../components/ui";
 import raw from "../../data/leagues-cup-brackets.json";
+import { tabKeys } from "../../lib/tabKeys";
 
 type Doc = {
   display: string;
@@ -88,6 +89,8 @@ export default function LeaguesCupArchive() {
             page's bundle, so a route change per season would be a
             navigation that fetches nothing. */}
         <div role="tablist" aria-label="season"
+          onKeyDown={tabKeys(SEASONS.indexOf(current), SEASONS.length,
+            (i) => setSeason(SEASONS[i].season))}
           className="mb-8 flex flex-wrap gap-2">
           {SEASONS.map((s) => {
             const on = s.season === season;
@@ -96,7 +99,10 @@ export default function LeaguesCupArchive() {
                 key={s.season}
                 type="button"
                 role="tab"
+                id={`lc-tab-${s.season}`}
                 aria-selected={on}
+                aria-controls="lc-season"
+                tabIndex={on ? 0 : -1}
                 data-testid="lc-season-tab"
                 onClick={() => setSeason(s.season)}
                 className={`rounded-md border px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors ${
@@ -161,7 +167,9 @@ export default function LeaguesCupArchive() {
           </div>
         </section>
 
-        <CupBracket s={current} />
+        <div role="tabpanel" id="lc-season" aria-labelledby={`lc-tab-${current.season}`}>
+          <CupBracket s={current} />
+        </div>
       </main>
     </div>
   );

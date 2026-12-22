@@ -256,7 +256,7 @@ export default function AllFriendlies() {
       </div>
 
       {err && (
-        <p className="mt-4 font-mono text-[11px] text-ink-faint">
+        <p role="status" className="mt-4 font-mono text-[11px] text-ink-faint">
           the fixtures read failed: {err} — retrying, less often while it keeps failing
         </p>
       )}

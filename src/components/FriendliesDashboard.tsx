@@ -301,7 +301,7 @@ export default function FriendliesDashboard() {
               the match hub's rule (MatchHub `feed-stale`). The fixtures
               below are the last good scoreboard, and this says so. */}
           {down && today !== null && (
-            <p data-testid="feed-stale"
+            <p data-testid="feed-stale" role="status"
               className="mb-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
               the last refresh FAILED ({down.offline
                 ? "the server is offline right now" : "the scoreboard read failed"})

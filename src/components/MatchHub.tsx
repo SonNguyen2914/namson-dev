@@ -594,7 +594,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
             The timestamp beside it is honest (fetchedAt only advances
             on success), so this line is what makes it readable. */}
         {err && m && (
-          <p data-testid="feed-stale"
+          <p data-testid="feed-stale" role="status"
             className="mt-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
             the last refresh FAILED ({err}) — every number below is held
             from the previous successful fetch, not current. Retrying —

@@ -176,7 +176,8 @@ function MarketVsStrength({ books, strength }: {
       )}
 
       {!!rows.length && (
-        <div className="mt-4 overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="kalshi book"
+          className="mt-4 overflow-x-auto">
           {thin && (
             <p data-testid="friendly-book-thin" className="mb-2 flex items-center gap-2 font-mono text-[10px] leading-relaxed text-ink-low">
               <ThinTag reasons={books?.book?.thin_reasons} askSum={books?.book?.ask_sum} />
@@ -469,7 +470,7 @@ export default function FriendlyMatchPage() {
             match hub's rule (MatchHub `feed-stale`): the poll keeps the
             last good payload, and this line says it is held. */}
         {err && d && (
-          <p data-testid="feed-stale"
+          <p data-testid="feed-stale" role="status"
             className="mb-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
             the last refresh FAILED ({err}) — every number below is held
             from the previous successful fetch, not current. Retrying —

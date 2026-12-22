@@ -1428,7 +1428,8 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
                 <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-ink-low">
                   Payout ladder
                 </p>
-                <div className="mb-4 overflow-x-auto rounded-xl border border-line">
+                <div tabIndex={0} role="region" aria-label="payout ladder"
+                  className="mb-4 overflow-x-auto rounded-xl border border-line">
                   <div className="min-w-[480px]">
                     <div className="grid grid-cols-[minmax(0,1fr)_5rem_6rem] items-center gap-x-3 border-b border-line bg-bs px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low">
                       <span>Outcome</span>
@@ -1450,7 +1451,8 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
                   </div>
                 </div>
 
-                <div className="mb-4 overflow-x-auto rounded-xl border border-line">
+                <div tabIndex={0} role="region" aria-label="what to buy"
+                  className="mb-4 overflow-x-auto rounded-xl border border-line">
                   <div className="min-w-[520px]">
                     <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_6rem_6rem] items-center gap-x-3 border-b border-line bg-bs px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low">
                       <span>Buy</span><span className="text-right">Net mult</span>
@@ -1547,7 +1549,8 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
             </p>
           )}
 
-          <div className="mb-4 overflow-x-auto rounded-xl border border-line">
+          <div tabIndex={0} role="region" aria-label="what to buy for the cover"
+                  className="mb-4 overflow-x-auto rounded-xl border border-line">
             <div className="min-w-[520px]">
               <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_6rem_6rem] items-center gap-x-3 border-b border-line bg-bs px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low">
                 <span>Buy</span><span className="text-right">Net mult</span>

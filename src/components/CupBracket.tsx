@@ -306,7 +306,8 @@ function Refusal({ s }: { s: Season }) {
           // under a heading that says no round is claimed for them.
           // The table is the one wide thing on this page and scrolls
           // inside itself.
-          <div className="mt-3 overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="fixtures of the phase that could not be drawn"
+            className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[26rem] border-collapse text-[12px]">
               <thead>
                 <tr className="text-left font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">

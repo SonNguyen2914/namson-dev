@@ -224,12 +224,12 @@ export default function TournamentView({ compKey, surface }: {
       <section className="mt-12">
         <Eyebrow className="mb-2">bracket · forecast</Eyebrow>
         <StaleNotice reason={staleWhy} />
-        <h3 className="mb-1 text-lg font-medium text-ink-hi">
+        <h2 className="mb-1 text-lg font-medium text-ink-hi">
           Road to the title{" "}
           <span className="text-sm font-normal text-ink-low">
             · external-rating forecast, not a model
           </span>
-        </h3>
+        </h2>
         <p className="mb-8 max-w-3xl text-[11px] leading-relaxed text-ink-faint">
           {t.forecast_kind}
         </p>
@@ -312,7 +312,7 @@ export default function TournamentView({ compKey, surface }: {
                 <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faint">
                   {g.name}
                 </p>
-                <table className="w-full font-mono text-[11px]">
+                <table aria-label={g.name} className="w-full font-mono text-[11px]">
                   <thead>
                     <tr className="text-left text-[9px] uppercase text-ink-faint">
                       <th className="pb-1 pr-2 font-normal">team</th>
