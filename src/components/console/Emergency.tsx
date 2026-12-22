@@ -70,6 +70,8 @@ export interface EmergencyMemory {
 type Flight = Action | "halt-lift" | "kill-lift";
 /** the last answer, when it came, and whether a later status showed its stop */
 export interface Said extends Outcome { at: number; seen: boolean; about?: Action }
+/** when a lift was asked, and the end of the stop it was asked of */
+interface Question { at: number; until: string }
 interface Ask { asking: boolean; setAsking: (b: boolean) => void }
 /** the kill lift's question, its send and its answer (../TradingKillLift) */
 export interface LiftMemory extends Ask {
@@ -104,8 +106,13 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
   const [haltMissingAt, setHaltMissingAt] = useState<number | null>(null);
   const [armed, setArmed] = useState<{ action: Action; at: number } | null>(null);
   const [dur, setDur] = useState<Dur>("day");
-  const [askHalt, setAskHalt] = useState(false);
-  const [askKill, setAskKill] = useState(false);
+  const [askHalt, setAskHalt] = useState<Question | null>(null);
+  const [askKill, setAskKill] = useState<Question | null>(null);
+  // A LIFT'S QUESTION IS ABOUT THE STOP IT WAS ASKED OF (2026-12-22): a new
+  // end time is another stop, and the question goes with the old one
+  const killUntil = String(d.kill_until ?? "");
+  const haltUntil = String(obj(d.operator_halt)?.until ?? "");
+  const asked = askHalt !== null || askKill !== null;
   const [pending, setPending] = useState<ReadonlySet<Flight>>(() => new Set());
   const out = useRef(new Set<Flight>());
   const begin = (k: Flight) => {
@@ -124,17 +131,35 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
     const t = setTimeout(() => setArmed(null), Math.max(0, armed.at + ARM_MS - Date.now()));
     return () => clearTimeout(t);
   }, [armed]);
+  // and it lapses: after 15 seconds, or when the page is put away
+  const oldest = Math.min(askHalt?.at ?? Infinity, askKill?.at ?? Infinity);
+  useEffect(() => {
+    if (!asked) return;
+    const lapse = (all: boolean) => {
+      const over = (q: Question | null) => (q && (all || Date.now() - q.at >= ASK_MS) ? null : q);
+      if (!out.current.has("halt-lift")) setAskHalt(over);
+      if (!out.current.has("kill-lift")) setAskKill(over);
+    };
+    const t = setTimeout(() => lapse(false), Math.max(0, oldest + ASK_MS - Date.now()));
+    const onHide = () => { if (document.visibilityState === "hidden") lapse(true); };
+    document.addEventListener("visibilitychange", onHide);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", onHide); };
+  }, [asked, oldest]);
   return { said, setSaid, dropKillAnswer, armed, setArmed, pending, begin, end, dur, setDur,
     // with no status read at all, nothing could bring HALT back: never held then
     haltMissing: statusAt > 0 && haltMissingAt !== null && haltMissingAt === statusAt,
     setHaltMissing: (b) => setHaltMissingAt(b ? statusAt : null),
-    haltLift: { asking: askHalt, setAsking: setAskHalt },
-    reset: () => { setLast(null); setLifted(null); setArmed(null); setAskHalt(false); setAskKill(false); },
-    lift: { recorded: "pending_stops" in d, outcome: lifted, setOutcome: setLifted, asking: askKill, setAsking: setAskKill,
+    haltLift: { asking: askHalt !== null && askHalt.until === haltUntil,
+      setAsking: (b) => setAskHalt(b ? { at: Date.now(), until: haltUntil } : null) },
+    reset: () => { setLast(null); setLifted(null); setArmed(null); setAskHalt(null); setAskKill(null); },
+    lift: { recorded: "pending_stops" in d, outcome: lifted, setOutcome: setLifted, asking: askKill !== null && askKill.until === killUntil,
+      setAsking: (b) => setAskKill(b ? { at: Date.now(), until: killUntil } : null),
       busy: pending.has("kill-lift"), begin: () => begin("kill-lift"), end: () => end("kill-lift") } };
 }
 
 const ARM_MS = 5_000;
+/** a lift's "Confirm lift" stays on screen this long */
+const ASK_MS = 15_000;
 /** longer than the proxy's own 15 s, so its answer is the one that is read */
 const SEND_MS = 20_000;
 

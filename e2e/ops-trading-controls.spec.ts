@@ -132,3 +132,45 @@ test("24 hours is chosen first, and every control is at least 44 px (M2)", async
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0].body).toEqual({ minutes: 1440 });
 });
+
+test.describe("a lift's question lapses (M6)", () => {
+  const both = (kill = at(300), halt = at(300)) => st({ kill: true, kill_until: kill, operator_halt: { until: halt, set_at: at(-5) } });
+  const ask = async (page: Page) => {
+    await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
+    await page.getByTestId("halt-lift").click();
+    await expect(page.getByTestId("kill-lift-confirm")).toBeVisible();
+    await expect(page.getByTestId("halt-lift-confirm")).toBeVisible();
+  };
+  test("after 15 seconds, and when the page is hidden; nothing is sent", async ({ page }) => {
+    await page.clock.install();
+    const s = both();
+    await type(page, () => ({ body: s }), true);
+    const sent = [await capture(page, "trading-kill-lift", () => ({})), await capture(page, "trading-halt-lift", () => ({}))];
+    await ask(page);
+    await page.clock.runFor(12_000);
+    await expect(page.getByTestId("kill-lift-confirm")).toBeVisible();
+    await page.clock.runFor(4_000);
+    await expect(page.getByTestId("kill-lift-confirm")).toHaveCount(0);
+    await expect(page.getByTestId("halt-lift-confirm")).toHaveCount(0);
+    await ask(page);
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.getByTestId("kill-lift-confirm")).toHaveCount(0);
+    await expect(page.getByTestId("halt-lift-confirm")).toHaveCount(0);
+    expect(sent.flat()).toEqual([]);
+  });
+  test("when the stop it was asked of changes, that question alone", async ({ page }) => {
+    await page.clock.install();
+    const k = at(300), h = at(300);
+    let s = both(k, h);
+    await type(page, () => ({ body: s }), true);
+    await page.clock.runFor(10_000);
+    await ask(page);
+    s = both(at(900), h);
+    await page.clock.runFor(6_500);
+    await expect(page.getByTestId("kill-lift-confirm")).toHaveCount(0);
+    await expect(page.getByTestId("halt-lift-confirm")).toBeVisible();
+  });
+});
