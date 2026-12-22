@@ -108,11 +108,36 @@ const HUBS: { league: string; url: string; name: string }[] =
     league, url: `/trivela?league=${league}`, name: league,
   }));
 
+/** Open a hub and wait until it is THAT league's dashboard (2026-12-22).
+ *
+ *  The carousel is a static page: `?league=` is unreadable until the
+ *  router is ready, so its first paint is index 0, MLS, dashboard and
+ *  reads included, and the asked-for league replaces it in an effect.
+ *  Against the stand-in those MLS reads are 503s, so every gate below
+ *  could be satisfied by the wrong hub: "UNAVAILABLE" was MLS's feed, and
+ *  "LOADING FIXTURES" was gone because MLS had finished loading. Then the
+ *  real hub mounted, loading, under the assertion. 15 first-attempt
+ *  failures in 100 CI runs, never once on the mls case.
+ *
+ *  The dots' `aria-current` and the dashboard come from one render, so
+ *  the league named current is the dashboard on the page. */
+async function openHub(page: Page, h: { league: string; url: string }) {
+  await page.goto(h.url);
+  await expect(page.locator(`${DOT}[aria-current="true"]`))
+    .toHaveAttribute("aria-label", `switch to ${SHOWN[h.league]}`);
+}
+const DOT = 'button[aria-label^="switch to "]';
+/** league id -> the name the carousel shows, off the same registry. */
+const SHOWN: Record<string, string> = Object.fromEntries(
+  [...readFileSync(
+    join(__dirname, "..", "src", "pages", "trivela", "leagues.tsx"), "utf8")
+    .matchAll(/\{ id: "([a-z0-9_-]+)", name: "([^"]+)"/g)].map((m) => [m[1], m[2]]));
+
 for (const h of HUBS) {
   test(`${h.name}: a dead fixture feed says so — it does not load for ever`,
     async ({ page }) => {
       await hub(page, h.league, ["scoreboard"]);
-      await page.goto(h.url);
+      await openHub(page, h);
       // THE NON-VACUITY HALF: the same surface, served a well-formed
       // EMPTY answer, must say something different. Read it first so
       // the comparison is against a real render rather than a guess.
@@ -157,7 +182,7 @@ for (const h of HUBS) {
   test(`${h.name}: an EMPTY fixture feed does not borrow the failure's words`,
     async ({ page }) => {
       await hub(page, h.league);
-      await page.goto(h.url);
+      await openHub(page, h);
       await settled(page);
       const empty = await words(page);
       expect((await slate(page).first().innerText()).replace(/\s+/g, " "))
@@ -172,7 +197,7 @@ for (const h of HUBS) {
       // has no completed prediction run", which is a claim about the
       // model made off a read that never happened.
       await hub(page, h.league, ["odds"]);
-      await page.goto(h.url);
+      await openHub(page, h);
       await expect
         .poll(async () => (await words(page)).includes("SHADOW-ODDS READ FAILED"),
               { timeout: 10000 }).toBe(true);
@@ -181,7 +206,7 @@ for (const h of HUBS) {
   test(`${h.name}: a healthy odds read prints no failure line`,
     async ({ page }) => {
       await hub(page, h.league);
-      await page.goto(h.url);
+      await openHub(page, h);
       await settled(page);
       expect((await slate(page).first().innerText()).replace(/\s+/g, " "))
         .toMatch(NO_FIXTURES);
@@ -191,7 +216,7 @@ for (const h of HUBS) {
   test(`${h.name}: a dead standings feed is not "no standings"`,
     async ({ page }) => {
       await hub(page, h.league, ["standings"]);
-      await page.goto(h.url);
+      await openHub(page, h);
       await expect
         .poll(async () => /STANDINGS FEED UNAVAILABLE/.test(await words(page)),
               { timeout: 10000 }).toBe(true);

@@ -94,6 +94,8 @@ const SLOW = [
   { name: "laliga", path: "/trivela/leagues?league=laliga", reads: 2 },
   { name: "friendlies", path: "/trivela/friendlies", reads: 1 },
 ];
+const SHOWN: Record<string, string> = { epl: "Premier League", mls: "MLS",
+  ligamx: "Liga MX", laliga: "La Liga" };
 for (const { name, path, reads } of SLOW) {
   test(`${name}: a failed week or table is asked again in five minutes, as `
     + "the page says, and not in a hidden tab", async ({ page }) => {
@@ -108,6 +110,13 @@ for (const { name, path, reads } of SLOW) {
       });
       await page.clock.install();
       await page.goto(path);
+      // the carousel's first paint is MLS whatever the link asks for (see
+      // failed-read-is-not-empty's openHub): without this the two failure
+      // lines counted below could be MLS's, before this league had read
+      if (path.includes("?league=")) {
+        await expect(page.locator('button[aria-current="true"]'))
+          .toHaveAttribute("aria-label", `switch to ${SHOWN[name]}`);
+      }
       await expect(page.getByText(/feed unavailable — retrying every 5 min/))
         .toHaveCount(reads);
       expect(week).toBe(1);
