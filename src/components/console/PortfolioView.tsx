@@ -9,13 +9,14 @@
 import { useMemo } from "react";
 import { compLabel, isObj, liveTotals, markSourceWords } from "../../lib/tradingConsole";
 import {
-  type Book, MarkLegend, OrdersTable, OwnerChip, PendingList, PositionsTable,
-  bookCents, bookDollars, bookPl, bookWhen, keyOf, plTone, plural,
+  ACCOUNT_UNREAD, AccountRead, type Book, type CountKey, MarkLegend, NotSent, OrdersTable, OwnerChip, PendingList, PositionsTable,
+  accountUnread, bookCents, bookDollars, bookPl, bookWhen, countOf, countSum, keyOf, plTone, plural,
 } from "../TradingBook";
 import {
   DASH, Drawer, DrawerSection, ErrorNote, Freshness, Info, InfoNote, KV, Metric, Panel,
   SubHead, Tech, ago, count, when,
 } from "./primitives";
+import { serverNow } from "../../lib/consoleTime";
 import type { Source } from "./useConsoleData";
 import { freshItem, items as line, plain, readItem, warn } from "./summaries";
 
@@ -79,13 +80,14 @@ function PositionInspector({ book, k }: { book: Book; k: string }) {
             {p.own > 0 && <OwnerChip tone="trader" n={p.own} />}
             {p.handed_over > 0 && <OwnerChip tone="handed" n={p.handed_over} />}
             {p.manual > 0 && <OwnerChip tone="yours" n={p.manual} />}
+            <NotSent p={p} />
           </span>
         </KV>
-        <KV k="the trader manages">{p.managed} contracts (its own and the handed-over ones)</KV>
-        <KV k="yours">{p.manual} contracts — the trader never touches these</KV>
+        <KV k="the trader manages">{countOf(p, "managed")} contracts (its own and the handed-over ones)</KV>
+        <KV k="yours">{countOf(p, "manual")} contracts — the trader never touches these</KV>
       </DrawerSection>
       <DrawerSection title="Position">
-        <KV k="side · contracts">{p.side.toUpperCase()} · {p.contracts}</KV>
+        <KV k="side · contracts">{p.side.toUpperCase()} · {countOf(p, "contracts")}</KV>
         <KV k="average cost">{bookCents(p.avg_cost_cents)}</KV>
         <KV k="catalogue mark">{bookCents(p.mark_cents)}</KV>
         <KV k="at risk (worst case)">{bookDollars(p.at_risk_dollars)}</KV>
@@ -102,7 +104,7 @@ function PositionInspector({ book, k }: { book: Book; k: string }) {
       <DrawerSection title={`Resting orders on this market (${orders.length})`}>
         {orders.length === 0 ? <KV k="orders">none</KV> : orders.map((o) => (
           <KV key={o.order_id} k={<>{o.side.toUpperCase()} {bookCents(o.price_cents)}</>}>
-            {o.remaining} remaining · {o.owner === "trader" ? "agent" : "yours"} · expires {bookWhen(o.expires_utc)}
+            {o.unsent ? DASH : o.remaining} remaining · {o.owner === "trader" ? "agent" : "yours"} · expires {bookWhen(o.expires_utc)}
             <Tech className="block">{o.order_id}</Tech>
           </KV>
         ))}
@@ -130,11 +132,14 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
   const at = source.last?.at ?? null;
   const stale = at !== null && (read.kind !== "ok" || now - at > 3 * source.cadenceMs);
   const live = useMemo(() => (book ? liveTotals(book.positions.map((p) => p.live)) : null), [book]);
-  const sum = (f: (p: Book["positions"][number]) => number) => (book ? book.positions.reduce((s, p) => s + f(p), 0) : 0);
+  const sum = (k: CountKey) => count(book ? countSum(book.positions, k) : null);
+  const unread = book !== null && accountUnread(book);
+  /** the backend's clock, for the age of the account read it carries */
+  const srv = serverNow(book?.generated_at, at ?? now, now);
   const atRisk = book ? book.positions.filter((p) => p.at_risk_dollars !== null) : [];
   const queued = book?.pending ? book.pending.filter((q) => q.status === "queued").length : null;
   const sel = selected && book ? book.positions.find((p) => keyOf(p) === selected) ?? null : null;
-  const summary = book ? line(
+  const summary = unread ? line(warn(ACCOUNT_UNREAD, "account not read")) : book ? line(
     plain(`${count(book.totals.positions)} positions`), plain(`${count(book.totals.orders)} orders`),
     atRisk.length ? plain(`at risk ${bookDollars(atRisk.reduce((s2, p) => s2 + (p.at_risk_dollars ?? 0), 0))}`) : null,
     live ? plain(bookPl(live.unrealised)) : null,
@@ -160,14 +165,15 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
 
         {book && (
           <div data-stale={stale || undefined}>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-tc-line pb-2.5 md:grid-cols-4 xl:grid-cols-8">
+            <AccountRead book={book} ms={srv} />
+            {!unread && <div className="grid grid-cols-2 gap-x-6 gap-y-3 border-b border-tc-line pb-2.5 md:grid-cols-4 xl:grid-cols-8">
               <Metric size="md" label="Positions" value={count(book.totals.positions)}
-                sub={`${plural(book.totals.positions, "position")} · trader manages ${book.totals.managed} · yours ${book.totals.manual}`} />
+                sub={`${plural(book.totals.positions, "position")} · trader manages ${count(book.totals.managed)} · yours ${count(book.totals.manual)}`} />
               <Metric size="md" label="Resting orders" value={count(book.totals.orders)}
                 sub={`${book.orders.filter((o) => o.owner === "trader").length} agent · ${book.orders.filter((o) => o.owner !== "trader").length} yours`} />
-              <Metric size="md" label="Agent" value={`${sum((p) => p.own)}`} sub="Agent-opened contracts (AGENT)" />
-              <Metric size="md" label="Handed over" value={`${sum((p) => p.handed_over)}`} sub="Contracts (HANDOVER)" />
-              <Metric size="md" label="Yours" value={`${book.totals.manual}`} sub="Contracts (MANUAL) — never touched" />
+              <Metric size="md" label="Agent" value={sum("own")} sub="Agent-opened contracts (AGENT)" />
+              <Metric size="md" label="Handed over" value={sum("handed_over")} sub="Contracts (HANDOVER)" />
+              <Metric size="md" label="Yours" value={count(book.totals.manual)} sub="Contracts (MANUAL) — never touched" />
               <Metric size="md" label="At risk" value={atRisk.length ? bookDollars(atRisk.reduce((s, p) => s + (p.at_risk_dollars ?? 0), 0)) : DASH}
                 inline={atRisk.length < book.positions.length ? <span className="text-warn">◆ {book.positions.length - atRisk.length} not summed</span> : undefined}
                 sub={atRisk.length < book.positions.length ? `${book.positions.length - atRisk.length} without a figure, not summed` : "Sum of the positions' worst cases"} />
@@ -176,12 +182,12 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
               <Metric size="md" label="Unrealised" value={live ? bookPl(live.unrealised) : DASH}
                 tone={live ? (plTone(live.unrealised) === "text-ink-mid" ? "text-ink-hi" : plTone(live.unrealised)) : "text-ink-hi"}
                 sub={queued !== null ? `Display only · ${queued} hand-over${queued === 1 ? "" : "s"} queued` : "Display only"} />
-            </div>
+            </div>}
             <p data-testid="book-totals" className="tc-num mt-1.5 text-[12px] text-ink-low"
-              title={`${plural(book.totals.positions, "position")} · ${plural(book.totals.orders, "resting order")} · trader manages ${book.totals.managed} · yours ${book.totals.manual}`}>
+              title={`${plural(book.totals.positions, "position")} · ${plural(book.totals.orders, "resting order")} · trader manages ${count(book.totals.managed)} · yours ${count(book.totals.manual)}`}>
               account {book.account_read_at
                 ? `${when(book.account_read_at)}${Number.isFinite(Date.parse(book.account_read_at))
-                  ? ` (${ago(now - Date.parse(book.account_read_at))} ago)` : ""}`
+                  ? ` (${ago(srv - Date.parse(book.account_read_at))} ago)` : ""}`
                 : "not read yet"}
               {stale && <span className="text-warn"> · ◆ stale, {ago(now - at!)} old</span>}
             </p>
@@ -255,7 +261,7 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
 
       <Drawer open={selected !== null && book !== null} onClose={() => setSelected(null)} testid="position-drawer"
         title={sel?.title ?? "Position"}
-        subtitle={sel ? <>{sel.side.toUpperCase()} · {sel.contracts} contracts · <Tech>{sel.ticker}</Tech></> : undefined}>
+        subtitle={sel ? <>{sel.side.toUpperCase()} · {countOf(sel, "contracts")} contracts · <Tech>{sel.ticker}</Tech></> : undefined}>
         {book && selected && <PositionInspector book={book} k={selected} />}
       </Drawer>
     </div>

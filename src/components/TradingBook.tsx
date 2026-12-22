@@ -40,6 +40,7 @@ import {
 } from "../lib/tradingConsole";
 import { Info } from "./console/primitives";
 import { saysBackendOffline } from "../lib/backendOffline";
+import { when } from "../lib/consoleTime";
 import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 import {
@@ -50,12 +51,17 @@ type Obj = Record<string, unknown>;
 type Side = "yes" | "no";
 type Action = "handover" | "takeback";
 
+export type CountKey = "contracts" | "own" | "handed_over" | "managed" | "manual";
+const COUNT_KEYS: CountKey[] = ["contracts", "own", "handed_over", "managed", "manual"];
 export interface Position {
   ticker: string; title: string; competition: string | null;
   kickoff_utc: string | null; in_play: boolean; side: Side;
   contracts: number; own: number; handed_over: number; managed: number;
   manual: number; avg_cost_cents: number | null; mark_cents: number | null;
   at_risk_dollars: number | null;
+  /** the counts the backend did NOT send: their figure above is 0 so that
+   *  nothing can be pressed on it, and it is never drawn as 0 */
+  unsent: CountKey[];
   /** the live mark, value, unrealised P&L and mark source — display only */
   live: LiveValue;
 }
@@ -64,6 +70,8 @@ export interface Order {
   order_id: string; ticker: string; title: string; competition: string | null;
   side: Side; price_cents: number | null; remaining: number;
   owner: "trader" | "manual"; expires_utc: string | null;
+  /** the backend sent no readable count: `remaining` is not a real 0 */
+  unsent?: boolean;
 }
 
 /** A hand-over the backend queued until the market's next live price. */
@@ -78,7 +86,7 @@ export interface Book {
   pending: Pending[] | null;
   version: string | null; generated_at: string | null;
   account_read_at: string | null; positions: Position[]; orders: Order[];
-  totals: { positions: number; orders: number; managed: number; manual: number;
+  totals: { positions: number; orders: number; managed: number | null; manual: number | null;
             /** on markets the catalogue does not list: counted, not drawn */
             notListedPositions: number; notListedOrders: number };
   /** the backend's own sentence for each live mark source, when sent */
@@ -120,6 +128,7 @@ export function parseBook(b: Obj): Book {
       managed: whole(p.managed), manual: whole(p.manual),
       avg_cost_cents: num(p.avg_cost_cents), mark_cents: num(p.mark_cents),
       at_risk_dollars: num(p.at_risk_dollars),
+      unsent: COUNT_KEYS.filter((k) => num(p[k]) === null),
       live: parseLiveValue(p),
     });
   }
@@ -136,6 +145,7 @@ export function parseBook(b: Obj): Book {
       // NOT STATED AS THE TRADER'S IS SHOWN AS HIS
       owner: o.owner === "trader" ? "trader" : "manual",
       expires_utc: str(o.expires_utc),
+      ...(num(o.remaining) === null ? { unsent: true } : {}),
     });
   }
   // MISSING IS NOT EMPTY: a backend that does not send the field draws
@@ -170,13 +180,52 @@ export function parseBook(b: Obj): Book {
       positions: num(t.positions) ?? positions.length,
       orders: num(t.orders) ?? orders.length,
       managed: num(t.managed_contracts)
-        ?? positions.reduce((s, p) => s + p.managed, 0),
+        ?? countSum(positions, "managed"),
       manual: num(t.manual_contracts)
-        ?? positions.reduce((s, p) => s + p.manual, 0),
+        ?? countSum(positions, "manual"),
       notListedPositions: whole(t.not_listed_positions),
       notListedOrders: whole(t.not_listed_orders),
     },
   };
+}
+
+/** one count over the positions; null when any of them did not send it */
+export const countSum = (ps: Position[], k: CountKey): number | null =>
+  ps.some((p) => p.unsent.includes(k)) ? null : ps.reduce((s, p) => s + p[k], 0);
+/** a position's own count, or "—" */
+export const countOf = (p: Position, k: CountKey) => (p.unsent.includes(k) ? ABSENT : String(p[k]));
+
+// ------------------------------------------------- how old the account is
+
+/** the trader reads the account on every tick, at least once a minute */
+export const BOOK_OLD_MS = 2 * 60_000;
+export const ACCOUNT_UNREAD = "Account NOT READ yet, this is not zero";
+/** THE BACKEND HAS NOT READ THE ACCOUNT since it started (its book_view
+ *  answers empty lists and `account_read_at: null`): nothing is known */
+export const accountUnread = (b: Book): boolean => b.account_read_at === null
+  && b.positions.length === 0 && b.orders.length === 0
+  && b.totals.notListedPositions === 0 && b.totals.notListedOrders === 0;
+
+/** what the operator must know before reading the book's figures; nothing
+ *  while the account was read in the last two minutes */
+export function AccountRead({ book, ms }: { book: Book; /** the backend's clock */ ms: number }) {
+  const cls = "mb-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] leading-snug text-warn";
+  if (accountUnread(book)) {
+    return (
+      <p data-testid="account-unread" role="status" className={cls}>
+        ◆ {ACCOUNT_UNREAD}. The trader has not read the Kalshi account since it started, so open positions and resting
+        orders are not known. Look on Kalshi until it has.
+      </p>
+    );
+  }
+  const age = book.account_read_at === null ? NaN : ms - Date.parse(book.account_read_at);
+  if (Number.isFinite(age) && age <= BOOK_OLD_MS) return null;
+  return (
+    <p data-testid="account-old" role="status" className={cls}>
+      ◆ {Number.isFinite(age) ? `The Kalshi account was last read ${Math.floor(age / 60_000)} min ago (${when(book.account_read_at)})`
+        : "The backend did not say when it read the Kalshi account"}: positions and orders may have changed since.
+    </p>
+  );
 }
 
 // --------------------------------------------------------- formatting
@@ -194,11 +243,7 @@ export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "
 
 export function bookWhen(iso: string | null): string {
   if (!iso) return ABSENT;
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return iso;
-  return new Date(t).toLocaleString([], {
-    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-  });
+  return when(iso);
 }
 
 // ------------------------------------------------- what an answer says
@@ -224,8 +269,21 @@ function describe(e: Edit, n: number, title: string, status: number,
       : `Queued — takes back at the next live price (${plural(n, `${SIDE} contract`)} on ${title}).` };
   }
   if (status >= 200 && status < 300 && b.ok === true) {
+    if (num(b.pending_cancelled) !== null || str(b.pending_cancelled) !== null) {
+      // THE BACKEND ENDED A QUEUED HAND-OVER AND STOPPED THERE (managed.py
+      // operate): not one contract came back (2026-12-22)
+      return { ok: false, text: `NOTHING was taken back on ${title}. Only the queued hand-over was cancelled. `
+        + `The trader still manages what you handed over before: press Take back again to take back ${plural(n, `${SIDE} contract`)}.` };
+    }
+    // a count that did not come back is not 0
+    const said = num(b.managed) !== null && num(b.manual) !== null;
     const managed = whole(b.managed);
     const manual = whole(b.manual);
+    if (!said) {
+      return { ok: true, text: `${e.action === "handover" ? "Handed" : "Took back"} ${plural(n, `${SIDE} contract`)} on ${title}`
+        + `${b.repeat === true ? " (already done a moment ago, nothing new was sent)" : ""}. `
+        + "The answer did not say who manages how many now: read it in the table below." };
+    }
     if (b.repeat === true) {
       // the backend's repeat guard: the same request a moment ago
       return { ok: true, text: `Already done a moment ago — nothing new was `
@@ -306,6 +364,19 @@ export function OwnerChip({ tone, n }: { tone: keyof typeof OWNER; n?: number })
   );
 }
 
+/** a position whose ownership counts did not all come: said, never 0 */
+export function NotSent({ p }: { p: Position }) {
+  const miss = (["own", "handed_over", "manual"] as const).filter((k) => p.unsent.includes(k));
+  if (miss.length === 0) return null;
+  const words = { own: "agent", handed_over: "handover", manual: "manual" };
+  return (
+    <span data-testid="chip-unsent" title="The backend did not send this count: it is not zero"
+      className="inline-flex items-center whitespace-nowrap rounded-[4px] border border-warn/50 px-1.5 py-[1px] text-[10.5px] text-warn">
+      ◆ {miss.map((k) => words[k]).join(", ")} not sent
+    </span>
+  );
+}
+
 const TH = "border-b border-tc-line px-2.5 py-1.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-low whitespace-nowrap";
 const TD = "border-b border-tc-line px-2.5 py-1 align-top whitespace-nowrap";
 const BTN = "whitespace-nowrap rounded-md border px-2 py-1 text-[12px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
@@ -340,7 +411,7 @@ export function positionSortVal(p: Position, k: string): SortVal {
     case "side": return p.side;
     case "live": return p.live.live_value_dollars;
     case "unrealised": return p.live.unrealised_pl_dollars;
-    case "contracts": return p.contracts;
+    case "contracts": return p.unsent.includes("contracts") ? null : p.contracts;
     case "owner": return ownerWord(p);
     case "cost": return p.avg_cost_cents;
     case "risk": return p.at_risk_dollars;
@@ -355,7 +426,7 @@ export function orderSortVal(o: Order, k: string): SortVal {
     case "market": return textVal(o.title);
     case "side": return o.side;
     case "price": return o.price_cents;
-    case "remaining": return o.remaining;
+    case "remaining": return o.unsent ? null : o.remaining;
     case "owner": return o.owner === "trader" ? "agent" : "manual";
     case "expires": return timeVal(o.expires_utc);
     default: return null;
@@ -432,7 +503,9 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
           {outcome.text}
         </p>
       )}
-      {book.positions.length === 0 ? (
+      {accountUnread(book) ? (
+        <p data-testid="book-positions-unread" className="text-[12.5px] text-warn">◆ {ACCOUNT_UNREAD}</p>
+      ) : book.positions.length === 0 ? (
         <p data-testid="book-positions-empty"
           className="rounded-md border border-dashed border-tc-line px-3 py-3 text-[12.5px] text-ink-low">
           {book.totals.notListedPositions > 0
@@ -500,12 +573,13 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
                         className={`${TD} tc-num whitespace-nowrap text-right ${plTone(p.live.unrealised_pl_dollars)}`}>
                         {bookPl(p.live.unrealised_pl_dollars)}
                       </td>
-                      <td className={`${TD} tc-num text-right text-ink-hi`}>{p.contracts}</td>
+                      <td className={`${TD} tc-num text-right text-ink-hi`}>{countOf(p, "contracts")}</td>
                       <td className={TD}>
                         <span className="flex flex-wrap gap-1">
                           {p.own > 0 && <OwnerChip tone="trader" n={p.own} />}
                           {p.handed_over > 0 && <OwnerChip tone="handed" n={p.handed_over} />}
                           {p.manual > 0 && <OwnerChip tone="yours" n={p.manual} />}
+                          <NotSent p={p} />
                         </span>
                       </td>
                       <td className={`${TD} tc-num whitespace-nowrap text-right text-ink-mid`}>
@@ -654,6 +728,9 @@ export function PendingList({ book }: { book: Book }) {
 
 export function OrdersTable({ book }: { book: Book }): ReactNode {
   const { sort, press } = useTableSort("orders");
+  if (accountUnread(book)) {
+    return <p data-testid="book-orders-unread" className="text-[12.5px] text-warn">◆ {ACCOUNT_UNREAD}</p>;
+  }
   if (book.orders.length === 0) {
     return (
       <p data-testid="book-orders-empty"
@@ -685,7 +762,7 @@ export function OrdersTable({ book }: { book: Book }): ReactNode {
               </td>
               <td className={`${TD} font-medium uppercase text-ink-hi`}>{o.side}</td>
               <td className={`${TD} tc-num text-right text-ink-mid`}>{bookCents(o.price_cents)}</td>
-              <td className={`${TD} tc-num text-right text-ink-hi`}>{o.remaining}</td>
+              <td className={`${TD} tc-num text-right text-ink-hi`}>{o.unsent ? ABSENT : o.remaining}</td>
               <td className={TD}>
                 {o.owner === "trader"
                   ? <OwnerChip tone="trader" />
