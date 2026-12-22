@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { routeEight } from "./eight-columns";
 
 // WHAT A VISIT DOWNLOADS (website review 2026-12-21: P2, P4, P5, P7).
 // Hermetic: every /api/ read is served here, and ESPN's crest host too.
@@ -130,6 +131,17 @@ test("P7: ESPN crests are drawn through the one component", () => {
   }
 });
 
+// 2026-12-21: the friendly match page drew its two crests with a bare
+// <img> (no width/height, eager). Pages are read too, for `.crest`.
+test("P7: no page draws an ESPN crest with a bare <img>", () => {
+  const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true })
+    .flatMap((e) => e.isDirectory() ? walk(join(d, e.name))
+      : e.name.endsWith(".tsx") ? [join(d, e.name)] : []);
+  for (const f of walk(join(__dirname, "..", "src", "pages"))) {
+    expect(readFileSync(f, "utf8"), f).not.toMatch(/<img[^>]*\.crest\b/);
+  }
+});
+
 test("P2: the World Cup watermark is drawn, and is under 60 KB",
   async ({ page }) => {
     await page.goto("/trivela/wc26");
@@ -140,4 +152,38 @@ test("P2: the World Cup watermark is drawn, and is under 60 KB",
     // twice the largest box it is drawn in (340px)
     await expect.poll(() => mark.evaluate((e: HTMLImageElement) => e.naturalHeight))
       .toBe(680);
+  });
+
+// THE BOARD'S CARD CODE COMES BESIDE THE BOARD (2026-12-22). The skeleton
+// stands until both are here, and a code file that never arrives is said.
+/** Every script the page's own HTML names: the first-load JS. */
+async function firstLoad(page: Page, path: string) {
+  const html = await (await page.request.get(path)).text();
+  return new Set([...html.matchAll(/\/_next\/static\/[^"?]+\.js/g)].map((m) => m[0]));
+}
+const later = (first: Set<string>) => (u: URL) =>
+  /^\/_next\/static\/chunks\/.*\.js$/.test(u.pathname) && !first.has(u.pathname);
+
+test("P3: a board that answers before its cards' code keeps the skeleton",
+  async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route(later(await firstLoad(page, "/trivela")),
+      async (r) => { await held; await r.continue(); });
+    await routeEight(page);
+    const answered = page.waitForResponse("**/api/picker/board**");
+    await page.goto("/trivela");
+    await answered;
+    await expect(page.getByTestId("board-frame")).toHaveCount(0);
+    release();
+    await expect(page.getByTestId("league-col").first()).toBeVisible();
+  });
+
+test("P3: cards' code that cannot be downloaded is said, not left loading",
+  async ({ page }) => {
+    await page.route(later(await firstLoad(page, "/trivela")), (r) => r.abort());
+    await routeEight(page);
+    await page.goto("/trivela");
+    await expect(page.getByTestId("board-error"))
+      .toContainText("could not be downloaded. Reload the page");
   });

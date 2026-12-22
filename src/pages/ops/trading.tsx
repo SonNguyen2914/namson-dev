@@ -43,11 +43,21 @@ import { useEffect, useState } from "react";
 import { NavChip, RouteProgress, TopBar } from "../../components/chrome";
 import { useOperatorToken, useTradingSecret } from "../../components/OperatorToken";
 import { ConsoleApp } from "../../components/console/ConsoleApp";
+import { clockTime } from "../../lib/consoleTime";
 import { ago } from "../../components/console/primitives";
 import { unreadWords, useNow, useStatusRead } from "../../components/console/useConsoleData";
 
 const TOKEN_DEBOUNCE_MS = 600;
 const STALE_MS = 45_000;
+
+/** A CHARACTER NO HEADER CAN CARRY (2026-12-22): a pasted curly quote, a
+ *  hidden space or an accent makes the browser refuse to send the read at
+ *  all, which used to be said as "check this device's connection". Says
+ *  WHERE it is, never what it is. */
+function badCharacter(v: string): string | null {
+  const i = [...v].findIndex((c) => !/^[\x20-\x7e]$/.test(c));
+  return i < 0 ? null : `character ${i + 1} cannot be sent (often a curly quote or a hidden space from a copy). Clear the field and paste it again.`;
+}
 
 export default function TradingConsole() {
   // the TAB's token, shared with the board (components/OperatorToken.tsx)
@@ -84,6 +94,9 @@ export default function TradingConsole() {
   const age = last ? now - last.at : 0;
   const stale = last !== null && (read.kind !== "ok" || age > STALE_MS);
 
+  const badToken = badCharacter(typed);
+  const badSecret = badCharacter(secret.trim());
+
   const tokenField = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <label htmlFor="watch-token" className="flex items-center gap-2">
@@ -113,10 +126,16 @@ export default function TradingConsole() {
         className={`tc-num text-[11.5px] ${stale ? "text-warn" : "text-ink-low"}`}>
         {armed === "" ? "this tab only"
           : read.kind === "idle" && !last ? "reading…"
-          : last ? `last updated ${new Date(last.at).toLocaleTimeString()}`
+          : last ? `last updated ${clockTime(last.at)}`
             + (stale ? ` · stale, ${ago(age)} old` : "")
           : ""}
       </span>
+      {(badToken || badSecret) && (
+        <p data-testid="bad-character" role="alert" className="basis-full text-[12.5px] leading-snug text-warn">
+          {badToken && <span className="block">◆ Operator token: {badToken}</span>}
+          {badSecret && <span className="block">◆ Trading secret: {badSecret}</span>}
+        </p>
+      )}
     </div>
   );
 
@@ -171,7 +190,7 @@ export default function TradingConsole() {
                   <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
                 </p>
               )}
-              {read.kind === "error" && (
+              {read.kind === "error" && !(badToken && read.status === 0) && (
                 <p data-testid="ops-error" role="alert"
                   className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
                   the status read failed{read.status ? ` (HTTP ${read.status})` : ""} — {read.detail}

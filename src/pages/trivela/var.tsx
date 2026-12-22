@@ -85,10 +85,15 @@ export default function VarPage() {
       .then(async (r) => {
         const d = await r.json().catch(() => null);
         const rows = r.ok ? upcoming(d) : null;
+        // a failed read is asked again when its tab is next opened
+        if (!rows) asked.current.delete(lgTab);
         setFixtures((f) => ({ ...f, [lgTab]: rows ? { s: "ok", rows }
           : { s: "failed", why: r.ok ? "the schedule was not a fixture list" : `the schedule answered ${r.status}` } }));
       })
-      .catch(() => setFixtures((f) => ({ ...f, [lgTab]: { s: "failed", why: "the schedule could not be reached" } })));
+      .catch(() => {
+        asked.current.delete(lgTab);
+        setFixtures((f) => ({ ...f, [lgTab]: { s: "failed", why: "the schedule could not be reached" } }));
+      });
   }, [tab, status]);
 
   const list: { s: Sel; key: string }[] = tab === "demo"

@@ -11,6 +11,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // header states which tournament is being served.
 import Link from "next/link";
 import { useState } from "react";
+import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -35,7 +36,6 @@ type OddsRow = { espn_event_id: string; run_type?: string; locked?: boolean;
 type Tournament = { name?: string; label?: string;
   season_display?: string } | null;
 
-const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
 
 // LOADING, FAILED AND EMPTY ARE THREE DIFFERENT FACTS.
 // `.catch(() => {})` left each of these at its initial `null`, and
@@ -43,7 +43,7 @@ const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
 // that label for ever. The type is LaligaDashboard.tsx's `settle()`,
 // redeclared here because that file is another owner's and src/lib is
 // not this change's to add to.
-type Load<T> = { s: "loading" } | { s: "error" } | { s: "ok"; d: T };
+type Load<T> = { s: "loading" } | FailedRead | { s: "ok"; d: T };
 const settle = <T,>(v: T | null | undefined): Load<T> =>
   v == null ? { s: "error" } : { s: "ok", d: v };
 
@@ -69,10 +69,10 @@ export default function LigamxDashboard() {
     const { get, settled } = pollReads(signal);
     get("/api/ligamx/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
-      .catch(() => alive && setWeek({ s: "error" }));
+      .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/ligamx/standings").then(j)
       .then((d) => alive && setTables(settle<TournamentTable[]>(d?.tables ?? [])))
-      .catch(() => alive && setTables({ s: "error" }));
+      .catch((e) => alive && setTables(failedRead(e)));
     return settled();
   }, 5 * 60_000, []);
 
@@ -88,10 +88,10 @@ export default function LigamxDashboard() {
         if (!alive) return;
         setToday(settle<Fixture[]>(d?.fixtures ?? []));
         if (d.tournament) setTournament(d.tournament);
-      }).catch(() => alive && setToday({ s: "error" }));
+      }).catch((e) => alive && setToday(failedRead(e)));
     get("/api/ligamx/markets").then(j)
       .then((d) => { if (!alive) return; setBooks(settle<GameBook[]>(d?.games ?? [])); setUnavail(unavailableOf(d)); })
-      .catch(() => alive && setBooks({ s: "error" }));
+      .catch((e) => alive && setBooks(failedRead(e)));
     get("/api/ligamx/odds").then(j)
       .then((d) => {
         if (!alive) return;
@@ -99,9 +99,9 @@ export default function LigamxDashboard() {
         for (const o of d.odds ?? []) map[o.espn_event_id] = o;
         setOdds({ s: "ok", d: map });
         setModelState(modelStateOf(d.model_state));
-      }).catch(() => {
+      }).catch((e) => {
         if (!alive) return;
-        setOdds({ s: "error" });
+        setOdds(failedRead(e));
         setModelState("unavailable");
       });
     return settled();
@@ -146,7 +146,7 @@ export default function LigamxDashboard() {
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>liga mx fixture feed unavailable — retrying every 60s</Empty>
+            <Empty>{feedDown(today, "liga mx fixture", "60s")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no Liga MX fixtures scheduled</Empty>
           ) : (
@@ -188,7 +188,7 @@ export default function LigamxDashboard() {
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>kalshi book feed unavailable — retrying every 60s</Empty>
+            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>no open Liga MX books right now</Empty>
           ) : (
@@ -204,7 +204,7 @@ export default function LigamxDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>liga mx schedule feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(week, "liga mx schedule", "5 min")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -249,7 +249,7 @@ export default function LigamxDashboard() {
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>liga mx standings feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(tables, "liga mx standings", "5 min")}</Empty>
           ) : tables.d.length === 0 ? (
             <Empty>the standings feed carried no table</Empty>
           ) : (

@@ -13,6 +13,7 @@
 // answer is said in plain words; `onDone` asks the page to read the
 // status again at once.
 import { saysBackendOffline } from "../lib/backendOffline";
+import { when } from "../lib/consoleTime";
 import type { LiftMemory } from "./console/Emergency";
 import { Info } from "./console/primitives";
 import { useTradingSecret } from "./OperatorToken";
@@ -23,14 +24,6 @@ export interface Outcome { ok: boolean; text: string }
 
 const isObj = (v: unknown): v is Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-
-function when(iso: string): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return iso;
-  return new Date(t).toLocaleString([], {
-    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-  });
-}
 
 const STILL = "TRADING_KILL on Railway (or its echo, up to 5 minutes after "
   + "it is unset) cannot be lifted here — only unsetting it on the backend "

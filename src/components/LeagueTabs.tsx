@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { stepSlug } from "../lib/leagueSwipe";
 import { leagueLabel } from "../lib/pickerApi";
-import { hueOf } from "./PickerColumn";
+import { hueOf } from "../lib/leagueHue";
 
 /** THE BOARD'S CONTROL ON A PHONE — one league at a time, chosen from a
  *  swipeable strip (operator, 2026-09-16, "Option A · one league, tab

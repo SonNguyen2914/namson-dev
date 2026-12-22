@@ -573,6 +573,9 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
       </TopBar>
 
       <main className="mx-auto max-w-6xl px-4 py-8 lg:px-6">
+        {/* before the first read lands (or while it fails) the page still
+            has its heading; the team names replace it below (2026-12-21) */}
+        {!m && <h1 data-testid="hub-title-pending" className="sr-only">{docTitle}</h1>}
         {err && !m && (
           <p data-testid="feed-failed" role="status"
             className="mt-10 rounded-2xl border border-dashed border-warn/40 px-4 py-8 text-center font-mono text-[11px] leading-relaxed text-warn">

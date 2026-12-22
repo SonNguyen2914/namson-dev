@@ -110,7 +110,7 @@ test.describe("every section folds to a header that still says what matters", ()
     // folded under that alarm, it stays folded — the operator saw it
     await expect(section(page, "ops-money")).toHaveAttribute("data-collapsed", "true");
     await toggle(page, "ops-attention").click();
-    await expect(summary(page, "ops-attention").locator('[data-tone="bad"]')).toContainText("1 critical");
+    await expect(summary(page, "ops-attention").locator('[data-tone="bad"]')).toContainText("2 critical");
     await expect(summary(page, "ops-attention").locator('[data-tone="warn"]')).toContainText("◆");
   });
 

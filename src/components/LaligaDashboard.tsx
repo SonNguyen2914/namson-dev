@@ -22,6 +22,7 @@
 // and a failure that renders as "no fixtures" is a worse one.
 import Link from "next/link";
 import { useState } from "react";
+import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
@@ -55,11 +56,10 @@ type StatusPayload = { model_version?: string; model_dark?: boolean;
 
 // Loading, failed and empty are three different facts. Collapsing them is
 // how a dead backend renders as "no fixtures today".
-type Load<T> = { s: "loading" } | { s: "error" } | { s: "ok"; d: T };
+type Load<T> = { s: "loading" } | FailedRead | { s: "ok"; d: T };
 
-const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
-const settle = <T,>(v: T | null | undefined): Load<T> =>
-  v == null ? { s: "error" } : { s: "ok", d: v };
+const settle = <T,>(v: T | null | undefined, why?: unknown): Load<T> =>
+  v == null ? failedRead(why) : { s: "ok", d: v };
 
 export default function LaligaDashboard() {
   const [today, setToday] = useState<Load<Fixture[]>>({ s: "loading" });
@@ -111,15 +111,18 @@ export default function LaligaDashboard() {
   // mount, so a failed one is asked again.
   usePoll(async (signal) => {
     const { get, settled } = pollReads(signal);
-    const read = (url: string) => get(url).then(j).catch(() => null);
+    // why each read failed, for its own section to say
+    const why: Record<string, unknown> = {};
+    const read = (sub: string) => get(`/api/laliga/${sub}`).then(j)
+      .catch((e) => { why[sub] = e; return null; });
     Promise.all([
-      read("/api/laliga/schedule?days=7"),
-      read("/api/laliga/standings"),
-      read("/api/laliga/status"),
+      read("schedule?days=7"),
+      read("standings"),
+      read("status"),
     ]).then(([sc, stn, sts]) => {
       if (signal.aborted) return;
-      setWeek(settle<Fixture[]>(sc ? sc.fixtures ?? [] : null));
-      setStandings(settle<StandingsPayload>(stn));
+      setWeek(settle<Fixture[]>(sc ? sc.fixtures ?? [] : null, why["schedule?days=7"]));
+      setStandings(settle<StandingsPayload>(stn, why.standings));
       setStatus(sts ?? null);
       setStateReadFailed((f) => ({ ...f, status: sts == null }));
     });
@@ -133,24 +136,27 @@ export default function LaligaDashboard() {
     let alive = true;
     signal.addEventListener("abort", () => { alive = false; });
     const { get, settled } = pollReads(signal);
+    const why: Record<string, unknown> = {};
+    const read = (sub: string) => get(`/api/laliga/${sub}`).then(j)
+      .catch((e) => { why[sub] = e; return null; });
     Promise.all([
-      get("/api/laliga/scoreboard").then(j).catch(() => null),
-      get("/api/laliga/markets").then(j).catch(() => null),
+      read("scoreboard"),
+      read("markets"),
       // The odds board is EMPTY while the model is dark; polled anyway
       // so the surface lights up the day an approval ever lands,
       // without a frontend deploy.
-      get("/api/laliga/odds").then(j).catch(() => null),
+      read("odds"),
     ]).then(([sb, mkt, od]) => {
       if (!alive) return;
-      setToday(settle<Fixture[]>(sb ? sb.fixtures ?? [] : null));
-      setBooks(settle<GameBook[]>(mkt ? mkt.games ?? [] : null));
+      setToday(settle<Fixture[]>(sb ? sb.fixtures ?? [] : null, why.scoreboard));
+      setBooks(settle<GameBook[]>(mkt ? mkt.games ?? [] : null, why.markets));
       setUnavail(unavailableOf(mkt));
       setModel(od ?? null);
       // `null` here can only be the catch above: a 200 with an empty
       // body still lands as an object.
       setStateReadFailed((f) => ({ ...f, odds: od == null }));
       if (od == null) {
-        setOdds({ s: "error" });
+        setOdds(failedRead(why.odds));
       } else {
         const map: Record<string, OddsRow> = {};
         for (const o of od.odds ?? []) map[o.espn_event_id] = o;
@@ -282,7 +288,7 @@ export default function LaligaDashboard() {
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>la liga fixture feed unavailable — retrying every 60s</Empty>
+            <Empty>{feedDown(today, "la liga fixture", "60s")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no la liga fixtures scheduled</Empty>
           ) : (
@@ -323,7 +329,7 @@ export default function LaligaDashboard() {
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>kalshi book feed unavailable — retrying every 60s</Empty>
+            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>no open la liga books right now</Empty>
           ) : (
@@ -339,7 +345,7 @@ export default function LaligaDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>la liga schedule feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(week, "la liga schedule", "5 min")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -373,7 +379,7 @@ export default function LaligaDashboard() {
           {standings.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : standings.s === "error" ? (
-            <Empty>la liga standings feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(standings, "la liga standings", "5 min")}</Empty>
           ) : standings.d.preseason || standings.d.tables.length === 0 ? (
             <Empty>
               {standings.d.preseason

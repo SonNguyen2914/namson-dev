@@ -38,7 +38,7 @@ import {
   CSSProperties, ReactNode, RefObject, useCallback, useEffect, useRef,
 } from "react";
 
-import { hueOf } from "./PickerColumn";
+import { hueOf } from "../lib/leagueHue";
 
 /** The ribbon's constants, restated because LeagueRibbon keeps them
  *  module-private. e2e/the-field-page.spec.ts pins them equal to the

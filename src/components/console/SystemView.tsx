@@ -6,7 +6,7 @@
 // retention, every block's own clock, and the versions. Human description
 // first; the raw code is always beside it.
 import { useEffect, useState, type ReactNode } from "react";
-import { GROUP_LABEL, codeWords, reasonGroup, reasonTag } from "../../lib/consoleModel";
+import { GROUP_LABEL, codeWords, reasonGroup, reasonTag, settlementPassFailed } from "../../lib/consoleModel";
 import { type Candidates, isObj, num, str } from "../../lib/tradingConsole";
 import { useOperatorToken } from "../OperatorToken";
 import { items as line, plain, warn } from "./summaries";
@@ -116,7 +116,8 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
   return (
     <Panel testid="ops-settlements" title="Settlement & fill reads" cid="settlements"
       summary={!s ? [plain("not on this backend")] : line(
-        plain(`last read ${pass ? PASS_WORDS[text(pass.outcome)] ?? text(pass.outcome) : DASH}`),
+        settlementPassFailed(d) ? warn("newest settlement check failed")
+          : plain(`last read ${pass ? PASS_WORDS[text(pass.outcome)] ?? text(pass.outcome) : DASH}`),
         plain(`due ${count(pass?.due)}`),
         typeof s.error === "string" ? warn("settlement summary failed") : null,
         fr && typeof fr.error === "string" ? warn("fill summary failed") : null,
@@ -132,7 +133,8 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
             <p data-testid="settlements-error" className="mb-2 text-[12px] text-warn">◆ settlement summary failed: {s.error}</p>
           )}
           <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
-            <Metric size="md" label="last read" value={pass ? PASS_WORDS[text(pass.outcome)] ?? text(pass.outcome) : DASH}
+            <Metric size="md" label="last read" tone={settlementPassFailed(d) ? "text-warn" : undefined}
+              value={pass ? PASS_WORDS[text(pass.outcome)] ?? text(pass.outcome) : DASH}
               sub={`As of ${when(pass?.at ?? s.at, true)}`} />
             <Metric size="md" label="due" value={count(pass?.due)} sub={`due a read${windowed ? ` · ${count(s.due)} over the window` : ""}`} />
             <Metric size="md" label="asked" value={count(pass?.asked)} sub={`asked on the last read${windowed ? ` · ${count(s.asked)} over the window` : ""}`} />

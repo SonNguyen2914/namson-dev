@@ -767,7 +767,12 @@ function Section({ api, eventId, match }: { api: string; eventId: string; match:
     setReadAtMs(t);
     setNowMs(t);
     setErr(null);
-    if (!d?.available) return "stop";
+    // ONLY A COMPETITION WITH NO LIVE PLANE IS A FINAL NO (2026-12-22). A
+    // plane still starting, a read that failed and a match not on it yet
+    // all pass, and a tab open through a restart kept that answer for good.
+    if (!d?.available) {
+      return d?.code === "no_live_plane" || match.state === "post" ? "stop" : "failed";
+    }
     return d.state === "post" || match.state === "post" ? "stop" : "ok";
   }, 30000, [key, eventId]);
 

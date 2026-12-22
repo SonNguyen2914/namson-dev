@@ -7,7 +7,9 @@
 // distinct dot shape (degraded ◆, broken ■, off ○). Each item is a link to
 // where it is looked into.
 import { type ReactNode, useEffect, useRef } from "react";
-import { type AttentionItem, KILL_UNREAD_WORDS, holdInForce, killUnread } from "../../lib/consoleModel";
+import {
+  type AttentionItem, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, holdInForce, killObeyed, killUnread,
+} from "../../lib/consoleModel";
 import { isObj, num, str } from "../../lib/tradingConsole";
 import { Dot, StatusPill, type State, agoIso, whenShort } from "./primitives";
 import { operatorHalt } from "./Emergency";
@@ -20,7 +22,9 @@ export interface RailItem {
   key: string; label: string; value: string; state: State; title: string; href?: string;
 }
 
-/** The rail's items, from the status read alone. */
+/** The rail's items, from the status read alone. `now` is the backend's
+ *  clock (lib/consoleTime.ts serverNow). `unread`: the last good read is over
+ *  45 s old — then no pill says what it said as if it were so now. */
 export function railItems(d: Obj, now: number, unread = false): RailItem[] {
   const halt = obj(d.halt);
   const ip = obj(d.in_play_trading);
@@ -36,14 +40,21 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
   const hold = holdInForce(d, now);
   let trading: [string, State, string];
   const killNotRead = killUnread(d);
-  if (killNotRead) trading = ["STOPPED", "bad", `The kill switch could not be read. ${KILL_UNREAD_WORDS}`];
-  else if (killed) trading = ["KILLED", "bad", "A kill is in force: nothing is placed."];
+  // THE LAST GOOD READ IS OLD, FIRST (2026-12-22): a kill or a halt it named
+  // may have ended since, exactly as "live" may have
+  if (unread) {
+    const said = killNotRead ? "the kill switch could not be read" : killed ? "a kill was set"
+      : oh.active ? "an operator halt held" : halted ? "a loss halt held" : null;
+    trading = ["NOT CONFIRMED", "warn", "The status has not been read for over 45 seconds, so this page cannot say whether it is trading."
+      + (said ? ` The last read said ${said}.` : "")];
+  } else if (killNotRead) trading = ["STOPPED", "bad", `The kill switch could not be read. ${KILL_UNREAD_WORDS}`];
+  else if (killed) trading = killObeyed(d) ? ["KILLED", "bad", "A kill is in force: nothing is placed."]
+    : d.enabled === false ? ["KILL SET, TRADING OFF", "bad", KILL_OFF_WORDS]
+      : ["KILL SET, WAITING", "bad", KILL_WAIT_WORDS];
   else if (oh.active) trading = ["HALTED", "bad", "An operator halt holds: no new buys; positions held, protective sells continue."];
   else if (halted) trading = ["HALTED", "bad", `A loss halt holds (${str(halt?.reason) ?? "reason not sent"}).`];
   else if (d.enabled === false) trading = ["DISABLED", "warn", "TRADING_ENABLED is not true: the cancel-first pass only."];
   else if (d.paper_only === true) trading = ["PAPER ONLY", "warn", "TRADING_PAPER_ONLY: it runs and learns and sends no real order."];
-  // the last good read is old: what it said is not what is true now
-  else if (unread) trading = ["NOT CONFIRMED", "warn", "The status has not been read for over 45 seconds, so this page cannot say whether it is trading."];
   else if (hold) trading = [hold.value, hold.severity === "critical" ? "bad" : "warn", `${hold.title}. ${hold.detail}`];
   else if (d.enabled === true) trading = ["LIVE", "info", "Real orders may be placed inside the caps."];
   else trading = ["NOT STATED", "warn", "The status route did not say whether trading is enabled."];
@@ -51,7 +62,9 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
     href: hrefOf("overview", { focus: "safety" }) });
   // AGENT: is it ticking
   const lastAt = str(last?.at);
-  const age = lastAt ? now - Date.parse(lastAt) : NaN;
+  // under an old read, as of that read: its age since is this page's, not the trader's
+  const gen = Date.parse(String(d.generated_at ?? ""));
+  const age = lastAt ? (unread && Number.isFinite(gen) ? gen : now) - Date.parse(lastAt) : NaN;
   items.push(!last ? { key: "agent", label: "Agent", value: "NO TICK", state: "bad",
     title: "No tick on record.", href: hrefOf("system") }
     : !Number.isFinite(age) ? { key: "agent", label: "Agent", value: "CLOCK NOT SENT", state: "warn",
@@ -96,7 +109,9 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
     state: halted || oh.active ? "bad" : halt?.active === false ? "info" : "warn",
     title: halted ? (str(halt?.rearm) ?? "") : oh.active ? "An operator halt holds: no new buys, resting buys cancelled, positions held, protective sells continue."
       : "No loss halt or operator halt holds.", href: hrefOf("overview", { focus: "safety" }) });
-  return items;
+  return !unread ? items : items.map((it) => it.key === "trading" ? it
+    : { ...it, value: `${it.value} (old)`, state: it.state === "bad" ? "warn" : it.state,
+      title: `From a status read over 45 seconds old. ${it.title}` });
 }
 
 /** THE RAIL'S CONTROLS MENU (quiet pass): while Safety & control is folded
@@ -137,7 +152,9 @@ export function OperatorStatusBar({ d, now, unread = false, attention, freshness
   const warn = attention.filter((a) => a.severity === "warning").length;
   return (
     <div data-testid="ops-strip" className="border-b border-tc-line bg-tc-app/95">
-      <div className="mx-auto flex max-w-[1760px] items-center gap-3 px-4 py-1.5 sm:px-6">
+      {/* below lg the freshness takes a line of its own (2026-12-22): on a
+          phone nothing else says how old these pills are */}
+      <div className="mx-auto flex max-w-[1760px] flex-wrap items-center gap-x-3 px-4 py-1.5 sm:px-6 lg:flex-nowrap">
         <div className="tc-scroll tap-floor-room flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" role="list" aria-label="operator status">
           {items.map((it) => (
             <span role="listitem" key={it.key}>
@@ -147,9 +164,9 @@ export function OperatorStatusBar({ d, now, unread = false, attention, freshness
           ))}
         </div>
         {controls && <ControlsMenu>{controls}</ControlsMenu>}
-        <div className="hidden shrink-0 items-center gap-2 lg:flex">
+        <div className="flex shrink-0 basis-full items-center gap-2 lg:basis-auto">
           <a href={hrefOf("overview", { focus: "attention" })} data-testid="rail-attention"
-            className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[12px] outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent ${
+            className={`hidden items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[12px] outline-none lg:flex hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent ${
               crit ? "text-neg" : warn ? "text-warn" : "text-ink-low"}`}>
             <Dot state={crit ? "bad" : warn ? "warn" : "info"} />
             {crit + warn === 0 ? "all clear" : `${crit + warn} attention`}

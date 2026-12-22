@@ -37,6 +37,7 @@ import {
   CTRL, Disclosure, ErrorNote, Freshness, Info, InfoNote, Metric, Panel, SimpleTable, TH, Tech, ago,
   count, usd, whenShort,
 } from "./primitives";
+import { when as whenPt } from "../../lib/consoleTime";
 import type { LedgerSource } from "./useConsoleData";
 import { type ColType, type SortVal, SortTh, sortRows, textVal, timeVal, useTableSort } from "./sorting";
 import { freshItem, items as line, plain, readItem, warn } from "./summaries";
@@ -48,7 +49,7 @@ function when(iso: string | null): string {
   if (!iso) return NOT_RECORDED;
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return iso;
-  return new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return whenPt(iso);
 }
 
 const plTone = (n: number | null) => (n === null || n === 0 ? "text-ink-mid" : n > 0 ? "text-up" : "text-neg");

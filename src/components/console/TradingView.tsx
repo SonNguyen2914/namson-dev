@@ -29,6 +29,7 @@ import {
   CTRL, DASH, DecisionBadge, Drawer, DrawerSection, EmptyNote, ErrorNote,
   FilterButton, Freshness, Info, InfoNote, KV, Panel, TH, Tech, ago, when, whenShort,
 } from "./primitives";
+import { serverNow } from "../../lib/consoleTime";
 import type { Source } from "./useConsoleData";
 import { type ColType, type SortVal, SortTh, nextSort, sortRows, timeVal, useTableSort } from "./sorting";
 import { badgeItems, freshItem, items as sum, plain, readItem, warn } from "./summaries";
@@ -572,7 +573,7 @@ function CandidatesSection({ d, now, source, filters: f, setFilters, selected, s
                 <span className="text-ink-hi">{c.rows.length} shown · {placedN} placed ·{" "}
                   {c.rows.length - placedN} not placed
                   {c.considered !== null ? ` · ${c.considered.toLocaleString("en-US")} considered` : ""}</span>
-                {" "}· tick {Number.isFinite(tickMs) ? `${ago(now - tickMs)} ago` : when(c.tick_at)}
+                {" "}· tick {Number.isFinite(tickMs) ? `${ago(serverNow(c.generated_at, at ?? now, now) - tickMs)} ago` : when(c.tick_at)}
                 {c.truncated && (
                   <span data-testid="cand-truncated" className="text-warn">
                     {" "}· snapshot cut to its bound

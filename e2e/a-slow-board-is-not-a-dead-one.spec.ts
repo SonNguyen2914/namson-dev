@@ -17,7 +17,8 @@
  *  HERMETIC. The slow backend is the stand-in (`__standin_delay_ms`,
  *  e2e/stand-in-backend.mjs) reached through the app's REAL proxy; the
  *  board payload itself is the recorded one, served with page.route. */
-import { test, expect, type Page, type Route } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page, type Route }
+  from "@playwright/test";
 import { CHAMP_BOARD, CHAMP_CLOCK } from "./championships-recorded";
 import { routeEight } from "./eight-columns";
 import * as proxyLib from "../src/lib/suggesterProxy";
@@ -58,77 +59,94 @@ async function onChampionships(page: Page) {
 
 // ------------------------------------------------ the proxy's clocks
 
+/** THE FIVE SLOW READS, ASKED TOGETHER (2026-12-22). Each test below waits
+ *  out a real 15 to 60 seconds, and one after another that was 135 s of a
+ *  worker doing nothing: the longest file in the suite by a minute. The
+ *  waits are independent (five routes, one async stand-in), so they start
+ *  at once and each test reads its own answer, with its own clock. */
+type Slow = { status: number; text: string; took: number };
+type SlowRead = "champBoard" | "review" | "compFixtures" | "hub" | "other";
+/** [what is asked, how long this test waits for it at most] */
+const SLOW_READS: Record<SlowRead, [string, number]> = {
+  champBoard: ["/api/championships/board?days=8&__standin_delay_ms=20000", 50_000],
+  review: ["/api/picker/review?back=8&__standin_delay_ms=60000", 80_000],
+  compFixtures: ["/api/comp/ucl/fixtures?days=3&__standin_delay_ms=20000", 50_000],
+  hub: ["/api/comp/ucl/match/401915416?__standin_delay_ms=20000", 50_000],
+  other: ["/api/mls/scoreboard?__standin_delay_ms=20000", 50_000],
+};
+
 test.describe("the proxy's clock, per route", () => {
-  test("a championships board that takes 20s is answered, not timed out",
-    async ({ request }) => {
-      test.setTimeout(60_000);
+  const reads = {} as Record<SlowRead, Promise<Slow | Error>>;
+  let api: APIRequestContext | undefined;
+  test.beforeAll(async ({ playwright, baseURL }) => {
+    api = await playwright.request.newContext({ baseURL });
+    for (const k of Object.keys(SLOW_READS) as SlowRead[]) {
+      const [path, timeout] = SLOW_READS[k];
       const started = Date.now();
-      const r = await request.get(
-        "/api/championships/board?days=8&__standin_delay_ms=20000",
-        { timeout: 50_000 });
-      const took = Date.now() - started;
-      expect(r.status(), await r.text()).toBe(200);
-      expect((await r.json()).delayed_ms).toBe(20_000);
-      expect(took).toBeGreaterThanOrEqual(19_000);
+      reads[k] = api.get(path, { timeout })
+        .then(async (r) => ({ status: r.status(), text: await r.text(),
+          took: Date.now() - started }))
+        .catch((e: Error) => e);     // thrown by the test that asks for it
+    }
+  });
+  test.afterAll(async () => { await api?.dispose(); });
+  const answer = async (k: SlowRead): Promise<Slow> => {
+    const r = await reads[k];
+    if (r instanceof Error) throw r;
+    return r;
+  };
+
+  test("a championships board that takes 20s is answered, not timed out",
+    async () => {
+      test.setTimeout(60_000);
+      const r = await answer("champBoard");
+      expect(r.status, r.text).toBe(200);
+      expect(JSON.parse(r.text).delayed_ms).toBe(20_000);
+      expect(r.took).toBeGreaterThanOrEqual(19_000);
     });
 
   test("the picker's finished tail that takes 60s is answered, not timed out",
-    async ({ request }) => {
+    async () => {
       // 2026-11-15: a cold club board build took ~80s in prod and the old
       // 45s clock showed "the board could not be built" every time. The
       // board itself is refused by the hold-out (it writes), so its tail,
       // which shares the board's 110s clock and proxy file, stands in.
       test.setTimeout(90_000);
-      const started = Date.now();
-      const r = await request.get(
-        "/api/picker/review?back=8&__standin_delay_ms=60000",
-        { timeout: 80_000 });
-      const took = Date.now() - started;
-      expect(r.status(), await r.text()).toBe(200);
-      expect((await r.json()).delayed_ms).toBe(60_000);
-      expect(took).toBeGreaterThanOrEqual(59_000);
+      const r = await answer("review");
+      expect(r.status, r.text).toBe(200);
+      expect(JSON.parse(r.text).delayed_ms).toBe(60_000);
+      expect(r.took).toBeGreaterThanOrEqual(59_000);
     });
 
   test("a competition fixture list that takes 20s is answered, not timed out",
-    async ({ request }) => {
+    async () => {
       test.setTimeout(60_000);
-      const started = Date.now();
-      const r = await request.get(
-        "/api/comp/ucl/fixtures?days=3&__standin_delay_ms=20000",
-        { timeout: 50_000 });
-      const took = Date.now() - started;
-      expect(r.status(), await r.text()).toBe(200);
-      expect((await r.json()).delayed_ms).toBe(20_000);
-      expect(took).toBeGreaterThanOrEqual(19_000);
+      const r = await answer("compFixtures");
+      expect(r.status, r.text).toBe(200);
+      expect(JSON.parse(r.text).delayed_ms).toBe(20_000);
+      expect(r.took).toBeGreaterThanOrEqual(19_000);
     });
 
   test("a match hub that takes 20s is answered, not timed out",
-    async ({ request }) => {
+    async () => {
       // 2026-10-14: prod cut /api/comp/ucl/match/401915416 at 14.9s on its
       // first (cold) build; the same hub answered in 1.4s 30s later
       test.setTimeout(60_000);
-      const started = Date.now();
-      const r = await request.get(
-        "/api/comp/ucl/match/401915416?__standin_delay_ms=20000",
-        { timeout: 50_000 });
-      const took = Date.now() - started;
-      expect(r.status(), await r.text()).toBe(200);
-      expect((await r.json()).delayed_ms).toBe(20_000);
-      expect(took).toBeGreaterThanOrEqual(19_000);
+      const r = await answer("hub");
+      expect(r.status, r.text).toBe(200);
+      expect(JSON.parse(r.text).delayed_ms).toBe(20_000);
+      expect(r.took).toBeGreaterThanOrEqual(19_000);
     });
 
-  test("every other route still stops waiting at 15s", async ({ request }) => {
+  test("every other route still stops waiting at 15s", async () => {
     test.setTimeout(60_000);
-    const started = Date.now();
-    const r = await request.get("/api/mls/scoreboard?__standin_delay_ms=20000",
-      { timeout: 50_000 });
-    const took = Date.now() - started;
-    expect(r.status()).toBe(504);
-    const body = await r.json();
+    const r = await answer("other");
+    expect(r.status).toBe(504);
+    const body = JSON.parse(r.text);
     expect(body.reason).toBe("backend_timeout");
     expect(body.detail).toMatch(/did not answer within 15s/);
-    expect(took).toBeGreaterThanOrEqual(14_000);
-    expect(took).toBeLessThan(19_000);
+    expect(r.took).toBeGreaterThanOrEqual(14_000);
+    expect(r.took).toBeLessThan(19_000);
   });
 
   test("the table gives 110s to the picker board and its tail, 45s to the championships board and tail, every comp fixture list and every comp match hub, 15s to everything else",

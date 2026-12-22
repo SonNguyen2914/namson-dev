@@ -62,6 +62,14 @@ test("picker, demo match, panel and Ask", async ({ page }) => {
   // a league with no reachable schedule says so, and the demos still work
   await page.getByRole("group", { name: "League" }).getByRole("button", { name: "MLS" }).click();
   await expect(page.getByTestId("analyst-matches")).toContainText("Could not list upcoming matches");
+  // and once the feed is back, opening the tab again lists them
+  await page.route("**/api/mls/schedule**", (r) => r.fulfill(json({ fixtures: [{
+    id: "761439", state: "pre", date: "2030-01-05T20:00Z",
+    home: { name: "HOME FC" }, away: { name: "AWAY FC" } }] })));
+  const league = page.getByRole("group", { name: "League" });
+  await league.getByRole("button", { name: "Demo" }).click();
+  await league.getByRole("button", { name: "MLS" }).click();
+  await expect(page.getByTestId("analyst-matches")).toContainText("HOME FC vs AWAY FC");
 });
 
 test("at the cap, Ask shows the friendly message from the 429", async ({ page }) => {

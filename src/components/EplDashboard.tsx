@@ -9,6 +9,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // forecast or a fabricated preseason table.
 import Link from "next/link";
 import { useState } from "react";
+import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -43,7 +44,6 @@ type Discovery = { game_series?: string; series_exists?: boolean | null;
 type ModelState = "loading" | "dark" | "approved_no_runs" | "approved"
   | "unavailable";
 
-const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
 
 // LOADING, FAILED AND EMPTY ARE THREE DIFFERENT FACTS.
 // `.catch(() => {})` left every one of these at its initial `null`, and
@@ -54,7 +54,7 @@ const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
 // covers the other five. The type is LaligaDashboard.tsx's `settle()`,
 // redeclared here because that file is another owner's and src/lib is
 // not this change's to add to.
-type Load<T> = { s: "loading" } | { s: "error" } | { s: "ok"; d: T };
+type Load<T> = { s: "loading" } | FailedRead | { s: "ok"; d: T };
 const settle = <T,>(v: T | null | undefined): Load<T> =>
   v == null ? { s: "error" } : { s: "ok", d: v };
 
@@ -81,13 +81,13 @@ export default function EplDashboard() {
     const { get, settled } = pollReads(signal);
     get("/api/epl/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
-      .catch(() => alive && setWeek({ s: "error" }));
+      .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/epl/standings").then(j)
       .then((d) => alive && setTables(settle<LeagueTable[]>(d?.tables ?? [])))
-      .catch(() => alive && setTables({ s: "error" }));
+      .catch((e) => alive && setTables(failedRead(e)));
     get("/api/epl/markets/discovery").then(j)
       .then((d) => alive && setDisco(settle<Discovery>(d)))
-      .catch(() => alive && setDisco({ s: "error" }));
+      .catch((e) => alive && setDisco(failedRead(e)));
     return settled();
   }, 5 * 60_000, []);
 
@@ -100,10 +100,10 @@ export default function EplDashboard() {
     const { get, settled } = pollReads(signal);
     get("/api/epl/scoreboard").then(j)
       .then((d) => alive && setToday(settle<Fixture[]>(d?.fixtures ?? [])))
-      .catch(() => alive && setToday({ s: "error" }));
+      .catch((e) => alive && setToday(failedRead(e)));
     get("/api/epl/markets").then(j)
       .then((d) => { if (!alive) return; setBooks(settle<GameBook[]>(d?.games ?? [])); setUnavail(unavailableOf(d)); })
-      .catch(() => alive && setBooks({ s: "error" }));
+      .catch((e) => alive && setBooks(failedRead(e)));
     get("/api/epl/odds").then(j)
       .then((d) => {
         if (!alive) return;
@@ -116,10 +116,10 @@ export default function EplDashboard() {
         setModelState(s && s !== "loading" ? s : "unavailable");
       })
       // a REJECTED fetch is a failure, not a dark model
-      .catch(() => {
+      .catch((e) => {
         if (!alive) return;
         setModelState("unavailable");
-        setOdds({ s: "error" });
+        setOdds(failedRead(e));
       });
     return settled();
   }, 60000, []);
@@ -160,7 +160,7 @@ export default function EplDashboard() {
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>premier league fixture feed unavailable — retrying every 60s</Empty>
+            <Empty>{feedDown(today, "premier league fixture", "60s")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no premier league fixtures scheduled</Empty>
           ) : (
@@ -218,7 +218,7 @@ export default function EplDashboard() {
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>kalshi book feed unavailable — retrying every 60s</Empty>
+            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>
               no open premier league books right now
@@ -240,7 +240,7 @@ export default function EplDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>premier league schedule feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(week, "premier league schedule", "5 min")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -274,7 +274,7 @@ export default function EplDashboard() {
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>premier league standings feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(tables, "premier league standings", "5 min")}</Empty>
           ) : tables.d.length === 0 ? (
             // ESPN serves 20 all-zero rows ranked ALPHABETICALLY before
             // a ball is kicked. Rendering that would crown Bournemouth —
