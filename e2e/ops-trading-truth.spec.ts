@@ -45,6 +45,9 @@ const STATES: [string, Obj, string][] = [
   ["kill set, Kalshi not read", { ...KILL, last_tick: tick(-0.1, "reconcile_failed") }, "KILL SET, WAITING"],
   ["kill set, trading off", { ...KILL, enabled: false, last_tick: tick(-0.1, "cancel_only") }, "KILL SET, TRADING OFF"],
   ["killed", { ...KILL, last_tick: tick(-0.1, "killed"), open_agent_orders: 0 }, "KILLED"],
+  ["kill not saved", { ...KILL, pending_stops: { kill: { until: at(300), at: at(0) }, halt: null } }, "KILL SET, NOT SAVED"],
+  ["killed, not saved", { ...KILL, pending_stops: { kill: { until: at(300), at: at(0) }, halt: null }, last_tick: tick(-0.1, "killed") }, "KILLED, NOT SAVED"],
+  ["halt not saved", { ...OPHALT, pending_stops: { kill: null, halt: { until: at(300), at: at(0) } } }, "HALTED, NOT SAVED"],
   ["killed and halted", { ...KILL, ...LOSS, ...OPHALT, last_tick: tick(-0.1, "killed") }, "KILLED"],
   ["halted by the operator", OPHALT, "HALTED"],
   ["halted by a loss", LOSS, "HALTED"],
@@ -234,7 +237,7 @@ test.describe("KILL set is said only while it is so", () => {
     const never = answerNow(said, st(), 2_000, now)!;
     expect(never).toMatchObject({ ok: false });
     expect(never.text).toContain("KILL NOT CONFIRMED");
-    expect(never.text).toContain("does not turn to KILL SET or KILLED, press again");
+    expect(never.text).toContain("Press KILL again, or set TRADING_KILL = true on Railway.");
     const { kill: _k, ...silent } = st();
     void _k;
     expect(answerNow(said, silent, 2_000, now)?.text, "a status that does not say").toContain("KILL set");

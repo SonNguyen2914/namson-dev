@@ -145,7 +145,7 @@ test.describe("a stop that failed never reads as set", () => {
         const said = page.getByTestId("menu-emergency-result");
         await expect(said).toContainText(name === "kill" ? "KILL" : "HALT");
         await expect(said).toHaveAttribute("data-ok", "false");
-        await expect(said).toContainText("press again");
+        await expect(said).toContainText(/press (KILL|HALT) again/i);
         await expect(said).not.toContainText(/(KILL|HALT) set/);
         await expect(said).toContainText(/NOT (CONFIRMED|SENT|set)/);
       }
@@ -184,7 +184,7 @@ test.describe("a stop that failed never reads as set", () => {
     await page.route("**/api/ops/trading-halt-lift", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<html>" }));
     await page.getByTestId("halt-lift").click();
     await page.getByTestId("halt-lift-confirm").click();
-    await expect(page.getByTestId("emergency-result")).toContainText("Halt lift not confirmed");
+    await expect(page.getByTestId("emergency-result")).toContainText("Lift not confirmed. The trader may be running again.");
     await expect(page.getByTestId("emergency-result")).toHaveAttribute("data-ok", "false");
   });
 });

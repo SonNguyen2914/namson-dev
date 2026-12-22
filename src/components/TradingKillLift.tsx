@@ -21,23 +21,27 @@ import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 
 type Obj = Record<string, unknown>;
-export interface Outcome { ok: boolean; text: string }
+export interface Outcome {
+  ok: boolean; text: string;
+  /** it lifted a kill, or may have: an older KILL answer is not to be trusted */
+  mayHaveLifted?: boolean;
+}
 
 const isObj = (v: unknown): v is Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-const STILL = "TRADING_KILL on Railway (or its echo, up to 5 minutes after "
-  + "it is unset) cannot be lifted here — only unsetting it on the backend "
-  + "service does.";
+const STILL = "Only unsetting it there ends it, within 5 minutes.";
 
-/** A LIFT THE DATABASE DID NOT CONFIRM (503 `not_confirmed`, 2026-12-22): its
- *  row may have been kept, so it neither failed nor worked. Both lifts. */
-export const LIFT_UNSURE = "Lift not confirmed: it may have taken effect. Look at the pill, then press again if needed.";
+/** A LIFT NOBODY CONFIRMED (2026-12-22): 503 `not_confirmed`, any other
+ *  server error, no answer, or one that cannot be read. It may have been
+ *  kept, so it neither failed nor worked. Both lifts. */
+export const LIFT_UNSURE = "Lift not confirmed. The trader may be running again. To keep it stopped, press KILL. "
+  + "To lift it, look at the first pill: if it still shows the stop, press Lift again.";
 export const liftUnsure = (status: number, body: unknown): boolean =>
-  status === 503 && isObj(body) && body.error === "not_confirmed";
+  !saysBackendOffline(status, body) && (status >= 500 || (status >= 200 && status < 300 && typeof (isObj(body) ? body.lifted : null) !== "boolean"));
 
 /** What the backend's answer says, in plain words. Exported for tests.
- *  `recorded`: this backend writes a lift down even with nothing to lift
+ *  `recorded`: this backend saves a lift even with nothing to lift
  *  here (an older one writes nothing then, and that must not be claimed). */
 export function describeLift(status: number, body: unknown, recorded = false): Outcome {
   const b = isObj(body) ? body : {};
@@ -47,35 +51,32 @@ export function describeLift(status: number, body: unknown, recorded = false): O
     if (b.env_kill === true && !until) {
       // the backend says TRADING_KILL is set (its `env_kill`), with no end
       return { ok: false, text: `${b.lifted ? "Operator kill lifted, but"
-        : "Nothing lifted:"} TRADING_KILL is set on the backend. ${STILL}` };
+        : "Nothing lifted:"} TRADING_KILL is set on Railway. ${STILL}`, mayHaveLifted: b.lifted };
     }
     if (until && b.env_kill !== true) {
-      return { ok: false, text: `${b.lifted ? "Lifted, but a" : "A"} newer operator kill is still in force until ${when(until)}. Lift again to end it.` };
+      return { ok: false, text: `${b.lifted ? "Lifted, but a" : "A"} newer operator kill is still in force until ${when(until)}. Lift again to end it.`, mayHaveLifted: b.lifted };
     }
     if (until) {
       return { ok: false, text: `${b.lifted ? "Operator kill lifted, but a"
-        : "Nothing lifted: a"} kill is still in force until ${when(until)}. `
-        + STILL };
+        : "Nothing lifted: a"} kill is still in force until ${when(until)}: TRADING_KILL on Railway. `
+        + STILL, mayHaveLifted: b.lifted };
     }
     return b.lifted
-      ? { ok: true, text: "Operator kill lifted — no kill is in force now. "
-          + "Trading re-enables only where nothing else holds it (a loss "
-          + "halt, TRADING_ENABLED, paper-only); its next tick may place." }
-      : recorded ? { ok: true, text: "No operator kill was in force here. The lift was recorded, "
-          + "and ends any earlier kill another container still holds." }
+      ? { ok: true, text: "Operator kill lifted: no kill is in force now. "
+          + "The trader may place on its next tick, but only where nothing else holds it "
+          + "(a loss halt, trading off, paper-only)." }
+      : recorded ? { ok: true, text: "No operator kill was in force here. The lift was saved, "
+          + "and ends any earlier kill another copy of the app still holds." }
       : { ok: true, text: "Nothing to lift — no operator kill was in force." };
   }
-  if (liftUnsure(status, body)) return { ok: false, text: LIFT_UNSURE };
+  if (liftUnsure(status, body)) return { ok: false, text: LIFT_UNSURE, mayHaveLifted: true };
   const code = typeof b.error === "string" ? b.error : null;
   const detail = typeof b.detail === "string" ? b.detail : null;
   let why: string;
   if (saysBackendOffline(status, body)) why = "not sent — the trading app is offline, so nothing was changed";
-  else if (status === 403) why = "token rejected";
+  else if (status === 403) why = "token rejected. Nothing was changed";
   else if (status === 404 || b.available === false) {
     why = "lifting the kill is not available on this backend yet";
-  } else if (status === 504) {
-    why = "no answer in time — the status above is read again to show "
-      + "whether it went through";
   } else {
     why = `HTTP ${status}${code ? ` · ${code}` : ""}${detail ? ` — ${detail}` : ""}`;
   }
@@ -117,8 +118,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
     } catch {
       /* SWALLOWED(killlift:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
-      o = { ok: false, text: "Lift failed: no answer came back — the status "
-        + "above is read again to show whether it went through." };
+      o = { ok: false, text: LIFT_UNSURE, mayHaveLifted: true };
     }
     end();
     setAsking(false);

@@ -35,9 +35,10 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
   const items: RailItem[] = [];
   // TRADING: what stops it first
   const oh = operatorHalt(d, now);
-  // set here, and its row not written yet
+  // set here and not saved yet: the first pill says so itself, because on a
+  // phone it is the one that is read
   const killWaits = pendingWords(d, "kill"), haltWaits = pendingWords(d, "halt");
-  const unsaved = (kind: "kill" | "halt") => (pendingStop(d, kind)?.outlasted === false ? " · not recorded" : "");
+  const unsaved = (kind: "kill" | "halt") => (pendingStop(d, kind)?.outlasted === false ? " · not saved" : "");
   const hm = (iso: string | null) => (iso ? ` · until ${whenShort(iso, now)}` : "");
   // switched on, and the newest tick did not get as far as trading
   const hold = holdInForce(d, now);
@@ -51,10 +52,12 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
     trading = ["NOT CONFIRMED", "warn", "The status has not been read for over 45 seconds, so this page cannot say whether it is trading."
       + (said ? ` The last read said ${said}.` : "")];
   } else if (killNotRead) trading = ["STOPPED", "bad", `The kill switch could not be read. ${KILL_UNREAD_WORDS}`];
+  else if (killed && unsaved("kill")) trading = [killObeyed(d) ? "KILLED, NOT SAVED" : "KILL SET, NOT SAVED", "bad",
+    `${killWaits} ${killObeyed(d) ? "A kill is in force: nothing is placed." : d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS}`];
   else if (killed) trading = killObeyed(d) ? ["KILLED", "bad", "A kill is in force: nothing is placed."]
     : d.enabled === false ? ["KILL SET, TRADING OFF", "bad", KILL_OFF_WORDS]
       : ["KILL SET, WAITING", "bad", KILL_WAIT_WORDS];
-  else if (oh.active) trading = ["HALTED", "bad", haltWaits ? `An operator halt holds: no new buys; positions held. ${haltWaits}`
+  else if (oh.active) trading = [unsaved("halt") ? "HALTED, NOT SAVED" : "HALTED", "bad", haltWaits ? `An operator halt holds: no new buys; positions held. ${haltWaits}`
     : "An operator halt holds: no new buys; positions held, protective sells continue."];
   else if (halted) trading = ["HALTED", "bad", `A loss halt holds (${str(halt?.reason) ?? "reason not sent"}).`];
   else if (d.enabled === false) trading = ["DISABLED", "warn", "TRADING_ENABLED is not true: the cancel-first pass only."];

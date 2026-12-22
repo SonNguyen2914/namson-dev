@@ -8,7 +8,8 @@
 import type { ReactNode } from "react";
 import {
   BADGES, DRAWDOWN_FIRST, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, type AttentionItem, type Severity,
-  drawdownMissing, holdInForce, killObeyed, killUnread, pendingWords, tickSummary,
+  drawdownMissing, holdInForce, killObeyed, killUnread, pendingWords, rearmTokenWords, tickSummary,
+  WAITS_FOR_RESULTS, waitsForResults,
 } from "../../lib/consoleModel";
 import { compLabel, isObj, liveTotals, num, str } from "../../lib/tradingConsole";
 import { TradingKillLift } from "../TradingKillLift";
@@ -149,7 +150,9 @@ export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, 
         <SafetyCell testid="safety-halt" label="Loss halt"
           value={`${halted ? (str(halt?.reason) ?? "ACTIVE").replace(/_/g, " ") : halt?.active === false ? "None" : "Not stated"}${old}`}
           state={halted ? (unread ? "warn" : "bad") : halt?.active === false ? "info" : "warn"}
-          inline={halted ? <>since {when(halt?.since)}{halt?.reason === "drawdown_halt" ? <span className="block">{DRAWDOWN_FIRST}.</span> : null}</> : undefined}
+          inline={halted ? <>since {when(halt?.since)}{halt?.reason === "drawdown_halt" ? <span className="block">{DRAWDOWN_FIRST}.</span> : null}
+            {rearmTokenWords(d) && <span data-testid="halt-token" className="block text-warn">{rearmTokenWords(d)}</span>}</>
+            : waitsForResults(d) ? <span data-testid="halt-waits" className="text-warn">{WAITS_FOR_RESULTS}</span> : undefined}
           sub={halted ? <>re-arm: {str(halt?.rearm) ?? "not sent"}</> : "daily loss or drawdown"} />
         <SafetyCell testid="safety-env" label="Environment" value={(str(d.env) ?? "not stated").toUpperCase()}
           state="info" sub={<>strategy <Tech>{str(d.strategy) ?? DASH}</Tech></>} />
