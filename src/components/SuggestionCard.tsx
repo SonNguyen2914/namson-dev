@@ -54,6 +54,8 @@
 // exactly what it rendered before this readout existed.
 import { useEffect, useRef, useState } from "react";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
+import { OFFLINE_DETAIL, saysBackendOffline } from "../lib/backendOffline";
 import {
   MatchStates, STATE_ABSENT_WORDS, readMatchStates,
 } from "../lib/suggesterApi";
@@ -2763,8 +2765,9 @@ export default function SuggestionCard({ competition, eventId }: {
   eventId: string;
 }) {
   const [resp, setResp] = useState<CardResponse | null>(null);
-  // null = in flight; a number = HTTP status; 0 = network failure
-  const [err, setErr] = useState<number | null>(null);
+  // null = in flight; a number = HTTP status; 0 = network failure;
+  // "offline" = the proxy's named 503 for a stopped backend
+  const [err, setErr] = useState<number | "offline" | null>(null);
   // a refresh that fails keeps the last good numbers on screen and says
   // so — blanking a live card would read as "the match stopped"
   const [stale, setStale] = useState(false);
@@ -2790,7 +2793,7 @@ export default function SuggestionCard({ competition, eventId }: {
      a held card), keep polling while the card broadcasts, and stop once
      a pre or post card has been read — it cannot change on its own. */
   usePoll(async (signal) => {
-    const fail = (status: number) => {
+    const fail = (status: number | "offline") => {
       if (signal.aborted) return;
       // only a FIRST fetch with nothing to hold becomes the error
       // panel; a failed refresh marks the held card stale instead
@@ -2800,7 +2803,11 @@ export default function SuggestionCard({ competition, eventId }: {
     let d: CardResponse;
     try {
       const r = await fetch(`/api/card/${competition}/${eventId}`, { signal });
-      if (!r.ok) { fail(r.status); return "failed"; }
+      if (!r.ok) {
+        const body: unknown = await r.json().catch(() => null);
+        fail(saysBackendOffline(r.status, body) ? "offline" : r.status);
+        return failedAnswer(r);
+      }
       d = await r.json();
     } catch {
       if (signal.aborted) return "stop";
@@ -2837,8 +2844,8 @@ export default function SuggestionCard({ competition, eventId }: {
 
         {err !== null ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
-            card unavailable — {err === 0 ? "backend unreachable"
-              : `http ${err}`}
+            card unavailable — {err === "offline" ? OFFLINE_DETAIL
+              : err === 0 ? "backend unreachable" : `http ${err}`}
           </p>
         ) : resp === null ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">

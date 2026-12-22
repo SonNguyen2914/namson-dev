@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { DERBY, GAP, MARKET_AT_LOCK, FINAL } from "../src/lib/landingData";
-import { FALLBACK, mergeStats } from "../src/lib/siteStats";
+import { FALLBACK, bakedNote, mergeStats } from "../src/lib/siteStats";
 
 /* THE HOME PAGE'S RECORD NUMBERS ARE READ LIVE, AND NEVER LEFT BLANK
    (landing v8, 2026-10-12).
@@ -141,4 +141,24 @@ test("the review's one sentence agrees with the baked series", async ({ page }) 
   await page.goto("/");
   const text = (await page.getByTestId("why-this-match").textContent())!.replace(/\s+/g, " ");
   expect(text).toContain(`The model leaned ${name.home}, the market and the board leaned ${name.away}, and ${name.home} won.`);
+});
+
+/* THE BAKED FIGURES ARE MARKED (2026-12-22): one quiet line, gone when all
+   four were read. */
+test("the baked counts say when they were counted, and only they do", () => {
+  expect(bakedNote(FALLBACK)).toBe("counted in October 2026");
+  const some = mergeStats({ schema: "site-stats-v1", figures: {
+    corpus_matches: { raw: 45_500, display: "45,500" }, competitions: { raw: 11, display: "11" },
+    markets: { raw: 1_688, display: "1,600+" }, tests: { raw: null } } });
+  expect(bakedNote(some.figures)).toBe("backend test functions: counted in October 2026");
+  const all = mergeStats({ schema: "site-stats-v1", figures: Object.fromEntries(
+    ["corpus_matches", "competitions", "markets", "tests"].map((k) => [k, { raw: 5, display: "5" }])) });
+  expect(bakedNote(all.figures)).toBeNull();
+});
+
+test("the landing marks its four counts when the backend does not answer", async ({ page }) => {
+  await page.route("**/api/site/stats", (r) => r.fulfill({ status: 503, contentType: "application/json",
+    body: JSON.stringify({ error: "backend_unreachable" }) }));
+  await page.goto("/");
+  await expect(page.getByTestId("figures-counted")).toHaveText("counted in October 2026");
 });

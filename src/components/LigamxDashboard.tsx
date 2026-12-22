@@ -11,7 +11,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // header states which tournament is being served.
 import Link from "next/link";
 import { useState } from "react";
-import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
+import { failedRead, feedDown, readJson as j, slateHeading, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -121,6 +121,7 @@ export default function LigamxDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
+  const slate = slateHeading(today, [books, odds], allToday, "ESPN live feed");
 
   return (
     <div className="space-y-14">
@@ -128,14 +129,13 @@ export default function LigamxDashboard() {
         <section>
           <Eyebrow className="mb-2" tone="accent">
             {tournament?.label
-              ? `${tournament.label.toLowerCase()} · live data`
-              : "fixtures · live data"}
+              ? tournament.label.toLowerCase() : "fixtures"}{slate.live}
           </Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">
-            {allToday ? "Today's slate" : "Next matchday"}{" "}
-            <span className="text-sm font-normal text-ink-low">
-              · ESPN live feed, 60s poll
-            </span>
+            {slate.title}
+            {slate.note && (
+              <span className="text-sm font-normal text-ink-low"> {slate.note}</span>
+            )}
           </h2>
           {odds.s === "error" && (
             <Empty>
@@ -146,7 +146,7 @@ export default function LigamxDashboard() {
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>{feedDown(today, "liga mx fixture", "60s")}</Empty>
+            <Empty>{feedDown(today, "liga mx fixture")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no Liga MX fixtures scheduled</Empty>
           ) : (
@@ -188,7 +188,7 @@ export default function LigamxDashboard() {
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
+            <Empty>{feedDown(books, "kalshi book")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>no open Liga MX books right now</Empty>
           ) : (
@@ -204,7 +204,7 @@ export default function LigamxDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>{feedDown(week, "liga mx schedule", "5 min")}</Empty>
+            <Empty>{feedDown(week, "liga mx schedule")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -249,7 +249,7 @@ export default function LigamxDashboard() {
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>{feedDown(tables, "liga mx standings", "5 min")}</Empty>
+            <Empty>{feedDown(tables, "liga mx standings")}</Empty>
           ) : tables.d.length === 0 ? (
             <Empty>the standings feed carried no table</Empty>
           ) : (

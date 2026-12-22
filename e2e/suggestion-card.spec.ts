@@ -1,3 +1,4 @@
+import { OFFLINE_ANSWER } from "../src/lib/backendOffline";
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -906,6 +907,15 @@ test.describe("suggestion card (recorded payloads)", () => {
       await expect(page.getByText("REFUSED")).toHaveCount(0);
       await expect(page.getByText(/fee floor/)).toHaveCount(0);
     });
+
+  test("a stopped backend is named on the card, not numbered", async ({ page }) => {
+    await serveMatch(page);
+    await serveCard(page, OFFLINE_ANSWER, 503);
+    await page.goto(`/trivela/mls/${EVENT}`);
+    const card = page.locator("#card");
+    await expect(card).toContainText("card unavailable — the server is offline right now");
+    await expect(card).not.toContainText(/http 503/i);
+  });
 
   test("a failed FIRST read is retried — the card does not stay "
     + "unavailable for the life of the tab", async ({ page }) => {

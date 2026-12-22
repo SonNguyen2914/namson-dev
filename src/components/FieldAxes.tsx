@@ -31,6 +31,7 @@ import {
   AXIS_ORDER, Axis, AxisRow, axisDecimals, Ratings, unitLabel,
 } from "../lib/fieldApi";
 import { failureSentence, readFailure } from "../lib/providerFailure";
+import { tabKeys } from "../lib/tabKeys";
 
 /* THE SHAPE OF A FIELD IS NOT THIS COMPONENT'S PROPERTY. It moved to
    lib/fieldApi.ts on 2026-09-09, when a board card began reading the
@@ -289,7 +290,10 @@ function AxisTable({ a, floorNote }: {
       <p className="mb-4 max-w-2xl text-[12.5px] leading-relaxed text-ink-low">
         {a.why_this_many_bands}
       </p>
-      <div className="overflow-x-auto rounded-xl border border-line">
+      {/* wider than a phone and nothing in it takes focus: a stop of its
+          own, so the arrows can scroll it (Safari adds none by itself) */}
+      <div tabIndex={0} role="region" aria-label={`${a.label} table`}
+        className="overflow-x-auto rounded-xl border border-line">
         <table className="w-full min-w-[620px] border-collapse text-[13px]">
           <thead>
             <tr className="bg-elev2">
@@ -298,7 +302,7 @@ function AxisTable({ a, floorNote }: {
                 ...(rateLabel ? [rateLabel] : []), "tier"].map((h, i) => (
                 <th key={i}
                   className="border-b border-line px-3 py-2 text-left font-mono text-[9px] uppercase tracking-[0.12em] font-medium text-ink-faint">
-                  {h}
+                  {h || <span className="sr-only">interval</span>}
                 </th>
               ))}
             </tr>
@@ -582,11 +586,14 @@ export default function FieldAxes(
       </p>
 
       <div role="tablist" aria-label="rating axis"
+        onKeyDown={tabKeys(axes.indexOf(active), axes.length, (i) => setTab(axes[i].axis))}
         className="mb-4 flex flex-wrap gap-1.5">
         {axes.map((a) => (
           <button key={a.axis} type="button" role="tab"
             data-testid="axis-tab" data-axis={a.axis}
+            id={`axis-tab-${a.axis}`} aria-controls="axis-panel"
             aria-selected={a.axis === active.axis}
+            tabIndex={a.axis === active.axis ? 0 : -1}
             onClick={() => setTab(a.axis)}
             className={`rounded-sm border px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
               a.axis === active.axis
@@ -597,7 +604,9 @@ export default function FieldAxes(
         ))}
       </div>
 
-      <AxisTable a={active} floorNote={data.below_floor_note} />
+      <div role="tabpanel" id="axis-panel" aria-labelledby={`axis-tab-${active.axis}`}>
+        <AxisTable a={active} floorNote={data.below_floor_note} />
+      </div>
 
       <p className="mt-4 max-w-3xl border-l-2 border-line-strong pl-3.5 text-[12.5px] leading-relaxed text-ink-low">
         The ordering says where to look. A bar crossing a cut is a club the
