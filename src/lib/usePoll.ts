@@ -27,6 +27,8 @@
 //     consecutive failures the delay doubles per failure, with jitter (so
 //     a hundred tabs that failed together do not retry together), capped
 //     at MAX_BACKOFF_MS. One success resets it.
+//   * A failure that carries the server's own wait (Retry-After on a 429
+//     or a 503, lib/retryAfter) is not asked again before it, however long.
 //   * The task can answer "stop" — a finished match, a final bracket, a
 //     definitive 404 — and the poller stops for the life of the mount.
 //
@@ -34,10 +36,16 @@
 // dependencies change, so a read that outlives its page does not land.
 
 import { useEffect, useRef } from "react";
+import { askedWaitMs } from "./retryAfter";
 
 /** What one read concluded. `void` counts as "ok" so a task that simply
  *  sets state need not say so. A thrown error counts as "failed". */
-export type PollOutcome = "ok" | "failed" | "stop" | void;
+export type PollOutcome = "ok" | "failed" | "stop" | void
+  /** a failure whose answer said how long to stay away (lib/retryAfter) */
+  | { failed: true; waitMs: number }
+  /** a good read of something that changes rarely: the next one in this
+   *  long instead of the poll's own interval */
+  | { nextMs: number };
 
 /** The ceiling on the delay after repeated failures. */
 export const MAX_BACKOFF_MS = 5 * 60_000;
@@ -54,6 +62,19 @@ export function nextDelay(
   // "equal jitter": half the base, plus a random share of the other half —
   // never below half the backoff, never above the cap
   return Math.round(base / 2 + rand() * (base / 2));
+}
+
+/** The delay before the next read, given what the last one concluded. A
+ *  wait the server asked for is a floor, with up to a tenth on top so tabs
+ *  refused together do not come back together. */
+export function delayAfter(
+  outcome: PollOutcome, intervalMs: number, failures: number,
+  rand: () => number = Math.random, maxBackoffMs: number = MAX_BACKOFF_MS,
+): number {
+  if (typeof outcome === "object" && "nextMs" in outcome) return outcome.nextMs;
+  const own = nextDelay(intervalMs, failures, rand, maxBackoffMs);
+  const asked = typeof outcome === "object" ? outcome.waitMs : 0;
+  return asked > 0 ? Math.max(own, Math.round(asked * (1 + rand() / 10))) : own;
 }
 
 const hidden = () =>
@@ -82,9 +103,10 @@ export function usePoll(
     let dueWhileHidden = false;
     let failures = 0;
 
-    const schedule = () => {
+    const schedule = (after: PollOutcome) => {
       if (stopped || ctl.signal.aborted) return;
-      timer = setTimeout(() => run(), nextDelay(intervalMs, failures, Math.random, maxBackoffMs));
+      timer = setTimeout(() => run(),
+        delayAfter(after, intervalMs, failures, Math.random, maxBackoffMs));
     };
 
     const run = async (first = false) => {
@@ -104,8 +126,10 @@ export function usePoll(
       inFlight = false;
       if (ctl.signal.aborted) return;
       if (outcome === "stop") { stopped = true; return; }
-      failures = outcome === "failed" ? failures + 1 : 0;
-      schedule();
+      const failed = outcome === "failed"
+        || (typeof outcome === "object" && "failed" in outcome);
+      failures = failed ? failures + 1 : 0;
+      schedule(outcome);
     };
 
     const onVisibility = () => {
@@ -136,16 +160,20 @@ export function usePoll(
 export function pollReads(signal: AbortSignal) {
   const pending: Promise<unknown>[] = [];
   let failed = false;
+  let waitMs = 0;
   const get = (url: string, init?: RequestInit): Promise<Response> => {
     const p = fetch(url, { ...init, signal }).then(
-      (r) => { if (!r.ok) failed = true; return r; },
+      (r) => {
+        if (!r.ok) { failed = true; waitMs = Math.max(waitMs, askedWaitMs(r)); }
+        return r;
+      },
       (e) => { failed = true; throw e; });
     pending.push(p.catch(() => undefined));
     return p;
   };
   const settled = async (): Promise<PollOutcome> => {
     await Promise.all(pending);
-    return failed ? "failed" : "ok";
+    return failed ? { failed: true, waitMs } : "ok";
   };
   return { get, settled };
 }

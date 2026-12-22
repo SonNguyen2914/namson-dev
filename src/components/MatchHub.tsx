@@ -35,6 +35,7 @@ import { isAnalystLeague } from "../lib/analyst/demos";
 import { countdown, pct, signedPct } from "../lib/suggesterApi";
 import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
 import ModelVsMarket from "./ModelVsMarket";
 import { FEE_NOT_MODELED, maxContractsForStake, orderCostDollars,
   unitFeeDollars } from "../lib/fee";
@@ -505,7 +506,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
     }
     if (!r.ok) {
       setErr(await failureOf(r));
-      return "failed";
+      return failedAnswer(r);
     }
     const d = await r.json();
     if (signal.aborted) return "stop";

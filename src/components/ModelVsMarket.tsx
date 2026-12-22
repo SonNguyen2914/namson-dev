@@ -25,6 +25,7 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import ErrorBoundary from "./ErrorBoundary";
 import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
 import { TZ } from "../lib/matchday";
 
 export type Tri = { home: number; draw: number; away: number };
@@ -759,7 +760,7 @@ function Section({ api, eventId, match }: { api: string; eventId: string; match:
       setErr(NEVER_ANSWERED);
       return "failed";
     }
-    if (!r.ok) { setErr(await failureOf(r)); return "failed"; }
+    if (!r.ok) { setErr(await failureOf(r)); return failedAnswer(r); }
     const d = await r.json();
     if (signal.aborted) return "stop";
     setSeries(d && typeof d === "object" ? d : null);

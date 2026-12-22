@@ -38,6 +38,7 @@
 import { useState } from "react";
 import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
 
 type PerfSide = { live_rating?: number | null;
   expected_rating?: number | null; delta?: number | null;
@@ -131,7 +132,7 @@ export default function RatingsBlock({ eventId }: { eventId: string }) {
     }
     if (!r.ok) {
       setSt({ kind: "failed", why: await failureOf(r) });
-      return "failed";
+      return failedAnswer(r);
     }
     let d: LivePerf;
     try {

@@ -12,6 +12,7 @@
 // on the shared /comp/[key] page without per-competition frontend code.
 import { useState } from "react";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
 
 import { flag } from "../lib/suggesterApi";
 import { TZ } from "../lib/matchday";
@@ -173,7 +174,7 @@ export default function TournamentView({ compKey, surface }: {
     }
     if (!r.ok) {
       setRead({ s: "failed", why: `the tournament read answered ${r.status}` });
-      return "failed";
+      return failedAnswer(r);
     }
     const j = (await r.json()) as Tournament;
     if (signal.aborted) return "stop";

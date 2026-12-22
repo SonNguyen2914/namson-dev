@@ -13,6 +13,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
 import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 
 import MarketVsRead, { MarketVsReadInline, type MarketVsReadData }
@@ -165,7 +166,7 @@ export default function AllFriendlies() {
     if (!r.ok) {
       const why = await failureOf(r);
       if (!signal.aborted) setErr(why);
-      return "failed";
+      return failedAnswer(r);
     }
     const d = await r.json();
     if (signal.aborted) return "stop";

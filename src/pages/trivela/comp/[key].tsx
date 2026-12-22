@@ -23,6 +23,7 @@ import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { usePoll } from "../../../lib/usePoll";
+import { failedAnswer } from "../../../lib/retryAfter";
 import { failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
 import FieldAxes, { Ratings } from "../../../components/FieldAxes";
 import ErrorBoundary from "../../../components/ErrorBoundary";
@@ -231,7 +232,7 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
       const why = await failureOf(r);
       if (!signal.aborted) setErr(why);
       await markets;
-      return "failed";
+      return failedAnswer(r);
     }
     const j = await r.json();
     if (signal.aborted) return "stop";
