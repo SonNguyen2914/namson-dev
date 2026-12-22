@@ -324,7 +324,7 @@ export default function LeagueCarousel() {
 
       {fxOn && <LeagueFX key={fxKey} id={league.id} />}
       {/* ============ MODE STAGE: the whole page is the cluster ============ */}
-      <div className={`mode-stage ${swapClass}`}
+      <main className={`mode-stage ${swapClass}`}
         {...swipe}>
       <div className="hero-ambient">
         <div className="mx-auto max-w-5xl px-5 pb-16 pt-20 sm:pt-24">
@@ -388,7 +388,7 @@ export default function LeagueCarousel() {
           {!BUILT_LEAGUES.has(league.id) && <LeagueComingSoon league={league} />}
         </div>
       </div>
-      </div>
+      </main>
     </div>
   );
 }

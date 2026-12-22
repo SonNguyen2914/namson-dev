@@ -44,6 +44,7 @@
 import { useState } from "react";
 import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
 import { TZ } from "../lib/matchday";
 import {
   LINEUP_STATE_UNKNOWN, LINEUP_STATE_WORDS, NEVER_CAPTURED_WORDS,
@@ -146,7 +147,7 @@ export default function HubTeamNews({ eventId, slug, home, away, post }: {
     }
     if (!r.ok) {
       setSt({ kind: "failed", why: await failureOf(r) });
-      return "failed";
+      return failedAnswer(r);
     }
     let d: FixtureNews;
     try {

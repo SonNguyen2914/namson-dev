@@ -23,6 +23,7 @@ import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { usePoll } from "../../../lib/usePoll";
+import { failedAnswer } from "../../../lib/retryAfter";
 import { failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
 import FieldAxes, { Ratings } from "../../../components/FieldAxes";
 import ErrorBoundary from "../../../components/ErrorBoundary";
@@ -231,7 +232,7 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
       const why = await failureOf(r);
       if (!signal.aborted) setErr(why);
       await markets;
-      return "failed";
+      return failedAnswer(r);
     }
     const j = await r.json();
     if (signal.aborted) return "stop";
@@ -358,7 +359,7 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
             the last good payload when it fails, which is right, and this
             line is what says the fixtures below are held. */}
         {err && d && (
-          <p data-testid="feed-stale"
+          <p data-testid="feed-stale" role="status"
             className="mt-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
             the last refresh FAILED ({err}) — every fixture and count below
             is held from the previous successful fetch, not current.
@@ -478,9 +479,9 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
           <Reveal key={dk}>
             <div className="mt-6">
               <div className="mb-2 flex items-baseline justify-between">
-                <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
+                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
                   {dayLabel(list[0].date)}
-                </h3>
+                </h2>
                 <span className="font-mono text-[10px] uppercase tracking-wide text-ink-faint">
                   {list.length} {list.length === 1 ? "match" : "matches"}
                 </span>

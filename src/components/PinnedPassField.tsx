@@ -783,7 +783,7 @@ export function CupsView({ data, initial, modeSwitch, active }: {
         <section key={cup.key} data-testid="cup-section" data-cup={cup.key}>
           <SectionHead title={cup.display} note={note} testId="cup-note" />
           <Table testId="cup-table" section={cup.key} head={<>
-            <th className={TH} />
+            <th className={TH}><span className="sr-only">rank</span></th>
             <th className={TH}>club</th>
             <th className={TH}>league</th>
             <th className={`${TH} text-right text-accent`}>{unit} ↓</th>
@@ -1073,7 +1073,7 @@ export function NationsView({ data, modeSwitch, active }: {
             </p>
           </div>
           <Table testId="nation-table" section={c.key} head={<>
-            <th className={TH} />
+            <th className={TH}><span className="sr-only">rank</span></th>
             <th className={TH}>team</th>
             <th className={`${TH} hidden md:table-cell`}>group</th>
             <th className={`${TH} text-right text-accent`}>{unit} ↓</th>
