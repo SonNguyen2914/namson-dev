@@ -968,6 +968,16 @@ test.describe("suggestion card (recorded payloads)", () => {
         (el) => el.parentElement?.firstElementChild === el)).toBe(true);
     });
 
+  test("live_now never reads 100.0% while the match runs", async ({ page }) => {
+    await serveMatch(page);
+    await serveCard(page, withLiveNow({ ...LIVE_NOW, minute: "88'",
+      score: "4-0", p_win: { home: 0.99985, draw: 0.0001, away: 0.00005 } }));
+    await page.goto(`/trivela/mls/${EVENT}`);
+    const live = page.getByTestId("live-now");
+    await expect(live).toContainText(">99.9%");
+    await expect(live).not.toContainText("100.0%");
+  });
+
   test("a live_now refusal renders the collector's words verbatim, with "
     + "no numbers behind it", async ({ page }) => {
       await serveMatch(page);

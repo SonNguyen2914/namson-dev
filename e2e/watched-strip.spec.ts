@@ -5983,6 +5983,28 @@ test("an EMPTY band array is not a band — one reader for both places "
       .toHaveAttribute("data-band", "drawn");
   });
 
+test("holding is never 100.0% while the match runs; selling into a bid is",
+  async ({ page }) => {
+    const bv = AHEAD.positions[0].branch_view as Record<string, unknown>;
+    const hold = bv.hold as Record<string, unknown>;
+    const grid = hold.conditioned_grid as Record<string, unknown>;
+    const sure = { ...AHEAD, positions: [{ ...AHEAD.positions[0],
+      branch_view: { ...bv,
+        hold: { ...hold, conditioned_grid: { ...grid, branches: [
+          { outcome: "settles YES — $1.00 a contract", percent: 99.97 },
+          { outcome: "settles NO — $0.00 a contract", percent: 0.03 }] } },
+        sell: { expectation_cents: 7784, branches: [
+          { outcome: "certain — the bid is hit at this tick",
+            percent: 100 }] },
+      } }] };
+    await open(page, { ...EMPTY, matches: [sure],
+                       monitored_by_source: { manual: [101] } });
+    const rows = match(page, 101).getByTestId("watched-branch");
+    await expect(rows.nth(0)).toContainText(">99.9%");
+    await expect(rows.nth(0)).not.toContainText("100.0%");
+    await expect(rows.nth(2)).toContainText("100.0%");
+  });
+
 test("the hold branch's interval is read through the payload's own "
    + "quantity_key, never a key spelled in the reader", async ({ page }) => {
     // THE DEFECT THIS PINS. `Branches` spelled `hold.quantity.band`,

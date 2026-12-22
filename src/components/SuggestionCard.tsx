@@ -54,6 +54,7 @@
 // exactly what it rendered before this readout existed.
 import { useEffect, useRef, useState } from "react";
 import { usePoll } from "../lib/usePoll";
+import { notYetCertain } from "../lib/runningCertainty";
 import {
   MatchStates, STATE_ABSENT_WORDS, readMatchStates,
 } from "../lib/suggesterApi";
@@ -765,6 +766,12 @@ export const INPLAY_DECLARED_KEYS: readonly string[] = [
 
 const signed4 = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(4)}`;
 const pct1 = (v?: number) => (v == null ? "—" : `${v.toFixed(1)}%`);
+/** pct1 for `live_now`, which is on the payload only while the match is in
+ *  play: `>99.9%`, never `100.0%` */
+const runningPct1 = (v: number) => {
+  const over = notYetCertain(v, 1, true);
+  return over ? `${over}%` : pct1(v);
+};
 const band = (lo?: number, hi?: number) =>
   lo == null || hi == null ? "" : `${lo.toFixed(1)}–${hi.toFixed(1)}`;
 const cents = (v?: number) =>
@@ -2516,7 +2523,7 @@ function LiveNowBlock({ l, updatedAt, stale, tick, fetchedAt, exposure,
           <div className="mt-1.5 flex items-baseline justify-between font-mono text-lg tabular-nums">
             {LIVE_SIDES.map((s) => (
               <span key={s.key} className={s.num}>
-                {p?.[s.key] != null ? pct1(p[s.key]! * 100) : "—"}
+                {p?.[s.key] != null ? runningPct1(p[s.key]! * 100) : "—"}
               </span>
             ))}
           </div>
