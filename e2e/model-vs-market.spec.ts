@@ -270,9 +270,11 @@ for (const width of [375, 1280]) {
       await expectGapsAgree(page);
     });
 
-    test("half-time: the last reading is not live and says when it was read", async ({ page }) => {
+    // a competition without a model draws an engine, and says "engine"
+    for (const [word, label] of [["model", null], ["engine", "NO MODEL"]] as const)
+    test(`half-time: the last ${word} reading is not live and says when it was read`, async ({ page }) => {
       const errors = watchErrors(page);
-      const series = liveSeries({ last: 46, tapeAgeS: 12 });
+      const series = { ...liveSeries({ last: 46, tapeAgeS: 12 }), model_label: label };
       // 45′: the newest row is the break's, the model an earlier row's;
       // 46′: never taped, holding that same reading
       const readAt = new Date(new Date(series.minutes[45].at).getTime() - 9 * 60_000);
@@ -288,16 +290,26 @@ for (const width of [375, 1280]) {
       for (const m of ["46", "45"]) {
         await expect(root).toHaveAttribute("data-cursor", m);
         for (const o of ["home", "draw", "away"]) {
-          await expect(page.getByTestId(`mvm-read-at-${o}`)).toHaveText(`model read at ${said}`);
+          await expect(page.getByTestId(`mvm-read-at-${o}`)).toHaveText(`${word} read at ${said}`);
           await expect(page.getByTestId(`mvm-held-${o}`)).toHaveCount(0);
           await expect(page.getByTestId(`mvm-dot-model-${o}`)).toHaveAttribute("stroke", "var(--warn)");
         }
-        await expect(page.getByTestId("mvm-note")).toContainText(/Not live: the .+ was read at /);
+        // at 45′ the Kalshi price is that instant's too, dimmed with the
+        // reading; at 46′ it is the minute's own
+        await expect(page.getByTestId("mvm-note")).toContainText(m === "45"
+          ? `Not live: the ${word} and Kalshi are both from ${said}.`
+          : `Not live: the ${word} was read at ${said}.`);
+        await expect(page.getByTestId("mvm-mkt-home")).toHaveText(
+          series.minutes[Number(m)].market.home.toFixed(1));
+        const ink = (id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el).color);
+        const [mkt, read] = [await ink("mvm-mkt-home"), await ink("mvm-model-home")];
+        if (m === "45") expect(mkt).toBe(read); else expect(mkt).not.toBe(read);
         await expect(page.getByTestId("mvm-note")).not.toContainText("Missed tape refresh");
         await expectGapsAgree(page);
         await page.getByTestId("mvm-prev").click();
       }
       // 44′ is an ordinary reading again
+      await expect(page.getByTestId("mvm-note")).not.toContainText("Not live");
       await expect(root).toHaveAttribute("data-cursor", "44");
       await expect(page.getByTestId("mvm-read-at-home")).toHaveCount(0);
       await noHorizontalScroll(page);
