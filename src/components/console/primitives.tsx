@@ -20,6 +20,7 @@ import { type SumItem, alarmOf, useCollapseCtx } from "./collapse";
 import { type ColType, type SortVal, SortTh, numVal, sortRows, useTableSort } from "./sorting";
 export type { SumItem } from "./collapse";
 import type { Badge } from "../../lib/consoleModel";
+import { clockTime, when, whenShort } from "../../lib/consoleTime";
 
 // ------------------------------------------------------------ formatters
 
@@ -63,35 +64,7 @@ export function agoIso(iso: unknown, now: number): string | null {
   const t = Date.parse(iso);
   return Number.isFinite(t) ? ago(now - t) : null;
 }
-/** "Oct 7, 14:05" local */
-export function when(iso: unknown, seconds = false): string {
-  if (typeof iso !== "string" || iso === "") return DASH;
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return iso;
-  return new Date(t).toLocaleString([], {
-    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-    ...(seconds ? { second: "2-digit" } : {}),
-  });
-}
-/** COMPACT, for grid cells: "14:05" on the viewer's today, else
- *  "Oct 7 14:05" (24 h, local). The full `when()` goes in the cell's
- *  title. */
-export function whenShort(iso: unknown, now: number = Date.now()): string {
-  if (typeof iso !== "string" || iso === "") return DASH;
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return iso;
-  const d = new Date(t);
-  const hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  return d.toDateString() === new Date(now).toDateString() ? hm
-    : `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${hm}`;
-}
-/** "14:05:09" local */
-export function clockTime(iso: unknown): string {
-  if (typeof iso !== "string" || iso === "") return DASH;
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return iso;
-  return new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-}
+export { when, whenShort, clockTime };
 
 export const pnlTone = (v: unknown): string => {
   const n = n2(v);
@@ -472,7 +445,7 @@ export function Freshness({ at, now, cadenceMs, failed, testid, label }: {
     <span data-testid={testid} data-stale={stale || undefined}
       className={`tc-num inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] ${
         failed ? "text-neg" : stale ? "text-warn" : "text-ink-low"}`}
-      title={`read ${new Date(at).toLocaleTimeString()} · refreshed every ${cadenceMs / 1000} s`}>
+      title={`read ${clockTime(at)} · refreshed every ${cadenceMs / 1000} s`}>
       <Dot state={state} />
       {label ? `${label} · ` : ""}
       {failed ? `read failed · ${ago(age)} old`
