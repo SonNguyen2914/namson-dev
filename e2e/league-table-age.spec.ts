@@ -64,7 +64,7 @@ for (const l of LEAGUES) {
 // (2026-12-22): MLS until its first match, Liga MX between two tournaments.
 for (const { l, none, why } of [
   { l: LEAGUES[3], none: { conferences: [] },
-    why: "the 2027 season has not started" },
+    why: "no result in the 2027 season yet" },
   { l: LEAGUES[2], none: { tables: [] },
     why: "the new season's table is not there yet" },
 ]) {
