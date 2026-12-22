@@ -31,7 +31,6 @@ import {
   TierPair,
 } from "./pickerApi";
 import { detailText } from "./httpFailure";
-import { askedWaitMs } from "./retryAfter";
 
 /** The two ways a pre-kickoff read can exist. A third state — neither —
  *  is carried as `state: null` with `unavailable_reason` naming why. */
@@ -572,8 +571,7 @@ async function readReview(url: string, signal?: AbortSignal): Promise<Review> {
       detail = detailText(body, r.status);
     } catch { /* non-JSON body; the status is all we have */ }
     const message = detail || `review request failed (${r.status})`;
-    throw r.status >= 500 || r.status === 429
-      ? new RetryableRead(message, false, askedWaitMs(r)) : new Error(message);
+    throw r.status >= 500 ? new RetryableRead(message) : new Error(message);
   }
   // A 200 IS NOT A PAYLOAD. `return r.json()` folded three findings
   // into one: a SyntaxError in the browser's own vocabulary for a 204

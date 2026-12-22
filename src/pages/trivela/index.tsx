@@ -75,7 +75,7 @@ import { FieldRead, fetchRatings } from "../../lib/fieldApi";
 import { TZ, dayKeyOf, dayLabel, localDay } from "../../lib/matchday";
 import {
   BOARD_RETRY_DELAY_MS, Board, BoardTimeout, CUP_COMP_KEY, DEFAULT_DAYS,
-  BOARD_REFRESH_MS, REFRESH_BACKOFF_MS, RetryableRead, SEASON_BLEND_K, THIN_ASK_SIZE,
+  REFRESH_BACKOFF_MS, RetryableRead, SEASON_BLEND_K, THIN_ASK_SIZE,
   waitOrAbort,
   WIDE_SPREAD_C, askHonoured, boardColumns, columnsOf, declarationOf,
   isFoldedCupTie,
@@ -168,6 +168,37 @@ const dataFrom = (iso: string) => {
       : { month: "short" as const, day: "numeric" as const }),
   });
 };
+
+const BOARD_AGE_FROM_MS = 10 * 60_000;
+
+/** A TAB LEFT OPEN SAYS HOW OLD ITS BOARD IS, AND THE READER DECIDES
+ *  (2026-12-22). From ten minutes after the read the stamp gives its age and
+ *  a refresh button. THE PAGE NEVER ASKS BY ITSELF: a board read captures
+ *  snapshots, and an open tab must not change when they are taken
+ *  (e2e/a-live-minute-has-an-age.spec.ts). A leaf of its own, so its clock
+ *  re-renders nothing else. */
+function BoardAge({ readAt, busy, onRefresh }: {
+  readAt: number; busy: boolean; onRefresh: () => void;
+}) {
+  const [now, setNow] = useState(readAt);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const min = Math.floor((now - readAt) / 60_000);
+  if (now - readAt < BOARD_AGE_FROM_MS) return null;
+  const age = min < 60 ? `${min} min`
+    : min < 48 * 60 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} days`;
+  return (
+    <span data-testid="board-age" className="text-warn">
+      {" · read "}{age}{" ago · "}
+      <button type="button" onClick={onRefresh} disabled={busy}
+        className="underline hover:text-ink-hi">
+        {busy ? "refreshing" : "refresh"}
+      </button>
+    </span>
+  );
+}
 
 /** THE BOARD, OPTIONALLY NARROWED TO ONE COLUMN.
  *
@@ -350,12 +381,10 @@ export default function PickerBoard({
   const heldReviewKey = useRef<string | null>(null);
   const [staleReview, setStaleReview] = useState<{ retrying: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
-  /* THE QUIET REFRESH (2026-12-22): counted apart from `nonce`, which is a
-     reader's press, because it re-reads only the board and its tail.
-     `settledAt` is when the board's last read ended, however it ended. */
-  const [quiet, setQuiet] = useState(0);
+  /** when the board on screen was read, on the viewer's clock (BoardAge) */
+  const [readAt, setReadAt] = useState<number | null>(null);
+  /** the reader pressed refresh and the answer is not here yet */
   const [refreshing, setRefreshing] = useState(false);
-  const settledAt = useRef(0);
   // The finished tail rides on its OWN state, its own request and its own
   // window. A dead review must not blank the board, and a slow one must
   // not hold the board's first paint. The window itself is a constant
@@ -473,14 +502,14 @@ export default function PickerBoard({
         if (!cards) throw new Error(COLUMNS_FAILED);
         setColumns(cards);
         heldBoardKey.current = key;
-        // another edge may still hold an older copy than the one on screen
-        setBoard((on) => (holding && on && on.generated_at > b.generated_at ? on : b));
+        setBoard(b);
+        setReadAt(Date.now());
         setError("");
         setStaleBoard(null);
       } catch (e) {
         if (signal.aborted) return;
         if (e instanceof RetryableRead && attempt < REFRESH_BACKOFF_MS.length) {
-          const wait = Math.max(REFRESH_BACKOFF_MS[attempt], e.waitMs);
+          const wait = REFRESH_BACKOFF_MS[attempt];
           if (holding) {
             setStaleBoard({ retrying: true });
           } else {
@@ -493,8 +522,7 @@ export default function PickerBoard({
         }
         if (holding) {
           // asked enough, or an answer asking again will not change: the
-          // last good board stays, said to be old, with a button. A quiet
-          // refresh nobody pressed for must not blank the page.
+          // last good board stays, said to be old, with a button
           setStaleBoard({ retrying: false });
         } else {
           heldBoardKey.current = null;
@@ -504,7 +532,6 @@ export default function PickerBoard({
         }
       }
       if (!signal.aborted) {
-        settledAt.current = Date.now();
         setLoading(false);
         setBuilding(false);
         setRetrying(null);
@@ -522,32 +549,7 @@ export default function PickerBoard({
     // load() lands in a callback rather than cascading a render
     const t = setTimeout(() => { void load(ac.signal); }, 0);
     return () => { clearTimeout(t); ac.abort(); };
-  }, [load, nonce, quiet, deepLink, mode]);
-
-  /* A TAB LEFT OPEN DOES NOT KEEP ITS BOARD FOR EVER (2026-12-22). Once the
-     last read is BOARD_REFRESH_MS old the board is asked again — at once
-     when the tab is looked at, on a timer while it stays in view, never
-     while it is hidden. The board on screen stays through it (`holding`)
-     and its "built" stamp says it is refreshing; a failure is the stale
-     line above. The cost is worked out beside BOARD_REFRESH_MS. */
-  useEffect(() => {
-    if (loading || refreshing) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const check = () => {
-      clearTimeout(timer);
-      if (document.visibilityState === "hidden") return;
-      const left = settledAt.current + BOARD_REFRESH_MS - Date.now();
-      if (left > 0) { timer = setTimeout(check, left); return; }
-      setRefreshing(true);
-      setQuiet((n) => n + 1);
-    };
-    timer = setTimeout(check, 0);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, [loading, refreshing]);
+  }, [load, nonce, deepLink, mode]);
 
   /* THE FINISHED TAIL ASKS THE SAME QUESTION THE BOARD ABOVE IT DOES
      (2026-09-10). It used to ask none: `fetchReview(back)` fetched the
@@ -579,7 +581,7 @@ export default function PickerBoard({
                               ask === "" ? undefined : ask.split(","));
         if (signal.aborted) return;
         heldReviewKey.current = key;
-        setReview((on) => (holding && on && on.generated_at > r.generated_at ? on : r));
+        setReview(r);
         setReviewFor(mode);
         setReviewError("");
         setStaleReview(null);
@@ -587,8 +589,7 @@ export default function PickerBoard({
         if (signal.aborted) return;
         if (e instanceof RetryableRead && attempt < REFRESH_BACKOFF_MS.length) {
           if (holding) setStaleReview({ retrying: true });
-          if (await waitOrAbort(Math.max(REFRESH_BACKOFF_MS[attempt], e.waitMs),
-                                signal)) return;
+          if (await waitOrAbort(REFRESH_BACKOFF_MS[attempt], signal)) return;
           continue;
         }
         if (holding) {
@@ -619,7 +620,7 @@ export default function PickerBoard({
     const ac = new AbortController();
     const t = setTimeout(() => { void loadReview(ac.signal); }, 0);
     return () => { clearTimeout(t); ac.abort(); };
-  }, [loadReview, nonce, quiet, deepLink, mode]);
+  }, [loadReview, nonce, deepLink, mode]);
 
 
 
@@ -1818,8 +1819,11 @@ export default function PickerBoard({
                 timeZone: TZ, month: "short", day: "numeric",
                 hour: "numeric", minute: "2-digit", second: "2-digit",
               })}
-              {refreshing && !staleBoard && " · refreshing"}
               {" · slate "}{etDate(board.date)} ET · {rows.length} fixture{rows.length === 1 ? "" : "s"}
+              {readAt !== null && !staleBoard && (
+                <BoardAge readAt={readAt} busy={refreshing}
+                  onRefresh={() => { setRefreshing(true); setNonce((n) => n + 1); }} />
+              )}
             </span>
           )}
         </div>

@@ -1,11 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
-import { BOARD_REFRESH_MS } from "../src/lib/pickerApi";
 import { BOARD_EIGHT, REVIEW_EIGHT, routeEight } from "./eight-columns";
 
-// A TAB LEFT OPEN ASKS FOR ITS BOARD AGAIN (2026-12-22). It used to keep the
-// board it was opened with until a reload, with only a "built" stamp to say
-// so. The board on screen stays through a refresh; nothing is asked while
-// the tab is hidden.
+// A TAB LEFT OPEN SAYS HOW OLD ITS BOARD IS (2026-12-22), and asks for a new
+// one only when the reader presses refresh. It never asks by itself: a board
+// read captures snapshots (a-live-minute-has-an-age.spec.ts holds that rule;
+// this file holds the age, the button and what a failed press leaves).
 
 const json = (body: unknown, status = 200) =>
   ({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -39,63 +38,59 @@ async function open(page: Page, answer: (n: number) => ReturnType<typeof json>) 
 }
 const board = (min: number) => json({ ...BOARD_EIGHT, generated_at: later(min) });
 
-test("in view: asked again after ten minutes, no sooner, and the columns never "
-  + "leave", async ({ page }) => {
-    const seen = await open(page, (n) => board(n === 1 ? 0 : 10));
-    const stamp = page.getByText(/^built /);
-    await expect(stamp).toContainText("5:00:00 AM");
+const age = (page: Page) => page.getByTestId("board-age");
+const refresh = (page: Page) => age(page).getByRole("button", { name: "refresh" });
+/** Forward, then one tick of the age's own clock. */
+async function pass(page: Page, ms: number) {
+  await page.clock.fastForward(ms);
+  await page.clock.runFor(31_000);
+}
+
+test("the stamp gives the board's age from ten minutes on, and time or a return "
+  + "to the tab asks for nothing", async ({ page }) => {
+    const seen = await open(page, () => board(0));
+    await pass(page, 8 * 60_000);
+    await expect(age(page)).toHaveCount(0);
+    await pass(page, 2 * 60_000);
+    await expect(age(page)).toHaveText(/read 1[01] min ago · refresh/);
+    await setHidden(page, true);
+    await pass(page, 26 * 3_600_000);
+    await setHidden(page, false);
+    await page.clock.runFor(120_000);
+    await expect(age(page)).toContainText("read 26 h ago");
+    expect(seen).toEqual({ board: 1, review: 1 });
+  });
+
+test("pressing refresh reads the board once, with the old one on screen until "
+  + "the new one lands", async ({ page }) => {
+    const seen = await open(page, (n) => board(n === 1 ? 0 : 11));
     await page.evaluate(() => {
       const w = window as unknown as { __gone?: boolean };
       new MutationObserver(() => {
         if (!document.querySelector('[data-testid="league-col"]')) w.__gone = true;
       }).observe(document, { childList: true, subtree: true });
     });
-    await page.clock.runFor(BOARD_REFRESH_MS - 30_000);
-    expect(seen).toEqual({ board: 1, review: 1 });
-    await page.clock.runFor(60_000);
-    await expect(stamp).toContainText("5:10:00 AM");
-    await expect(stamp).not.toContainText("refreshing");
+    await pass(page, 10 * 60_000);
+    await refresh(page).click();
+    await expect(page.getByText(/^built /)).toContainText("5:11:00 AM");
+    await expect(age(page)).toHaveCount(0);
     expect(seen).toEqual({ board: 2, review: 2 });
     expect(await page.evaluate(() => (window as unknown as { __gone?: boolean }).__gone))
       .toBeUndefined();
-  });
-
-test("hidden: nothing is asked, however long; the first look asks at once",
-  async ({ page }) => {
-    const seen = await open(page, (n) => board(n === 1 ? 0 : 180));
-    await setHidden(page, true);
-    for (let i = 0; i < 18; i += 1) await page.clock.runFor(10 * 60_000);
-    expect(seen.board).toBe(1);
-    await setHidden(page, false);
-    await expect.poll(() => seen.board).toBe(2);
-    await expect(page.getByText(/^built /)).toContainText("8:00:00 AM");
-    // a second glance is not a second read
-    await setHidden(page, true);
-    await setHidden(page, false);
-    await page.clock.runFor(60_000);
-    expect(seen.board).toBe(2);
   });
 
 for (const [name, bad] of [
   ["a 503", json({ detail: "picker board unavailable" }, 503)],
   ["an answer that is not a board", json(null)],
 ] as const) {
-  test(`${name} on a refresh keeps the board and says how old it is, with its day`,
+  test(`${name} after a press keeps the board and says how old it is, with its day`,
     async ({ page }) => {
       await open(page, (n) => (n === 1 ? board(0) : bad));
-      await setHidden(page, true);
-      await page.clock.fastForward(26 * 3_600_000);
-      await setHidden(page, false);
+      await pass(page, 26 * 3_600_000);
+      await refresh(page).click();
       const stale = page.getByTestId("board-stale");
       await expect(stale).toContainText("showing data from Sep 15, 5:00 AM");
       await expect(page.getByTestId("league-col").first()).toBeVisible();
       await expect(page.getByTestId("board-error")).toHaveCount(0);
     });
 }
-
-test("an older copy from another edge does not replace a newer board", async ({ page }) => {
-  const seen = await open(page, (n) => board(n === 1 ? 0 : -5));
-  await page.clock.runFor(BOARD_REFRESH_MS + 30_000);
-  await expect.poll(() => seen.board).toBe(2);
-  await expect(page.getByText(/^built /)).toContainText("5:00:00 AM");
-});
