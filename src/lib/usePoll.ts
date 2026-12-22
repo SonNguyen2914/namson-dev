@@ -47,9 +47,10 @@ export const MAX_BACKOFF_MS = 5 * 60_000;
  *  injectable for the same reason. */
 export function nextDelay(
   intervalMs: number, failures: number, rand: () => number = Math.random,
+  maxBackoffMs: number = MAX_BACKOFF_MS,
 ): number {
   if (failures <= 1) return intervalMs;
-  const base = Math.min(MAX_BACKOFF_MS, intervalMs * 2 ** (failures - 1));
+  const base = Math.min(maxBackoffMs, intervalMs * 2 ** (failures - 1));
   // "equal jitter": half the base, plus a random share of the other half —
   // never below half the backoff, never above the cap
   return Math.round(base / 2 + rand() * (base / 2));
@@ -63,6 +64,9 @@ export function usePoll(
   intervalMs: number,
   deps: readonly unknown[],
   enabled = true,
+  /** the ceiling on the wait after failures. One operator waiting for the
+   *  app to come back is not a herd: the console passes a minute. */
+  maxBackoffMs: number = MAX_BACKOFF_MS,
 ): void {
   // the LATEST task, so a caller may close over fresh state without the
   // poll restarting on every render
@@ -80,7 +84,7 @@ export function usePoll(
 
     const schedule = () => {
       if (stopped || ctl.signal.aborted) return;
-      timer = setTimeout(() => run(), nextDelay(intervalMs, failures));
+      timer = setTimeout(() => run(), nextDelay(intervalMs, failures, Math.random, maxBackoffMs));
     };
 
     const run = async (first = false) => {
@@ -120,7 +124,7 @@ export function usePoll(
     };
     // `deps` is the caller's own dependency list, spread on purpose
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [intervalMs, enabled, ...deps]);
+  }, [intervalMs, enabled, maxBackoffMs, ...deps]);
 }
 
 /** FOR A POLL MADE OF SEVERAL READS FIRED SIDE BY SIDE (the league

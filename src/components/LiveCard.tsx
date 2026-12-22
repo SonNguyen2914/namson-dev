@@ -95,6 +95,7 @@ import {
   WatchedMatch, WatchedPosition, api, readMatchClock,
   readMatchStates, readSilence, standingAt,
 } from "../lib/suggesterApi";
+import { OFFLINE_ANSWER } from "../lib/backendOffline";
 import { useWatchedStrip } from "../lib/watchedStripFeed";
 import { clubColors } from "../lib/teamColors";
 import { CrestImage } from "./CrestImage";
@@ -1669,13 +1670,13 @@ function LiveSection({ rows, leagues, columns }: {
   // invisible and accumulated, and a stale banner armed off the wrong
   // fact).
   //
-  // A FAILED READ IS STILL KEPT AND STILL NOT DRAWN HERE. The feed
+  // A FAILED READ IS KEPT, AND SINCE 2026-12-21 IT IS SAID HERE. The feed
   // holds the earlier payload across a failed poll, exactly as this
   // effect's `catch` did, so the section does not quietly empty as
-  // though no match were live — and it still does not draw the refusal,
-  // because WatchedStrip is mounted on the same page against the same
-  // gate and renders it with the status and the backend's own sentence.
-  // A second copy would say one thing twice. Every tape age here keeps
+  // though no match were live. The refusal used to be left to
+  // WatchedStrip; no page renders that any more, so with the backend off
+  // this section was simply absent, which reads as "nothing is under
+  // way". Every tape age here keeps
   // being measured against the PAYLOAD'S own `generated_at`, so the
   // cards age visibly rather than freezing.
   //
@@ -1699,7 +1700,7 @@ function LiveSection({ rows, leagues, columns }: {
   // reads on it; there is one, and a re-read that updated one of two
   // surfaces drawing one payload is the tear the feed exists to
   // prevent.
-  const { data, asked, reread } = useWatchedStrip(token);
+  const { data, asked, reread, refusal } = useWatchedStrip(token);
   // THE PAGE SURVIVES A POLL. It is state, not a value derived from the
   // payload, so a 15s refresh cannot walk the reader back to page one
   // mid-read. It is clamped where it is READ rather than corrected in an
@@ -1737,7 +1738,23 @@ function LiveSection({ rows, leagues, columns }: {
   // narrowed board with nothing of its own live draws no frame — but it
   // must not swallow a match it could not place, so that one case keeps
   // the section open to say so.
-  if (!asked || (live.length === 0 && unplaceable === 0)) return null;
+  const unread = refusal === null ? null : (
+    <p data-testid="live-section-unread" role="status"
+      className="mb-3 rounded-md border border-warn/40 bg-warn/5 px-3 py-2 text-[13px] leading-snug text-warn">
+      {refusal.status === 403
+        ? "The matches under way were not read: the operator token was refused."
+        : refusal.status === 503 && refusal.code === OFFLINE_ANSWER.error
+          ? "The matches under way were not read: the server is offline."
+        : `The matches under way could not be read (${refusal.status === null ? "no answer" : `HTTP ${refusal.status}`}).`}
+      {" "}{live.length > 0 ? "The cards below are from an earlier read." : "Nothing here says whether a match is under way."}
+      {refusal.status === 403 ? "" : " This page asks again by itself."}
+    </p>
+  );
+  if (!asked) return null;
+  if (live.length === 0 && unplaceable === 0) {
+    return unread === null ? null
+      : <section aria-label="matches under way — not read" className="mt-8">{unread}</section>;
+  }
 
   const pages = Math.max(1, Math.ceil(live.length / LIVE_PAGE_SIZE));
   const at = Math.min(page, pages - 1);
@@ -1755,6 +1772,7 @@ function LiveSection({ rows, leagues, columns }: {
           nothing here is ranked · page order is kickoff
         </p>
       </div>
+      {unread}
       {/* A MATCH THIS BOARD COULD NOT PLACE IS SAID, NOT DROPPED. On a
           narrowed board the column comes off the board row a match
           joined; a match that joined none has no column this page can

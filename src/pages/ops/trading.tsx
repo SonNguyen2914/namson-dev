@@ -44,7 +44,7 @@ import { NavChip, RouteProgress, TopBar } from "../../components/chrome";
 import { useOperatorToken, useTradingSecret } from "../../components/OperatorToken";
 import { ConsoleApp } from "../../components/console/ConsoleApp";
 import { ago } from "../../components/console/primitives";
-import { useNow, useStatusRead } from "../../components/console/useConsoleData";
+import { unreadWords, useNow, useStatusRead } from "../../components/console/useConsoleData";
 
 const TOKEN_DEBOUNCE_MS = 600;
 const STALE_MS = 45_000;
@@ -74,6 +74,8 @@ export default function TradingConsole() {
   const onToken = (v: string) => {
     setToken(v);
     if (v.trim() === "") {
+      // clearing the token is leaving: the second factor goes with it
+      setSecret("");
       setArmed("");
       status.clear();
     }
@@ -91,17 +93,20 @@ export default function TradingConsole() {
         <input id="watch-token" type="password" value={token}
           autoComplete="off" spellCheck={false}
           onChange={(e) => onToken(e.target.value)}
-          className="h-7 w-44 max-w-full rounded-md border border-tc-line-strong bg-tc-raised px-2 font-mono text-[12px] text-ink-hi outline-none transition-colors hover:border-ink-faint focus-visible:ring-2 focus-visible:ring-accent" />
+          className="h-7 w-44 max-w-full rounded-md border border-tc-line-strong bg-tc-raised px-2 font-mono text-[16px] text-ink-hi sm:text-[12px] outline-none transition-colors hover:border-ink-faint focus-visible:ring-2 focus-visible:ring-accent" />
       </label>
       <label htmlFor="trading-secret" className="flex items-center gap-2"
         title="TRADING_OPERATOR_SECRET — sent only with hand-over, competition on, and lifting a kill or halt; held in this tab only">
         <span className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-low">
           trading secret
         </span>
+        {/* "off" is ignored on password fields: a browser would put the saved
+            operator token here, or offer to save the second factor. A one-time
+            code is neither filled from saved passwords nor saved as one. */}
         <input id="trading-secret" data-testid="trading-secret" type="password"
-          value={secret} autoComplete="off" spellCheck={false}
+          value={secret} autoComplete="one-time-code" data-1p-ignore data-lpignore="true" spellCheck={false}
           onChange={(e) => setSecret(e.target.value)}
-          className="h-7 w-36 max-w-full rounded-md border border-tc-line-strong bg-tc-raised px-2 font-mono text-[12px] text-ink-hi outline-none transition-colors hover:border-ink-faint focus-visible:ring-2 focus-visible:ring-accent" />
+          className="h-7 w-36 max-w-full rounded-md border border-tc-line-strong bg-tc-raised px-2 font-mono text-[16px] text-ink-hi sm:text-[12px] outline-none transition-colors hover:border-ink-faint focus-visible:ring-2 focus-visible:ring-accent" />
       </label>
       <span data-testid="ops-state" data-stale={stale || undefined}
         title={armed === "" ? "held in this tab only — a reload forgets it" : undefined}
@@ -163,12 +168,14 @@ export default function TradingConsole() {
                 <p data-testid="ops-not-ready" role="alert"
                   className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
                   trading plane not ready — {read.detail}
+                  <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
                 </p>
               )}
               {read.kind === "error" && (
                 <p data-testid="ops-error" role="alert"
                   className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-                  the status read failed (HTTP {read.status}) — {read.detail}
+                  the status read failed{read.status ? ` (HTTP ${read.status})` : ""} — {read.detail}
+                  <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
                 </p>
               )}
             </div>

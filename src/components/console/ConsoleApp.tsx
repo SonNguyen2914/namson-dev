@@ -8,16 +8,16 @@
 // book, the candidates and the ledger are read from here
 // (useSectionReads), never for a plane that refused or is not ready.
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { attention, type ReadState, safetyTriggers } from "../../lib/consoleModel";
+import { attention, holdInForce, type ReadState, safetyTriggers } from "../../lib/consoleModel";
 import { TradingKillLift } from "../TradingKillLift";
 import { liveTotals } from "../../lib/tradingConsole";
-import { Freshness } from "./primitives";
+import { Freshness, ago } from "./primitives";
 import { CollapseAllControls, CollapseProvider } from "./collapse";
 import { SortProvider, useTableSort } from "./sorting";
-import { EmergencyControls, type Outcome } from "./Emergency";
+import { EmergencyControls, type Outcome, useEmergencyMemory } from "./Emergency";
 import { OperatorStatusBar, ViewNav } from "./shell";
 import { useHashRoute } from "./route";
-import { type Read, useSectionReads } from "./useConsoleData";
+import { type Read, unreadWords, useSectionReads } from "./useConsoleData";
 import { Overview, StopHowTo } from "./Overview";
 import { TradingView, type CandFilters, NO_CAND_FILTERS, candFiltersFrom, candParams } from "./TradingView";
 import { PortfolioView } from "./PortfolioView";
@@ -128,17 +128,22 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
     now, statusFailed: statusRead.kind === "error" || statusRead.kind === "not_ready" || statusRead.kind === "refused",
     statusStale, readsFailed: [...readsFailed],
   });
-  const panelOnScreen = view === "overview" && safety.length > 0;
-  const [said, setSaid] = useState<Outcome | null>(null);
-  const [haltMissing, setHaltMissing] = useState(false);
-  const emergency = { said, setSaid, haltMissing, setHaltMissing };
+  const emergency = useEmergencyMemory(statusAt);
+  const { setSaid } = emergency;
+  // "KILL set — until 17:45" is over once the kill is lifted
+  const onKillLift = (o: Outcome) => {
+    if (o.ok) setSaid(null);
+    bumpStatus();
+  };
   const day = (d.trading_day && typeof d.trading_day === "object" ? d.trading_day : {}) as Obj;
-  const controls = panelOnScreen ? null : (
+  // ALWAYS THERE (2026-12-21): the Safety panel's own copy can be a long
+  // scroll away on a phone, and an emergency is when it is open
+  const controls = (
     <>
-      <EmergencyControls d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} />
-      <TradingKillLift token={token} onDone={bumpStatus} active={d.kill === true} />
+      <EmergencyControls idp="menu-" d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} />
+      <TradingKillLift idp="menu-" token={token} onDone={onKillLift} active={d.kill === true} memory={emergency.lift} />
       <div className="flex items-center justify-between gap-3">
-        <StopHowTo />
+        <StopHowTo idp="menu-" />
         <span data-testid="controls-day" className="tc-num text-[11.5px] text-ink-low"
           title={`trading day · ${typeof day.tz === "string" ? day.tz : "zone not sent"}${day.valid === false ? " (zone unreadable: UTC)" : ""} · ends ${typeof day.ends_at === "string" ? day.ends_at : "not sent"}`}>
           day {typeof day.day === "string" ? day.day : "—"}
@@ -153,6 +158,10 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
     trades: ledger ? String(reads.ledger.rows.length) : undefined,
   };
 
+  // WHY NOTHING IS PLACED, in words on every view (a phone has no hover).
+  // Not while the status itself is unread: that is said above instead.
+  const hold = statusStale || d.paper_only === true ? null : holdInForce(d, now);
+
   const statusFresh = (
     <Freshness testid="fresh-status" at={statusAt} now={now} cadenceMs={15_000}
       failed={statusRead.kind === "error" || statusRead.kind === "not_ready"} label="status" />
@@ -161,7 +170,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   return (
     <div data-testid="ops-console" data-stale={statusStale || undefined}>
       <div className="sticky top-[var(--topbar-h,48px)] z-40">
-        <OperatorStatusBar d={d} now={now} attention={items} freshness={statusFresh} controls={controls} />
+        <OperatorStatusBar d={d} now={now} unread={now - statusAt > 45_000} attention={items} freshness={statusFresh} controls={controls} />
       </div>
       <div className="border-b border-tc-line bg-tc-app">
         <div className="mx-auto flex max-w-[1760px] flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-6">
@@ -184,14 +193,25 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
         {statusRead.kind === "not_ready" && (
           <p data-testid="ops-not-ready" role="alert"
             className="mb-4 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-            ◆ trading plane not ready — {statusRead.detail} · showing the last good read, {Math.round((now - statusAt) / 1000)} s old
+            ◆ trading plane not ready — {statusRead.detail} · showing the last good read, {ago(now - statusAt)} old
+            <span className="mt-1 block text-ink-mid">{unreadWords(statusRead)}</span>
           </p>
         )}
         {statusRead.kind === "error" && (
           <p data-testid="ops-error" role="alert"
             className="mb-4 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-            ◆ status read failed (HTTP {statusRead.status}) — {statusRead.detail} · showing the last good read, {Math.round((now - statusAt) / 1000)} s old
+            ◆ status read failed{statusRead.status ? ` (HTTP ${statusRead.status})` : ""} — {statusRead.detail} · showing the last good read, {ago(now - statusAt)} old
+            <span className="mt-1 block text-ink-mid">{unreadWords(statusRead)}</span>
           </p>
+        )}
+
+        {hold && (
+          <div data-testid="tick-hold" data-code={hold.code} role="status"
+            className={`mb-4 rounded-md border px-3 py-2 text-[12.5px] leading-snug ${
+              hold.severity === "critical" ? "border-neg/40 text-neg" : "border-warn/40 text-warn"}`}>
+            <p className="font-semibold">{hold.severity === "critical" ? "■" : "◆"} {hold.title}</p>
+            <p className="mt-0.5 text-ink-mid">{hold.detail}</p>
+          </div>
         )}
 
         <CollapseProvider view={view}>
@@ -199,7 +219,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
         {view === "overview" && (
           <Overview d={d} now={now} token={token} reads={reads} attention={items}
             bumpStatus={bumpStatus} go={go} statusStale={statusStale} statusAt={statusAt} safety={safety}
-            emergency={emergency} />
+            emergency={emergency} onKillLift={onKillLift} />
         )}
         {view === "trading" && (
           <TradingView d={d} now={now} source={reads.candidates} filters={cand} setFilters={setCand}

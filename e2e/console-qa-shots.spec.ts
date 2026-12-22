@@ -166,7 +166,7 @@ test("sorted: positions by live value", async ({ page }) => {
 test("emergency: the controls menu with KILL armed", async ({ page }) => {
   await open(page, { status: qaStatusWithCareful({ operator_halt: { until: null, set_at: null } }) });
   await page.getByTestId("rail-controls").locator("summary").click();
-  await page.getByTestId("rail-controls").getByTestId("emergency-kill").click();
+  await page.getByTestId("rail-controls").getByTestId("menu-emergency-kill").click();
   await shot(page, "26-controls-kill-armed", false);
 });
 test("emergency: a halt in force", async ({ page }) => {

@@ -1512,6 +1512,57 @@ test("nothing is drawn at all when no declared match is under way",
     await expect(page.getByTestId("live-section")).toHaveCount(0);
   });
 
+// THE BACKEND OFF IS NOT "NOTHING UNDER WAY" (2026-12-21). The refusal was
+// left to a strip no page renders any more, so the section was just absent.
+for (const [status, words] of [[502, "could not be read (HTTP 502)"],
+  [503, "could not be read (HTTP 503)"], [403, "the operator token was refused"]] as const) {
+  test(`a live read that failed with ${status} is said, never an absent section`,
+    async ({ page }) => {
+      await page.route("**/api/picker/board**", (r) => r.fulfill(json(BOARD)));
+      await page.route("**/api/picker/review**", (r) => r.fulfill(json(REVIEW)));
+      await page.route("**/api/bet-suggester/watched-strip**", (r) =>
+        r.fulfill({ ...json({ detail: "the backend is away" }), status }));
+      await page.goto("/trivela");
+      await armToken(page);
+      const said = page.getByTestId("live-section-unread");
+      await expect(said).toContainText(words);
+      await expect(said).toContainText("Nothing here says whether a match is under way");
+    });
+}
+
+for (const [what, status, body, words] of [
+  ["offline", 503, { error: "backend_unreachable", reason: "backend_unreachable", detail: "x" }, "the server is offline"],
+  ["its database off", 503, { detail: "the server is offline right now" }, "could not be read (HTTP 503)"],
+  ["never reached", 502, { error: "proxy_unreachable", detail: "x" }, "could not be read (HTTP 502)"],
+  ["too slow", 504, { error: "backend_timeout" }, "could not be read (HTTP 504)"],
+] as const) {
+  test(`the live read ${what} for ten minutes: said by its code, and the cards come back by themselves`,
+    async ({ page }) => {
+      let up = false;
+      await page.clock.install();
+      await page.route("**/api/picker/board**", (r) => r.fulfill(json(BOARD)));
+      await page.route("**/api/picker/review**", (r) => r.fulfill(json(REVIEW)));
+      await page.route("**/api/bet-suggester/watched-strip**", (r) => r.fulfill(up
+        ? json(toV2({ ...STRIP, matches: [liveMatch()] })) : { ...json(body), status }));
+      await page.goto("/trivela");
+      await page.clock.runFor(1_000);
+      await armToken(page);
+      await page.clock.runFor(1_000);
+      await expect(page.getByTestId("live-section-unread")).toContainText(words);
+      for (let i = 0; i < 40; i++) {
+        await page.clock.runFor(15_000);
+        await page.waitForTimeout(25);
+      }
+      up = true;
+      for (let i = 0; i < 4; i++) {
+        await page.clock.runFor(15_000);
+        await page.waitForTimeout(50);
+      }
+      await expect(page.getByTestId("live-card")).toHaveCount(1, { timeout: 3_000 });
+      await expect(page.getByTestId("live-section-unread")).toHaveCount(0);
+    });
+}
+
 // ==================================================== YOUR EXIT LINES
 //
 // The operator's own pre-committed numbers, evaluated in the backend

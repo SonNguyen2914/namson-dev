@@ -12,13 +12,14 @@
 // CONFIRMATION IS INLINE (Confirm / Cancel), never window.confirm. The
 // answer is said in plain words; `onDone` asks the page to read the
 // status again at once.
-import { useState } from "react";
+import { saysBackendOffline } from "../lib/backendOffline";
+import type { LiftMemory } from "./console/Emergency";
 import { Info } from "./console/primitives";
 import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 
 type Obj = Record<string, unknown>;
-interface Outcome { ok: boolean; text: string }
+export interface Outcome { ok: boolean; text: string }
 
 const isObj = (v: unknown): v is Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v);
@@ -60,7 +61,8 @@ export function describeLift(status: number, body: unknown): Outcome {
   const code = typeof b.error === "string" ? b.error : null;
   const detail = typeof b.detail === "string" ? b.detail : null;
   let why: string;
-  if (status === 403) why = "token rejected";
+  if (saysBackendOffline(status, body)) why = "not sent — the trading app is offline, so nothing was changed";
+  else if (status === 403) why = "token rejected";
   else if (status === 404 || b.available === false) {
     why = "lifting the kill is not available on this backend yet";
   } else if (status === 504) {
@@ -74,19 +76,23 @@ export function describeLift(status: number, body: unknown): Outcome {
 
 const BTN = "whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
 
-export function TradingKillLift({ token, onDone, active = false }: {
-  token: string; onDone: () => void;
+export function TradingKillLift({ token, onDone, active = false, memory, idp = "" }: {
+  token: string; onDone: (o: Outcome) => void;
+  /** the answer, held ABOVE this control (2026-12-21): a lift that works
+   *  folds the Safety panel this sits in, and its answer went with it */
+  memory: LiftMemory;
+  /** what this copy's ids start with (console/Emergency.tsx) */
+  idp?: string;
   /** the status says a kill is in force: the control is drawn loud */
   active?: boolean;
 }) {
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // shared with the other copy on the page: one question, one send, one answer
+  const { asking, setAsking, busy, begin, end, outcome, setOutcome } = memory;
   // ending a kill RAISES risk: the second factor rides along (2026-12-20)
   const [secret] = useTradingSecret();
 
   const lift = async () => {
-    setBusy(true);
+    if (!begin()) return;
     let o: Outcome;
     try {
       const r = await fetch("/api/ops/trading-kill-lift", {
@@ -106,18 +112,18 @@ export function TradingKillLift({ token, onDone, active = false }: {
       o = { ok: false, text: "Lift failed: no answer came back — the status "
         + "above is read again to show whether it went through." };
     }
-    setBusy(false);
+    end();
     setAsking(false);
     setOutcome(o);
-    onDone();
+    onDone(o);
   };
 
   return (
-    <div data-testid="kill-lift" className="text-[12.5px] text-ink-mid">
+    <div data-testid={`${idp}kill-lift`} className="text-[12.5px] text-ink-mid">
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-1 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-low">
           Operator kill
-          <Info label="the operator kill" testid="kill-lift-info">
+          <Info label="the operator kill" testid={`${idp}kill-lift-info`}>
             Re-enables trading only if backend TRADING_KILL is not active: it
             ends a kill set through the backend&apos;s kill route and cannot lift
             TRADING_KILL on the Railway service.
@@ -135,12 +141,12 @@ export function TradingKillLift({ token, onDone, active = false }: {
               Lift the operator kill? If TRADING_KILL is not set and no halt
               holds, the trader may place on its next tick.
             </span>
-            <button type="button" data-testid="kill-lift-confirm" disabled={busy}
+            <button type="button" data-testid={`${idp}kill-lift-confirm`} disabled={busy}
               onClick={() => void lift()}
               className={`${BTN} border-warn/60 bg-warn/10 font-medium text-warn hover:bg-warn/20`}>
               {busy ? "Sending…" : "Confirm lift"}
             </button>
-            <button type="button" data-testid="kill-lift-cancel" disabled={busy}
+            <button type="button" data-testid={`${idp}kill-lift-cancel`} disabled={busy}
               onClick={() => setAsking(false)}
               className={`${BTN} border-tc-line-strong text-ink-mid hover:bg-tc-hover`}>
               Cancel
@@ -149,7 +155,7 @@ export function TradingKillLift({ token, onDone, active = false }: {
         )}
       </div>
       {outcome && (
-        <p data-testid="kill-lift-result" data-ok={outcome.ok ? "true" : "false"}
+        <p data-testid={`${idp}kill-lift-result`} data-ok={outcome.ok ? "true" : "false"}
           role={outcome.ok ? "status" : "alert"}
           className={`mt-2 rounded-md border px-3 py-2 text-[12.5px] leading-snug ${
             outcome.ok ? "border-tc-line-strong text-ink-hi" : "border-warn/40 text-warn"}`}>

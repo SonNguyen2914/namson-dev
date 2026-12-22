@@ -252,14 +252,17 @@ async function poll(feed: Feed, forced = false): Promise<void> {
 // read that falls due in a hidden tab is made when the tab is visible
 // again, and consecutive failures back off (lib/usePoll `nextDelay`:
 // the normal cadence after one failure, doubling with jitter after
-// that, capped at five minutes).
+// that, capped at RETRY_MAX_MS: only the operator reads this, and the
+// matches under way must come back soon after the server does).
+const RETRY_MAX_MS = 60_000;
+
 const tabHidden = () =>
   typeof document !== "undefined" && document.visibilityState === "hidden";
 
 function schedule(feed: Feed): void {
   if (!feed.live || feed.token === "") return;
   feed.timer = setTimeout(() => { void tick(feed); },
-    nextDelay(WATCHED_STRIP_POLL_MS, feed.failures));
+    nextDelay(WATCHED_STRIP_POLL_MS, feed.failures, Math.random, RETRY_MAX_MS));
 }
 
 async function tick(feed: Feed): Promise<void> {

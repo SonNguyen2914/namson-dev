@@ -106,7 +106,7 @@ test.describe("the quiet pass keeps every long word one tap away", () => {
     const menu = page.getByTestId("rail-controls");
     await menu.locator("summary").click();
     await expect(menu.getByRole("button", { name: "Lift operator kill" })).toBeVisible();
-    const how = menu.getByTestId("ops-stop-info-btn");
+    const how = menu.getByTestId("menu-ops-stop-info-btn");
     await how.click();
     const tip = await tipOf(page, how);
     await expect(tip).toBeVisible();
@@ -125,8 +125,8 @@ test.describe("the quiet pass keeps every long word one tap away", () => {
     await expect(page.getByTestId("safety-trading")).toContainText("Blocked");
     // the lift is ON SCREEN, not in a menu, while a kill holds
     await expect(safety.getByRole("button", { name: "Lift operator kill" })).toBeVisible();
-    // one lift control on the page: the rail's menu steps aside
-    await expect(page.getByTestId("rail-controls")).toHaveCount(0);
+    // the rail's Controls stay (2026-12-21; the menu used to step aside)
+    await expect(page.getByTestId("rail-controls")).toBeVisible();
     const how = safety.getByTestId("ops-stop-info-btn");
     await how.click();
     await expect(await tipOf(page, how)).toContainText("TRADING_KILL=true");

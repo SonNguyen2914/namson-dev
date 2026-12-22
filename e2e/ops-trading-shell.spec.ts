@@ -60,7 +60,7 @@ test.describe("the console's shell", () => {
       // no panel, and the lift control is in the rail's Controls menu
       await expect(page.getByTestId("ops-safety")).toHaveCount(0);
       await expect(strip.getByTestId("rail-controls")).toBeVisible();
-      await expect(strip.getByTestId("kill-lift")).toBeHidden();
+      await expect(strip.getByTestId("menu-kill-lift")).toBeHidden();
       await strip.getByTestId("rail-controls").locator("summary").click();
       await expect(strip.getByRole("button", { name: "Lift operator kill" })).toBeVisible();
       await expect(page.getByTestId("nav-overview")).toHaveAttribute("aria-current", "page");

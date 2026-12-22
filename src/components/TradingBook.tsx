@@ -39,6 +39,7 @@ import {
   compLabel, type LiveValue, markSourceWords, parseLiveValue,
 } from "../lib/tradingConsole";
 import { Info } from "./console/primitives";
+import { saysBackendOffline } from "../lib/backendOffline";
 import { useTradingSecret } from "./OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
 import {
@@ -243,7 +244,9 @@ function describe(e: Edit, n: number, title: string, status: number,
   const code = str(b.error);
   const detail = str(b.detail);
   let why: string;
-  if (code === "more_than_yours" && detail) {
+  if (saysBackendOffline(status, body)) {
+    why = "not sent — the trading app is offline, so nothing was changed";
+  } else if (code === "more_than_yours" && detail) {
     // the backend names what is committed to his resting closing orders
     why = `${ERROR_WORDS[code]} (${detail})`;
   } else if (code && ERROR_WORDS[code]) why = ERROR_WORDS[code];
@@ -544,6 +547,11 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
                     {editing && max > 0 && (
                       <tr data-testid="book-edit" className="bg-tc-raised">
                         <td colSpan={POSITION_HEAD.length} className="border-b border-tc-line px-3 py-3">
+                          {/* THE TABLE SCROLLS SIDEWAYS ON A PHONE; what is being
+                              handed over must not (2026-12-21): the question, the
+                              market it is about and both buttons stay in view */}
+                          <div data-testid="book-edit-body" className="sticky left-3 w-[min(100%,calc(100vw-90px))]">
+                          <p className="mb-1.5 text-[12.5px] font-semibold text-ink-hi">{p.title} · {p.side.toUpperCase()}</p>
                           <form className="flex flex-wrap items-center gap-2"
                             onSubmit={(ev) => {
                               ev.preventDefault();
@@ -559,7 +567,7 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
                                 inputMode="numeric" min={1} max={max} step={1}
                                 value={editing.value} autoFocus
                                 onChange={(ev) => setEdit({ ...editing, value: ev.target.value })}
-                                className="tc-num h-8 w-20 rounded-md border border-tc-line-strong bg-tc-panel px-2 text-[13px] text-ink-hi outline-none focus-visible:ring-2 focus-visible:ring-accent" />
+                                className="tc-num h-8 w-20 rounded-md border border-tc-line-strong bg-tc-panel px-2 text-[16px] text-ink-hi sm:text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent" />
                             </label>
                             <button type="submit" data-testid="book-confirm"
                               disabled={!valid || busy}
@@ -580,6 +588,7 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
                               ? "The trader will fully manage these: it may add to them or close them within its limits."
                               : "These become yours again; the trader stops managing them. A close it already had resting is cancelled on its next tick (up to ~15 s) and could fill before then."}
                           </p>
+                          </div>
                         </td>
                       </tr>
                     )}

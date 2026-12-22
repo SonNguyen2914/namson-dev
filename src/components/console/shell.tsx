@@ -7,7 +7,7 @@
 // distinct dot shape (degraded ◆, broken ■, off ○). Each item is a link to
 // where it is looked into.
 import { type ReactNode, useEffect, useRef } from "react";
-import type { AttentionItem } from "../../lib/consoleModel";
+import { type AttentionItem, KILL_UNREAD_WORDS, holdInForce, killUnread } from "../../lib/consoleModel";
 import { isObj, num, str } from "../../lib/tradingConsole";
 import { Dot, StatusPill, type State, agoIso, whenShort } from "./primitives";
 import { operatorHalt } from "./Emergency";
@@ -21,7 +21,7 @@ export interface RailItem {
 }
 
 /** The rail's items, from the status read alone. */
-export function railItems(d: Obj, now: number): RailItem[] {
+export function railItems(d: Obj, now: number, unread = false): RailItem[] {
   const halt = obj(d.halt);
   const ip = obj(d.in_play_trading);
   const learning = obj(d.learning);
@@ -32,12 +32,19 @@ export function railItems(d: Obj, now: number): RailItem[] {
   // TRADING: what stops it first
   const oh = operatorHalt(d, now);
   const hm = (iso: string | null) => (iso ? ` · until ${whenShort(iso, now)}` : "");
+  // switched on, and the newest tick did not get as far as trading
+  const hold = holdInForce(d, now);
   let trading: [string, State, string];
-  if (killed) trading = ["KILLED", "bad", "A kill is in force: nothing is placed."];
+  const killNotRead = killUnread(d);
+  if (killNotRead) trading = ["STOPPED", "bad", `The kill switch could not be read. ${KILL_UNREAD_WORDS}`];
+  else if (killed) trading = ["KILLED", "bad", "A kill is in force: nothing is placed."];
   else if (oh.active) trading = ["HALTED", "bad", "An operator halt holds: no new buys; positions held, protective sells continue."];
   else if (halted) trading = ["HALTED", "bad", `A loss halt holds (${str(halt?.reason) ?? "reason not sent"}).`];
   else if (d.enabled === false) trading = ["DISABLED", "warn", "TRADING_ENABLED is not true: the cancel-first pass only."];
   else if (d.paper_only === true) trading = ["PAPER ONLY", "warn", "TRADING_PAPER_ONLY: it runs and learns and sends no real order."];
+  // the last good read is old: what it said is not what is true now
+  else if (unread) trading = ["NOT CONFIRMED", "warn", "The status has not been read for over 45 seconds, so this page cannot say whether it is trading."];
+  else if (hold) trading = [hold.value, hold.severity === "critical" ? "bad" : "warn", `${hold.title}. ${hold.detail}`];
   else if (d.enabled === true) trading = ["LIVE", "info", "Real orders may be placed inside the caps."];
   else trading = ["NOT STATED", "warn", "The status route did not say whether trading is enabled."];
   items.push({ key: "trading", label: "Trading", value: trading[0], state: trading[1], title: trading[2],
@@ -51,17 +58,22 @@ export function railItems(d: Obj, now: number): RailItem[] {
       title: "The newest tick has no readable time.", href: hrefOf("system") }
       : { key: "agent", label: "Agent", value: age > 120_000 ? "NOT TICKING" : "RUNNING",
         state: age > 120_000 ? "warn" : "info",
-        title: "From the newest tick's clock: the loop ticks every 15 s; past 2 minutes this says not ticking.",
+        title: "From the newest tick's clock: it ticks at least once a minute; past 2 minutes this says not ticking.",
         href: hrefOf("system") });
   items.push({ key: "env", label: "Env", value: (str(d.env) ?? "not stated").toUpperCase(),
     state: str(d.env) ? "info" : "warn", title: "TRADING_ENV on the backend service" });
   // FEED (in play)
-  const fh = ip?.feed_healthy;
-  items.push({ key: "feed", label: "Feed", value: fh === true ? "HEALTHY" : fh === false ? "UNHEALTHY" : "—",
+  // AN OLD READ IS NOT HEALTH: until a tick reads the feed again, last
+  // week's "healthy" and "active" are not said (2026-12-21)
+  const ipAt = Date.parse(String(ip?.at ?? ""));
+  const ipOld = Number.isFinite(ipAt) && now - ipAt > 5 * 60_000;
+  const fh = ipOld ? undefined : ip?.feed_healthy;
+  items.push({ key: "feed", label: "Feed", value: ipOld ? "NOT READ YET" : fh === true ? "HEALTHY" : fh === false ? "UNHEALTHY" : "—",
     state: fh === false ? (ip?.enabled === true ? "warn" : "off") : fh === true ? "info" : "off",
-    title: "The live Kalshi price feed, as the newest in-play tick read it", href: hrefOf("trading", { tab: "inplay" }) });
+    title: ipOld ? `The newest tick that read the live Kalshi price feed was ${agoIso(ip?.at, now)} ago.`
+      : "The live Kalshi price feed, as the newest in-play tick read it", href: hrefOf("trading", { tab: "inplay" }) });
   items.push({ key: "inplay", label: "In-play",
-    value: ip?.enabled === true ? (ip.active === true ? "ACTIVE" : "ENABLED · IDLE") : ip?.enabled === false ? "OFF" : "—",
+    value: ip?.enabled === true ? (ipOld ? "ENABLED" : ip.active === true ? "ACTIVE" : "ENABLED · IDLE") : ip?.enabled === false ? "OFF" : "—",
     state: ip?.enabled === true ? "info" : "off",
     title: "TRADING_INPLAY_ENABLED, and whether the newest in-play tick was active", href: hrefOf("trading", { tab: "inplay" }) });
   items.push({ key: "learning", label: "Learning",
@@ -74,9 +86,9 @@ export function railItems(d: Obj, now: number): RailItem[] {
     title: lastAt ? `${lastAt}${num(last?.elapsed_s) !== null ? ` · took ${num(last?.elapsed_s)!.toFixed(1)} s` : ""} · outcome ${str(last?.outcome) ?? "not sent"}` : "no tick",
     href: hrefOf("system") });
   const killUntil = typeof d.kill_until === "string" && d.kill_until !== "" ? d.kill_until : null;
-  items.push({ key: "kill", label: "Kill", value: killed ? `ACTIVE${hm(killUntil)}` : d.kill === false ? "OFF" : "—",
+  items.push({ key: "kill", label: "Kill", value: killNotRead ? "NOT READ" : killed ? `ACTIVE${hm(killUntil)}` : d.kill === false ? "OFF" : "—",
     state: killed ? "bad" : d.kill === false ? "info" : "warn",
-    title: killed ? "A kill is in force (TRADING_KILL or an operator kill — the status route does not say which)." : "No kill in force.",
+    title: killNotRead ? KILL_UNREAD_WORDS : killed ? "A kill is in force (TRADING_KILL or an operator kill — the status route does not say which)." : "No kill in force.",
     href: hrefOf("overview", { focus: "safety" }) });
   items.push({ key: "halt", label: "Halt",
     value: halted ? (str(halt?.reason) ?? "ACTIVE").replace(/_/g, " ").toUpperCase()
@@ -89,8 +101,9 @@ export function railItems(d: Obj, now: number): RailItem[] {
 
 /** THE RAIL'S CONTROLS MENU (quiet pass): while Safety & control is folded
  *  into the rail, its lift control and its how-to-stop words live here — a
- *  small disclosure, apart from the filters and the nav. Never drawn while
- *  the unfolded panel is on screen (one lift control on the page). */
+ *  small disclosure, apart from the filters and the nav. Always drawn, the
+ *  open Safety panel or not: on a phone that panel's buttons are a scroll
+ *  away. The two copies share one memory (./Emergency.tsx). */
 function ControlsMenu({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement | null>(null);
   useEffect(() => {
@@ -107,19 +120,19 @@ function ControlsMenu({ children }: { children: ReactNode }) {
       <summary className="flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-md border border-tc-line-strong px-2 py-1 text-[11.5px] text-ink-mid outline-none hover:bg-tc-hover hover:text-ink-hi focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
         Controls <span aria-hidden className="text-[9px] text-ink-faint">▾</span>
       </summary>
-      <div className="absolute right-0 top-full z-50 mt-1 w-[min(380px,calc(100vw-32px))] space-y-2.5 rounded-lg border border-tc-line-strong bg-tc-panel p-3 shadow-2xl">
+      <div className="absolute right-0 top-full z-50 mt-1 max-h-[calc(100dvh-160px)] w-[min(380px,calc(100vw-32px))] space-y-2.5 overflow-y-auto overscroll-contain rounded-lg border border-tc-line-strong bg-tc-panel p-3 shadow-2xl">
         {children}
       </div>
     </details>
   );
 }
 
-export function OperatorStatusBar({ d, now, attention, freshness, controls }: {
-  d: Obj; now: number; attention: AttentionItem[]; freshness: ReactNode;
-  /** the folded safety controls; null while the Safety panel is unfolded on screen */
+export function OperatorStatusBar({ d, now, unread = false, attention, freshness, controls }: {
+  d: Obj; now: number; /** the last good status read is over 45 s old */ unread?: boolean; attention: AttentionItem[]; freshness: ReactNode;
+  /** the safety controls, in the menu at the rail's end */
   controls?: ReactNode;
 }) {
-  const items = railItems(d, now);
+  const items = railItems(d, now, unread);
   const crit = attention.filter((a) => a.severity === "critical").length;
   const warn = attention.filter((a) => a.severity === "warning").length;
   return (

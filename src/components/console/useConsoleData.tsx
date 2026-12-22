@@ -29,6 +29,7 @@ import {
   type Ledger, type LedgerRow, LEDGER_PHASES, parseLedger,
 } from "../../lib/tradingLedger";
 import { FOCUS_COMPETITIONS } from "../../lib/tradingConsole";
+import { saysBackendOffline } from "../../lib/backendOffline";
 import { usePoll, type PollOutcome } from "../../lib/usePoll";
 import { type Book, parseBook } from "../TradingBook";
 
@@ -38,6 +39,9 @@ export const STATUS_POLL_MS = 15_000;
 export const BOOK_POLL_MS = 15_000;
 export const CANDIDATES_POLL_MS = 15_000;
 export const LEDGER_POLL_MS = 60_000;
+/** WHILE THE APP IS AWAY it is asked again at least once a minute (it was
+ *  five): the page comes back by itself, and a reload costs the token */
+export const RETRY_MAX_MS = 60_000;
 
 export type Read =
   | { kind: "idle" }
@@ -45,7 +49,8 @@ export type Read =
   | { kind: "unavailable" }
   | { kind: "refused"; detail: string }
   | { kind: "not_ready"; detail: string }
-  | { kind: "error"; status: number; detail: string };
+  /** `offline`: the proxy named the app as stopped (lib/backendOffline) */
+  | { kind: "error"; status: number; detail: string; offline?: boolean };
 
 export interface Source<T> {
   read: Read;
@@ -56,6 +61,23 @@ export interface Source<T> {
 
 export interface LedgerFilters { competition: string; phase: string; since: string; until: string }
 export const NO_LEDGER_FILTERS: LedgerFilters = { competition: "", phase: "", since: "", until: "" };
+
+/** what a failed STATUS read means for the trader, in plain words, or null
+ *  for a read that did not fail that way. Every one says the page asks
+ *  again by itself: a reload would cost the token. */
+export function unreadWords(r: Read): string | null {
+  const again = "This page asks again by itself, at least once a minute: no need to reload or type the token again.";
+  if (r.kind === "not_ready") {
+    return `The app answered, but its trading side is not ready (usually its database is not connected), so the trader is not running. ${again}`;
+  }
+  if (r.kind !== "error") return null;
+  if (r.offline) return `The trading app is offline, so the trader is not running. ${again}`;
+  if (r.status === 0) return `Nothing answered: check this device's connection. ${again}`;
+  if (r.status === 404 || r.status === 502 || r.status === 504) {
+    return `The trading app is not answering: it is off, starting or overloaded. Nothing here says the trader is trading. ${again}`;
+  }
+  return `The app answered with an error, so nothing here says the trader is trading. ${again}`;
+}
 
 /** the ledger query the page asks with — the named filters only. A day
  *  is sent as the bare date: the backend reads `since` from that day's
@@ -87,9 +109,18 @@ function useStatus(armed: string, bump: number) {
   const [read, setRead] = useState<Read>({ kind: "idle" });
   const [last, setLast] = useState<{ data: Obj; at: number } | null>(null);
   usePoll(async (signal): Promise<PollOutcome> => {
-    const r = await fetch("/api/ops/trading-status", {
-      headers: { "x-admin-token": armed }, cache: "no-store", signal,
-    });
+    let r: Response;
+    try {
+      r = await fetch("/api/ops/trading-status", {
+        headers: { "x-admin-token": armed }, cache: "no-store", signal,
+      });
+    } catch (err) {
+      // NO ANSWER AT ALL (no signal, no network) is a failed read, never an
+      // endless "reading…"; status 0 = nothing answered
+      if (signal.aborted) return "ok";
+      setRead({ kind: "error", status: 0, detail: `no answer came back (${String(err)})` });
+      return "failed";
+    }
     let body: unknown = null;
     try {
       body = await r.json();
@@ -115,14 +146,14 @@ function useStatus(armed: string, bump: number) {
       return "stop";
     }
     // a stopped backend is an unreachable one, not a plane warming up
-    if (r.status === 503
-        && !(isObj(body) && body.reason === "backend_unreachable")) {
+    const offline = saysBackendOffline(r.status, body);
+    if (r.status === 503 && !offline) {
       setRead({ kind: "not_ready", detail });
       return "failed";
     }
-    setRead({ kind: "error", status: r.status, detail });
+    setRead({ kind: "error", status: r.status, detail, offline });
     return "failed";
-  }, STATUS_POLL_MS, [armed, bump], armed !== "");
+  }, STATUS_POLL_MS, [armed, bump], armed !== "", RETRY_MAX_MS);
   return { read, last, setRead, setLast };
 }
 
@@ -159,7 +190,7 @@ function useBook(token: string, enabled: boolean, bump: number) {
     }
     setRead({ kind: "error", status: r.status, detail });
     return "failed";
-  }, BOOK_POLL_MS, [token, bump], enabled && token !== "");
+  }, BOOK_POLL_MS, [token, bump], enabled && token !== "", RETRY_MAX_MS);
   return { read, last };
 }
 
@@ -212,7 +243,7 @@ function useCandidates(token: string, enabled: boolean) {
       detail: r.ok ? "the answer was not an object, so there is no table to draw"
         : detail });
     return "failed";
-  }, CANDIDATES_POLL_MS, [token], enabled && token !== "");
+  }, CANDIDATES_POLL_MS, [token], enabled && token !== "", RETRY_MAX_MS);
   return { read, last };
 }
 

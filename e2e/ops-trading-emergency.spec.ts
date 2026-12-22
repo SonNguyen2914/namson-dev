@@ -80,7 +80,7 @@ test.describe("KILL and HALT", () => {
     await open(page, () => qaStatusWithCareful(HALT_SERVED), { fakeClock: true });
     const sent = await capture(page, "trading-kill", () => ({ status: 200, body: { killed: true, kill_until: at(60) } }));
     const menu = await controls(page);
-    const kill = menu.getByTestId("emergency-kill");
+    const kill = menu.getByTestId("menu-emergency-kill");
     await expect(kill).toHaveText("KILL");
     await kill.click();
     await expect(kill).toHaveText("Confirm KILL · 5");
@@ -88,8 +88,8 @@ test.describe("KILL and HALT", () => {
     await expect(kill).toHaveText("Confirm KILL · 4");
     expect(sent).toEqual([]);                          // the first press sends nothing
     await kill.click();
-    await expect(menu.getByTestId("emergency-result")).toContainText("KILL set — until");
-    await expect(menu.getByTestId("emergency-result")).toHaveAttribute("data-ok", "true");
+    await expect(menu.getByTestId("menu-emergency-result")).toContainText("KILL set — until");
+    await expect(menu.getByTestId("menu-emergency-result")).toHaveAttribute("data-ok", "true");
     expect(sent).toEqual([{ body: { minutes: 60 }, token: TOKEN }]);
   });
 
@@ -98,7 +98,7 @@ test.describe("KILL and HALT", () => {
     await open(page, () => qaStatusWithCareful(HALT_SERVED), { fakeClock: true });
     const sent = await capture(page, "trading-halt", () => ({ status: 200, body: {} }));
     const menu = await controls(page);
-    const halt = menu.getByTestId("emergency-halt");
+    const halt = menu.getByTestId("menu-emergency-halt");
     await halt.click();
     await expect(halt).toHaveText("Confirm HALT · 5");
     await page.clock.runFor(5_300);
@@ -114,41 +114,43 @@ test.describe("KILL and HALT", () => {
     await open(page, () => qaStatusWithCareful(HALT_SERVED));
     const sent = await capture(page, "trading-halt", () => ({ status: 200, body: { until: at(840) } }));
     const menu = await controls(page);
-    await menu.getByTestId("emergency-dur-today").click();
-    await expect(menu.getByTestId("emergency-dur-today")).toHaveAttribute("data-checked", "true");
-    await menu.getByTestId("emergency-halt").click();
-    await menu.getByTestId("emergency-halt").click();
-    await expect(menu.getByTestId("emergency-result")).toContainText("HALT set — until");
+    await menu.getByTestId("menu-emergency-dur-today").click();
+    await expect(menu.getByTestId("menu-emergency-dur-today")).toHaveAttribute("data-checked", "true");
+    await menu.getByTestId("menu-emergency-halt").click();
+    await menu.getByTestId("menu-emergency-halt").click();
+    await expect(menu.getByTestId("menu-emergency-result")).toContainText("HALT set — until");
     const m = (sent[0].body as { minutes: number }).minutes;
     // the fixture's trading day ends 840 minutes after it was built
     expect(m).toBeGreaterThanOrEqual(835);
     expect(m).toBeLessThanOrEqual(841);
-    await menu.getByTestId("emergency-dur-day").click();
-    await menu.getByTestId("emergency-halt").click();
-    await menu.getByTestId("emergency-halt").click();
+    await menu.getByTestId("menu-emergency-dur-day").click();
+    await menu.getByTestId("menu-emergency-halt").click();
+    await menu.getByTestId("menu-emergency-halt").click();
     await expect.poll(() => sent.length).toBe(2);
     expect(sent[1].body).toEqual({ minutes: 1440 });
   });
 
-  test("a backend without the halt: HALT disabled and said; a 404 on the POST disables it too", async ({ page }) => {
+  test("a backend without the halt: HALT disabled and said; a 404 on the POST is said, and does not outlast it", async ({ page }) => {
     // no operator_halt in the status: this backend has no halt
     await open(page, () => qaStatusWithCareful());
     let menu = await controls(page);
-    await expect(menu.getByTestId("emergency-halt")).toBeDisabled();
-    await expect(menu.getByTestId("emergency-halt-note")).toHaveText("◆ HALT not on this backend yet");
-    await expect(menu.getByTestId("emergency-kill")).toBeEnabled();
+    await expect(menu.getByTestId("menu-emergency-halt")).toBeDisabled();
+    await expect(menu.getByTestId("menu-emergency-halt-note")).toHaveText("◆ HALT not on this backend yet");
+    await expect(menu.getByTestId("menu-emergency-kill")).toBeEnabled();
 
-    // a status that names it, a route that is not there yet
+    // a status that names it, and a 404 on the press: an app that is off
+    // answers 404 too, so nothing is set, and HALT comes back with the next
+    // good status read (2026-12-21; it stayed disabled until a reload)
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await open(page, () => qaStatusWithCareful(HALT_SERVED));
     await capture(page, "trading-halt", () => ({ status: 404, body: { available: false } }));
     menu = await controls(page);
-    const halt = menu.getByTestId("emergency-halt");
+    const halt = menu.getByTestId("menu-emergency-halt");
     await halt.click();
     await halt.click();
-    await expect(menu.getByTestId("emergency-result")).toHaveText("HALT is not on this backend yet — nothing was set.");
-    await expect(menu.getByTestId("emergency-result")).toHaveAttribute("data-ok", "false");
-    await expect(halt).toBeDisabled();
+    await expect(menu.getByTestId("menu-emergency-result")).toContainText("HALT was NOT set");
+    await expect(menu.getByTestId("menu-emergency-result")).toHaveAttribute("data-ok", "false");
+    await expect(halt).toBeEnabled();
   });
 
   test("a halt in force: the rail says HALT ACTIVE in red with its time, Safety unfolds, and its lift lifts", async ({ page }) => {
@@ -176,7 +178,7 @@ test.describe("KILL and HALT", () => {
     await expect(pill).toContainText("NONE");
     await expect(page.getByTestId("ops-safety")).toHaveCount(0);
     const menu = await controls(page);
-    await expect(menu.getByTestId("emergency-result")).toContainText("Operator halt lifted");
+    await expect(menu.getByTestId("menu-emergency-result")).toContainText("Operator halt lifted");
     await expect(page.getByTestId("ops-console")).not.toContainText(/\bresume\b/i);
   });
 
@@ -189,13 +191,15 @@ test.describe("KILL and HALT", () => {
     const safety = page.getByTestId("ops-safety");
     await expect(safety.getByTestId("emergency-kill")).toBeVisible();
     await expect(page.getByRole("button", { name: "Lift operator kill" })).toHaveCount(1);
-    await expect(page.getByTestId("rail-controls")).toHaveCount(0);   // one control set on the page
+    // the rail's Controls stay beside it (2026-12-21; it used to step aside):
+    // a second copy of the same buttons, one shared memory
+    await expect(page.getByTestId("rail-controls")).toBeVisible();
     // both say they cannot override TRADING_KILL, and nothing says resume
     await expect(safety.getByTestId("emergency-info")).toContainText("Neither can lift or override TRADING_KILL");
     await expect(page.getByTestId("ops-console")).not.toContainText(/\bresume\b/i);
     // other views: the rail carries the controls
     await view(page, "#trades");
-    await expect(page.getByTestId("rail-controls").getByTestId("emergency-kill")).toHaveCount(1);
+    await expect(page.getByTestId("rail-controls").getByTestId("menu-emergency-kill")).toHaveCount(1);
   });
 
   test("a time past midnight carries its date; one before it does not", async ({ page }) => {
@@ -217,12 +221,12 @@ test.describe("KILL and HALT", () => {
     await open(page, () => qaStatusWithCareful(HALT_SERVED));
     const sent = await capture(page, "trading-kill", () => ({ status: 200, body: { kill_until: at(60) } }));
     const menu = await controls(page);
-    const kill = menu.getByTestId("emergency-kill");
+    const kill = menu.getByTestId("menu-emergency-kill");
     await kill.focus();
     await page.keyboard.press("Enter");
     await expect(kill).toHaveText(/^Confirm KILL · \d$/);
     await page.keyboard.press("Enter");
-    await expect(menu.getByTestId("emergency-result")).toContainText("KILL set");
+    await expect(menu.getByTestId("menu-emergency-result")).toContainText("KILL set");
     expect(sent).toHaveLength(1);
   });
 
