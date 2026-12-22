@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { HELD_UP_POLL_MS, afterStatus } from "../src/lib/friendlyState";
 import { RETRY_AFTER_MAX_S, askedWaitMs, retryAfterSeconds } from "../src/lib/retryAfter";
 import { proxyLeague } from "../src/lib/suggesterProxy";
-import { delayAfter } from "../src/lib/usePoll";
+import { delayAfter, MAX_SHARED_WAIT_MS, pollReads } from "../src/lib/usePoll";
 
 // A REFUSAL THAT SAYS HOW LONG IS WAITED OUT, AND A MATCH THAT WILL NOT BE
 // PLAYED IS NOT ASKED ABOUT (2026-12-22). The friendlies page stopped only
@@ -44,6 +44,23 @@ test("the wait asked for is a floor under the backoff, past its cap too", () => 
   expect(delayAfter(failed(0), 30_000, 1)).toBe(30_000);
   expect(delayAfter({ nextMs: 900_000 }, 30_000, 0)).toBe(900_000);
   expect(delayAfter("ok", 30_000, 0)).toBe(30_000);
+});
+
+test("reads fired side by side share a wait of five minutes at most", async () => {
+  const real = globalThis.fetch;
+  const round = async (seconds: string) => {
+    globalThis.fetch = (async (u: string) => (String(u).includes("table")
+      ? Response.json({}, { status: 429, headers: { "retry-after": seconds } })
+      : Response.json([]))) as typeof fetch;
+    const { get, settled } = pollReads(new AbortController().signal);
+    void get("/table"); void get("/schedule");
+    return settled();
+  };
+  try {
+    expect(MAX_SHARED_WAIT_MS).toBe(300_000);
+    expect(await round("3600")).toEqual({ failed: true, waitMs: 300_000 });
+    expect(await round("42")).toEqual({ failed: true, waitMs: 42_000 });
+  } finally { globalThis.fetch = real; }
 });
 
 test("a friendly's status decides whether it is asked again", () => {
@@ -128,13 +145,14 @@ test("a suspended friendly is asked about every quarter hour, and a live one "
     expect(asked).toBeGreaterThan(resumed);
   });
 
-for (const [name, url, api] of [
-  ["a friendly's page", "/trivela/friendlies/1234567", FRIENDLY],
-  ["a match hub", "/trivela/epl/740001", "**/api/epl/match/740001"],
-  ["a competition page", "/trivela/comp/asean", "**/api/comp/asean/fixtures**"],
-  ["a league page", "/trivela/leagues?league=epl", "**/api/epl/scoreboard"],
+for (const [name, url, api, wait] of [
+  ["a friendly's page", "/trivela/friendlies/1234567", FRIENDLY, 10],
+  ["a match hub", "/trivela/epl/740001", "**/api/epl/match/740001", 10],
+  ["a competition page", "/trivela/comp/asean", "**/api/comp/asean/fixtures**", 10],
+  // several reads in one round: the refused one may hold the rest five minutes
+  ["a league page", "/trivela/leagues?league=epl", "**/api/epl/scoreboard", 5],
 ] as const) {
-  test(`${name} told to wait ten minutes waits ten minutes`, async ({ page }) => {
+  test(`${name} told to wait ten minutes waits ${wait}`, async ({ page }) => {
     let asked = 0;
     await page.route("**/api/**", (r) => r.fulfill(json({ detail: "busy" }, 503)));
     await page.route(api, (r) => {
@@ -144,7 +162,7 @@ for (const [name, url, api] of [
     await page.clock.install();
     await page.goto(url);
     await expect.poll(() => asked).toBe(1);
-    await minutes(page, 9);
+    await minutes(page, wait - 1);
     expect(asked, "asked again before the wait was over").toBe(1);
     await minutes(page, 3);
     await expect.poll(() => asked).toBe(2);

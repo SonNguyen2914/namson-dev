@@ -151,12 +151,18 @@ export function usePoll(
   }, [intervalMs, enabled, maxBackoffMs, ...deps]);
 }
 
+/** The longest one refused read may hold back the reads beside it. */
+export const MAX_SHARED_WAIT_MS = 5 * 60_000;
+
 /** FOR A POLL MADE OF SEVERAL READS FIRED SIDE BY SIDE (the league
  *  dashboards read scoreboard, markets and odds together). `get` is
  *  `fetch` bound to the poll's signal that records whether any read
  *  failed — a rejected fetch or a non-OK status — and `settled()` waits
  *  for every response and answers the poll's outcome, so the in-flight
- *  guard and the backoff see the whole round, not its first read. */
+ *  guard and the backoff see the whole round, not its first read.
+ *  A wait one read was asked for holds back the whole round, so here (and
+ *  only here) it is capped: a table refused for an hour must not take the
+ *  week's schedule with it. */
 export function pollReads(signal: AbortSignal) {
   const pending: Promise<unknown>[] = [];
   let failed = false;
@@ -173,7 +179,7 @@ export function pollReads(signal: AbortSignal) {
   };
   const settled = async (): Promise<PollOutcome> => {
     await Promise.all(pending);
-    return failed ? { failed: true, waitMs } : "ok";
+    return failed ? { failed: true, waitMs: Math.min(waitMs, MAX_SHARED_WAIT_MS) } : "ok";
   };
   return { get, settled };
 }
