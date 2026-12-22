@@ -27,6 +27,7 @@ import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 import { TZ } from "../lib/matchday";
+import { notYetCertain } from "../lib/runningCertainty";
 
 export type Tri = { home: number; draw: number; away: number };
 type O = keyof Tri;
@@ -524,6 +525,8 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
 
   // the pre-kickoff floor read: which outcome comes closest, and by how much
   const nowRd = b.readAt(b.lastStep);
+  // the match is still being played; a finished one may say 100.0
+  const running = b.mode === "live" || b.mode === "held";
   const floorRead = b.mode === "pre" ? OUT.map((o) => {
     const g = gapOf(nowRd.model?.[o], nowRd.market?.[o]); const fl = b.floors[o];
     return { o, g, fl, short: g != null && fl != null ? r1(fl - g) : null };
@@ -654,7 +657,7 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
                 <span data-testid={`mvm-model-${o}`}
                   className={`font-mono text-[16px] tabular-nums ${m == null || rd.stale || (b.mode === "held" && atNow) ? "text-ink-low" : "text-ink-hi"}`}
                   style={{ borderBottom: `2px ${rd.stale || (b.mode === "held" && atNow) ? "dashed" : "solid"} ${cols[o]}` }}>
-                  {m == null ? "—" : f1(m)}
+                  {m == null ? "—" : notYetCertain(m, 1, running) ?? f1(m)}
                 </span>
                 {rd.stale && rd.modelFrom != null && (
                   <div data-testid={`mvm-held-${o}`} className="font-mono text-[11px] text-warn">model held {rd.modelFrom}{PRIME}</div>
