@@ -40,9 +40,38 @@ const CSP = [
 const PERMISSIONS_POLICY =
   "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
+// THE WHOLE POLICY, REPORT-ONLY (2026-12-22): what the site really loads,
+// tried in every visitor's browser without blocking anything. A miss shows
+// in the browser's console, prefixed [Report Only]; nothing is sent anywhere.
+//   img      ESPN's crests, API-Football's on the friendlies pages
+//   frame    the Sofascore momentum widget (MatchHub, no fixture listed yet)
+//   connect  only this origin: every read goes through /api/*
+// 'unsafe-inline' is there for two things Next's static pages need: its one
+// inline bootstrap script, whose text changes with every build, and the
+// style="" attributes in the served HTML. A nonce would mean middleware and
+// no static pages. Vercel's toolbar is on previews only
+// (vercel.com/docs/vercel-toolbar/managing-toolbar).
+const PREVIEW = process.env.VERCEL_ENV === "preview";
+const live = (...sources: string[]) => (PREVIEW ? sources : []);
+const CSP_REPORT_ONLY = [
+  ["default-src", "'self'"],
+  ["script-src", "'self'", "'unsafe-inline'", ...live("https://vercel.live")],
+  ["style-src", "'self'", "'unsafe-inline'", ...live("https://vercel.live")],
+  ["img-src", "'self'", "https://a.espncdn.com", "https://media.api-sports.io",
+    ...live("https://vercel.live", "https://vercel.com", "data:", "blob:")],
+  ["font-src", "'self'", ...live("https://vercel.live", "https://assets.vercel.com")],
+  ["connect-src", "'self'", ...live("https://vercel.live", "wss://ws-us3.pusher.com")],
+  ["frame-src", "https://widgets.sofascore.com", ...live("https://vercel.live")],
+  ["base-uri", "'self'"],
+  ["object-src", "'none'"],
+  ["form-action", "'self'"],
+  ["frame-ancestors", "'self'"],
+].map((d) => d.join(" ")).join("; ");
+
 const SECURITY_HEADERS = [
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
   { key: "Content-Security-Policy", value: CSP },
+  { key: "Content-Security-Policy-Report-Only", value: CSP_REPORT_ONLY },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
@@ -65,9 +94,8 @@ const nextConfig: NextConfig = {
   // kill-lift through /api/ops/* — and browsers were free to sniff types
   // and send full URLs as the referrer. Framing is limited to this
   // origin (X-Frame-Options for old browsers, CSP frame-ancestors for
-  // new ones). The CSP has no script/style/frame-src directive on purpose: a script/style
-  // policy needs nonces for Next's inline bootstrap and would have to
-  // list the Sofascore momentum iframe; it is a separate change.
+  // new ones). The enforced CSP has no script/style/frame-src
+  // directive; the policy that has them is Report-Only, above.
   // e2e/security-headers.spec.ts holds these.
   async headers() {
     return [
