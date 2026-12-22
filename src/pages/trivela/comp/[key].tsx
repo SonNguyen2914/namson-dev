@@ -35,7 +35,7 @@ import { Eyebrow, Reveal } from "../../../components/ui";
 import MarketVsRead, { MarketVsReadInline, type MarketVsReadData }
   from "../../../components/MarketVsRead";
 import TournamentView from "../../../components/TournamentView";
-import { hueOf } from "../../../components/PickerColumn";
+import { hueOf } from "../../../lib/leagueHue";
 import { shortClubPair } from "../../../lib/clubName";
 import { shareChips } from "../../../lib/pointsShare";
 import { TZ, dayLabel, groupByDay } from "../../../lib/matchday";

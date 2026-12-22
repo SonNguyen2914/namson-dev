@@ -2,7 +2,7 @@ import { useMemo } from "react";
 
 import { PICKER_COLUMN_ORDER, leagueLabel } from "../lib/pickerApi";
 import { VIEW, boardLoops } from "./LeagueRibbon";
-import { hueOf } from "./PickerColumn";
+import { hueOf } from "../lib/leagueHue";
 
 /** WHICH OF THE DECLARED COLUMNS THE BOARD DRAWS (operator, 2026-09-22).
  *

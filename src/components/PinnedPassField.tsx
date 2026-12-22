@@ -47,7 +47,7 @@ import {
 import {
   RibbonPill, RibbonStrip, useLetterReveal, useRibbonSlot,
 } from "./FieldPills";
-import { hueOf } from "./PickerColumn";
+import { hueOf } from "../lib/leagueHue";
 
 // ─────────────────────────────── shared ink ────────────────────────────
 

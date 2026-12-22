@@ -1,7 +1,7 @@
 import { RefObject, useEffect, useRef } from "react";
 
 import { leagueLabel } from "../lib/pickerApi";
-import { hueOf } from "./PickerColumn";
+import { hueOf } from "../lib/leagueHue";
 
 /** THE HEADER FOR A BOARD THAT CARRIES MORE COLUMNS THAN IT DRAWS,
  *  AND THE LOOP UNDERNEATH IT (operator, 2026-09-15).

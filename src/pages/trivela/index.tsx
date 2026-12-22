@@ -110,7 +110,8 @@ import {
 } from "../../lib/offSeason";
 import { ColumnChooser } from "../../components/ColumnChooser";
 import LiveSection from "../../components/OperatorLiveSection";
-import { LeagueColumn, NotesPanel, hueOf } from "../../components/PickerColumn";
+import { LeagueColumn, NotesPanel } from "../../components/PickerColumn";
+import { hueOf } from "../../lib/leagueHue";
 import {
   LeagueRibbon, VIEW, VIEW_NARROW, useBoardLoop,
 } from "../../components/LeagueRibbon";
