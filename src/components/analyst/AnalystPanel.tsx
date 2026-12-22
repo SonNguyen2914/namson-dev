@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { PreviewOut } from "../../lib/analyst/analyst";
 import { isAnalystLeague } from "../../lib/analyst/demos";
+import { dataAge } from "../../lib/analyst/factSheet";
 import { RawFacts, Verified } from "./Verified";
 import { useAnalystStatus } from "./useAnalystStatus";
 
@@ -82,6 +83,7 @@ export default function AnalystPanel({ league, eventId, demo, defaultOpen = fals
   const out = load.s === "done" ? load.out : null;
   const p = out?.ok ? out.preview : undefined;
   const fallback = out && !out.ok;
+  const age = out?.sheet ? dataAge(out.sheet) : null;
 
   return (
     <section data-testid="analyst-panel" data-state={load.s === "loading" ? "loading" : p ? "preview" : fallback ? "fallback" : "failed"}
@@ -153,6 +155,13 @@ export default function AnalystPanel({ league, eventId, demo, defaultOpen = fals
           {fallback && <RawFacts facts={out.sheet.facts} />}
           {load.s === "failed" && (
             <p className="text-[13px] text-ink-low">Nothing here is a claim about the match. Try again later.</p>
+          )}
+          {/* what is checked and what is not, and how old the numbers are */}
+          {out && (
+            <p data-testid="analyst-honesty" className="mt-4 text-[12px] leading-relaxed text-ink-low">
+              {p && <>An AI wrote these words and they can be wrong; only the numbers are checked. </>}
+              {age && <span data-testid="analyst-age">Numbers from: {age}.</span>}
+            </p>
           )}
           <p className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-ink-faint">
             <span data-testid="analyst-footer">{ANALYST_FOOTER} · ✓ = VAR-checked against Trivela&apos;s data{out?.cached ? " · cached" : ""}</span>
