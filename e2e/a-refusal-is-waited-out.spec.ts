@@ -1,9 +1,7 @@
-import http from "node:http";
-import type { AddressInfo } from "node:net";
-import type { NextApiRequest, NextApiResponse } from "next";
 import { test, expect, type Page } from "@playwright/test";
 import { HELD_UP_POLL_MS, afterStatus } from "../src/lib/friendlyState";
 import { RETRY_AFTER_MAX_S, askedWaitMs, retryAfterSeconds } from "../src/lib/retryAfter";
+import { proxyLeague } from "../src/lib/suggesterProxy";
 import { delayAfter } from "../src/lib/usePoll";
 
 // A REFUSAL THAT SAYS HOW LONG IS WAITED OUT, AND A MATCH THAT WILL NOT BE
@@ -67,39 +65,25 @@ for (const [status, sent, relayed] of [
 ] as const) {
   test(`the proxy, handed ${status} with Retry-After ${sent}, relays ${relayed ?? "none"}`,
     async () => {
-      const upstream = http.createServer((_q, s) => {
-        s.writeHead(status, { "content-type": "application/json", "retry-after": sent });
-        s.end(JSON.stringify({ detail: "x" }));
-      });
-      await new Promise<void>((ok) => upstream.listen(0, "127.0.0.1", ok));
-      const before = process.env.SUGGESTER_BACKEND_URL;
-      process.env.SUGGESTER_BACKEND_URL =
-        `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+      // the handler runs as a function with `fetch` replaced: no request
+      // leaves this process
+      const real = globalThis.fetch;
+      globalThis.fetch = (async () => Response.json({ detail: "x" },
+        { status, headers: { "retry-after": sent } })) as typeof fetch;
+      const got: { status?: number; headers: Record<string, string> } = { headers: {} };
+      const res = {
+        setHeader(k: string, v: string) { got.headers[k.toLowerCase()] = v; return res; },
+        status(n: number) { got.status = n; return res; },
+        json() { return res; },
+      };
       try {
-        // the backend's address is read when the module loads
-        const id = require.resolve("../src/lib/suggesterProxy");
-        delete require.cache[id];
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { proxyLeague } = require("../src/lib/suggesterProxy") as
-          typeof import("../src/lib/suggesterProxy");
-        delete require.cache[id];
-        const got: { status?: number; headers: Record<string, unknown> } = { headers: {} };
-        const res = {
-          setHeader: (k: string, v: unknown) => { got.headers[k.toLowerCase()] = v; },
-          status(n: number) { got.status = n; return res; },
-          json() { return res; },
-        };
-        await proxyLeague(
-          { method: "GET", headers: {}, url: "/api/friendlies/scoreboard",
-            query: { path: ["scoreboard"] } } as unknown as NextApiRequest,
-          res as unknown as NextApiResponse, "friendlies");
-        expect(got.status).toBe(status);
-        expect(got.headers["retry-after"]).toBe(relayed);
+        await proxyLeague({ method: "GET", headers: {}, url: "/api/friendlies/scoreboard",
+          query: { path: ["scoreboard"] } } as never, res as never, "friendlies");
       } finally {
-        if (before === undefined) delete process.env.SUGGESTER_BACKEND_URL;
-        else process.env.SUGGESTER_BACKEND_URL = before;
-        upstream.close();
+        globalThis.fetch = real;
       }
+      expect(got.status).toBe(status);
+      expect(got.headers["retry-after"]).toBe(relayed);
     });
 }
 
