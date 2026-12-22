@@ -4,6 +4,9 @@
 // In-memory per serverless instance; a cold start simply misses.
 
 export const PREVIEW_TTL_MS = 6 * 60 * 60 * 1000;
+/** How long a FAILED preview that cost a call is held. Without it, a match
+ *  whose preview always fails would pay for the same failure on every view. */
+export const FAILED_TTL_MS = 10 * 60 * 1000;
 const MAX_ENTRIES = 500;
 
 type Entry<T> = { at: number; value: T };
@@ -28,6 +31,10 @@ export function cacheSet<T>(key: string, value: T, now = Date.now()) {
   // Map keeps insertion order, so the first key is the oldest write
   while (store.size > MAX_ENTRIES) store.delete(store.keys().next().value as string);
 }
+
+/** Holds a failure: written as an entry with only FAILED_TTL_MS left. */
+export const cacheFailure = <T>(key: string, value: T, now = Date.now()) =>
+  cacheSet(key, value, now - PREVIEW_TTL_MS + FAILED_TTL_MS);
 
 export const cacheStats = () => ({ hits, misses, size: store.size });
 
