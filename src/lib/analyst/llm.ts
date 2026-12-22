@@ -65,6 +65,9 @@ const worstCase = (p: { input: number; output: number }, system: string, message
   usdFor(p, promptChars(system, messages) / 2, maxTokens);
 
 const PAUSE_MS = 10 * 60_000;
+/** After any other refusal. It cost nothing and is not counted against the
+ *  visitor, so without a pause it could be asked for in a loop. */
+const SHORT_PAUSE_MS = 15_000;
 
 /** A provider's refusal, sorted by what it means for the visitor. Decided on
  *  the status, the type and the code; the one message read is the spend limit
@@ -78,13 +81,13 @@ export function refusal(name: string, status: number, body: any, retryAfter: str
   if (status === 429 || status === 529) {
     const e = new LlmError("busy", detail, true);
     const s = Number(retryAfter);
-    pauseProvider(e, 1000 * (retryAfter && Number.isFinite(s) ? Math.min(120, Math.max(1, s)) : 15));
+    pauseProvider(e, retryAfter && Number.isFinite(s) ? Math.min(120, Math.max(1, s)) * 1000 : SHORT_PAUSE_MS);
     return e;
   }
-  if (status >= 500) return new LlmError("down", detail, true);
-  const e = new LlmError("setup", detail, true);
-  // a refused key, model or permission; any other 400 may be this one request
-  if (status !== 400 && status !== 413) pauseProvider(e, PAUSE_MS);
+  const e = new LlmError(status >= 500 ? "down" : "setup", detail, true);
+  // a refused key, model or permission will be refused again; a fault, or a
+  // 400 that may be this one request, is worth another try soon
+  pauseProvider(e, status >= 500 || status === 400 || status === 413 ? SHORT_PAUSE_MS : PAUSE_MS);
   return e;
 }
 

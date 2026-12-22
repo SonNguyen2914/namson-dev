@@ -38,8 +38,18 @@ const envInt = (v: string | undefined, fallback: number) => {
   return v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 ? n : fallback;
 };
 export const askLimit = () => envInt(process.env.ASK_PER_IP_PER_HOUR, DEFAULT_ASK_PER_IP_PER_HOUR);
-export const dailyCap = () => envInt(process.env.LLM_DAILY_CALLS, DEFAULT_LLM_DAILY_CALLS);
-export const dailyUsdCap = () => envInt(process.env.VAR_DAILY_USD, DEFAULT_DAILY_USD);
+/** A BUDGET THAT IS SET BUT CANNOT BE READ IS ZERO. "$0.10" is not a number,
+ *  and falling back to the default would spend five times what was meant. */
+const envBudget = (v: string | undefined, fallback: number) => (v?.trim() ? envInt(v, 0) : fallback);
+export const dailyCap = () => envBudget(process.env.LLM_DAILY_CALLS, DEFAULT_LLM_DAILY_CALLS);
+export const dailyUsdCap = () => envBudget(process.env.VAR_DAILY_USD, DEFAULT_DAILY_USD);
+
+/** For the operator: which budget setting could not be read, or null. */
+export function budgetProblem(): string | null {
+  const bad = (["VAR_DAILY_USD", "LLM_DAILY_CALLS"] as const)
+    .filter((k) => process.env[k]?.trim() && envInt(process.env[k], -1) === -1);
+  return bad.length ? `${bad.join(" and ")} is set but is not a plain number (write 0.10, not $0.10), so VAR makes no paid call` : null;
+}
 export const previewMissLimit = () =>
   envInt(process.env.PREVIEW_MISS_PER_IP_PER_HOUR, DEFAULT_PREVIEW_MISS_PER_IP_PER_HOUR);
 
@@ -83,6 +93,16 @@ export function allowPreviewMiss(ip: string, now = Date.now()): boolean {
   return allowHourly(previewPerIp, previewMissLimit(), ip, now);
 }
 
+/** A TRY THAT COST NOTHING IS NOT COUNTED: no key, a refused key, no budget
+ *  left, a match that did not load. Otherwise the true reason would turn
+ *  into "you've asked a lot" after a few honest tries. */
+const giveBack = (map: Map<string, number[]>, ip: string) => {
+  const rest = (map.get(ip) ?? []).slice(0, -1);
+  if (rest.length) map.set(ip, rest); else map.delete(ip);
+};
+export const giveBackAsk = (ip: string) => giveBack(perIp, ip);
+export const giveBackPreviewMiss = (ip: string) => giveBack(previewPerIp, ip);
+
 function roll(now: Date) {
   const d = now.toISOString().slice(0, 10);
   if (d !== day) { day = d; calls = 0; usd = 0; }
@@ -109,7 +129,7 @@ export function settleDailyCall(worstUsd: number, actualUsd: number) {
 /** Budget used today on this instance (for the status read). */
 export function budgetUsed(now = new Date()) {
   const d = roll(now);
-  return { day: d, calls, cap: dailyCap(), usd: Math.round(usd * 10_000) / 10_000, usdCap: dailyUsdCap() };
+  return { day: d, calls, cap: dailyCap(), usd: Math.round(usd * 10_000) / 10_000, usdCap: dailyUsdCap(), problem: budgetProblem() };
 }
 
 // --- the provider's own refusals ------------------------------------------

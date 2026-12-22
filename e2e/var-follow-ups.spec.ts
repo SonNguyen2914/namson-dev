@@ -108,6 +108,17 @@ test.describe("VAR health in the console's System view", () => {
     await expect(p.getByTestId("var-cache-misses")).toContainText("10");
     await expect(p.getByTestId("var-errors")).toContainText("3");
     await expect(p.getByTestId("var-last-error")).toContainText("Claude API 529");
+    await expect(p.getByTestId("var-budget-problem")).toHaveCount(0);
+  });
+
+  test("a budget setting that is not a number is named", async ({ page }) => {
+    const p = await console_(page, {
+      enabled: true, leagues: [...VAR_LEAGUES],
+      budget: { day: "2026-12-22", calls: 0, cap: 300, usd: 0, usdCap: 0, problem: "VAR_DAILY_USD is set but is not a plain number" },
+      cache: { hits: 0, misses: 0, size: 0 }, errors: { day: "2026-12-22", total: 0, load: 0, preview: 0, ask: 0, last: null },
+    });
+    await expect(p.getByTestId("var-budget-problem")).toContainText("VAR_DAILY_USD is set but is not a plain number");
+    await expect(p.getByTestId("var-budget")).toContainText("$0.0000 of $0.00");
   });
 
   test("off: says VAR is switched off rather than drawing zeros", async ({ page }) => {

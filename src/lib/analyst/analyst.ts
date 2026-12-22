@@ -345,16 +345,17 @@ export async function runPreview(sheet: FactSheet, client: LlmClient = getClient
   }
 }
 
-/** `asOf` is how old the numbers are, for the reader (dataAge). */
-export type AskOut = { ok: boolean; answer?: Rendered; trace: Trace; provider: string; model: string; asOf?: string | null; fallbackReason?: string; budgetSpent?: boolean };
+/** `asOf` is how old the numbers are, for the reader (dataAge); `spent` is
+ *  true when it failed after a call that may have cost something. */
+export type AskOut = { ok: boolean; answer?: Rendered; trace: Trace; provider: string; model: string; asOf?: string | null; fallbackReason?: string; budgetSpent?: boolean; spent?: boolean };
 
 export async function runAsk(sheet: FactSheet, question: string, client: LlmClient = getClient(), opts: RunOpts = {}): Promise<AskOut> {
   const system = systemPrompt("ask", sheet);
   const messages: ChatMessage[] = [{ role: "user", content: question.slice(0, 300) }];
   const trace: Trace = [];
-  let provider = client.name, model = "";
+  let provider = client.name, model = "", spent = false;
   const fail = (fallbackReason: string, more: Partial<AskOut> = {}): AskOut =>
-    ({ ok: false, trace, provider, model, fallbackReason, ...more });
+    ({ ok: false, trace, provider, model, fallbackReason, spent, ...more });
   const done = (text: string): AskOut => (ruleBreaks(text).length ? fail(RULES_BROKEN)
     : { ok: true, answer: render(text, sheet), trace, provider, model, asOf: dataAge(sheet) });
   if (sheet.facts.length === 0) return fail(NO_NUMBERS);
@@ -367,6 +368,7 @@ export async function runAsk(sheet: FactSheet, question: string, client: LlmClie
       const t0 = Date.now();
       const res = await paidCall(client, system, messages, ASK_MAX_TOKENS, opts);
       if (!res) return last !== null ? done(last) : fail(BUDGET_SPENT, { budgetSpent: true });
+      spent = true;
       callMs = Date.now() - t0;
       provider = res.provider; model = res.model;
       last = res.text;
@@ -379,6 +381,7 @@ export async function runAsk(sheet: FactSheet, question: string, client: LlmClie
         violations.slice(0, 20).map((v) => `- "${v.text}": ${v.reason}`).join("\n") + "\nAnswer again using only {{F#}} placeholders." });
     }
   } catch (e) {
+    spent ||= wasSpent(e);
     if (last !== null && isTimeoutError(e)) return done(last);
     return fail(llmFailure(e));
   }

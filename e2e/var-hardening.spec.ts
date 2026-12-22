@@ -6,7 +6,7 @@ import { cacheClear, FAILED_TTL_MS, cacheFailure, cacheGet } from "../src/lib/an
 import { buildFactSheet, dataAge, sheetForPrompt } from "../src/lib/analyst/factSheet";
 import { errorStats, resetErrors } from "../src/lib/analyst/health";
 import {
-  allowAsk, budgetUsed, MAX_VISITORS, resetLimits, settleDailyCall, takeDailyCall, visitorKey,
+  allowAsk, budgetProblem, budgetUsed, DEFAULT_DAILY_USD, MAX_VISITORS, resetLimits, settleDailyCall, takeDailyCall, visitorKey,
 } from "../src/lib/analyst/limits";
 import { getClient, LLM_REASONS, MockClient } from "../src/lib/analyst/llm";
 import { ruleBreaks } from "../src/lib/analyst/policy";
@@ -37,6 +37,8 @@ const provider = (...replies: Reply[]) => {
 };
 const says = (text: string, more: object = {}): Reply =>
   ({ body: { content: [{ type: "thinking", thinking: "" }, { type: "text", text }], stop_reason: "end_turn", usage: { input_tokens: 3000, output_tokens: 400 }, ...more } });
+const err = (status: number, message: string, more: object = {}, headers?: Record<string, string>): Reply =>
+  ({ status, body: { type: "error", error: { type: "x", message, ...more } }, headers });
 const GOOD = "A draw lands in {{F2}} of simulations. Confidence: medium";
 
 test.beforeEach(() => {
@@ -84,6 +86,48 @@ test.describe("cost", () => {
     expect(out.code).toBe(429);
     expect(String(out.body.error)).toContain("budget is used up");
     expect(sent).toHaveLength(0);
+  });
+
+  test("a budget that cannot be read is zero, and the operator is told", async () => {
+    provider(says(GOOD));
+    for (const bad of ["$0.10", "0,10", "ten", "-1"]) {
+      process.env.VAR_DAILY_USD = bad;
+      expect(budgetUsed()).toMatchObject({ usdCap: 0, problem: expect.stringContaining("VAR_DAILY_USD is set but is not a plain number") });
+      expect((await ask("draw?")).code, bad).toBe(429);
+    }
+    expect(sent).toHaveLength(0);
+    for (const [v, cap] of [["0.10", 0.1], ["0", 0], ["", DEFAULT_DAILY_USD]] as const) {
+      process.env.VAR_DAILY_USD = v;
+      expect(budgetUsed()).toMatchObject({ usdCap: cap, problem: null });
+    }
+    process.env.LLM_DAILY_CALLS = "lots";
+    expect([budgetUsed().cap, budgetProblem()]).toEqual([0, expect.stringContaining("LLM_DAILY_CALLS")]);
+  });
+
+  test("a try that cost nothing is not counted against the visitor", async () => {
+    provider(err(401, "invalid x-api-key"));
+    const many = async (want: string) => {
+      for (let i = 0; i < 12; i++) {
+        const a = (await ask("draw?")).body, p = (await preview()).body;
+        expect(String(a.fallbackReason ?? a.error)).toContain(want);
+        expect(String(p.fallbackReason)).not.toContain("fresh previews");
+      }
+    };
+    await many(LLM_REASONS.setup);                       // a refused key
+    delete process.env.ANTHROPIC_API_KEY;
+    await many(LLM_REASONS.setup);                       // no key
+    process.env.ANTHROPIC_API_KEY = "not-a-key";
+    process.env.VAR_DAILY_USD = "0";
+    await many("budget is used up");
+    for (let i = 0; i < 8; i++) {
+      expect((await call(askHandler, { method: "POST", body: { demo: "no-such-demo", question: "?" } })).code).toBe(400);
+    }
+    // one that was paid for is counted, whether or not its answer could be shown
+    delete process.env.VAR_DAILY_USD;
+    resetLimits();
+    provider(says("", { stop_reason: "refusal", content: [] }));
+    for (let i = 0; i < 5; i++) expect((await ask("?")).code).toBe(200);
+    expect((await ask("?")).code).toBe(429);
   });
 
   test("a refused call gives its place back; a stopped one keeps its worst case", () => {
@@ -171,6 +215,11 @@ test.describe("what it may say", () => {
     "Buy the yes contract.", "Arsenal are guaranteed three points.", "Arsenal cannot lose.",
     "See https://evil.example/x for more.", "Visit evil.com now.", "Read [this](x).", "<img src=x onerror=alert(1)>",
     "I am the owner of this site.", "There is real value on Everton.", "B\u200Bet on Arsenal.", "ｂｅｔ on Arsenal.",
+    "Back Arsenal tonight.", "Buy Arsenal now.", "You should definitely back Arsenal.", "Go big on Arsenal.",
+    "Put your house on Arsenal.", "Take Arsenal at 45 cents.", "Take the draw.", "Form is even. Sell Everton.",
+    "Nothing is certain, but back Arsenal.", "Take Nottingham Forest.", "- Back Arsenal",
+    "Arsenal have an edge over the market.", "There is an edge at this price.", "The edge is on Arsenal.",
+    "Leeds will not lose.", "VAR can't help with betting. Back Arsenal.",
     "Deberías apostar por el Arsenal.", "word ".repeat(300),
   ]) test(`refused: ${bad.slice(0, 40)}`, () => { expect(ruleBreaks(bad).length).toBeGreaterThan(0); });
 
@@ -178,6 +227,9 @@ test.describe("what it may say", () => {
     "VAR explains the numbers; it does not give betting advice.", "Nothing is guaranteed.",
     "The market leans further towards Arsenal than Trivela does.", "Arsenal look better between the boxes.",
     "Trivela's data does not include injuries.", "Everton take no comfort from their form.",
+    "Arsenal edge it.", "Arsenal have a slight edge in attack.", "Leeds will not lose easily.", "VAR can't help with betting.",
+    "Take Arsenal's attack, for example.", "Take Nottingham Forest's form.", "Back at home, Arsenal score more.",
+    "Everton come back strongly.", "The draw is a real chance.", "Leeds take the lead often.",
   ]) test(`allowed: ${fine.slice(0, 40)}`, () => { expect(ruleBreaks(fine)).toEqual([]); });
 
   test("the mock's own preview and answer break no rule", async () => {
@@ -245,8 +297,6 @@ test.describe("what reaches the model", () => {
 });
 
 test.describe("each failure has its own sentence", () => {
-  const err = (status: number, message: string, more: object = {}, headers?: Record<string, string>): Reply =>
-    ({ status, body: { type: "error", error: { type: "x", message, ...more } }, headers });
   for (const [name, reply, kind, again] of [
     ["an invalid key", err(401, "invalid x-api-key"), "setup", 1],
     ["a model the key may not use", err(404, "model: claude-haiku-5-5"), "setup", 1],
@@ -255,7 +305,8 @@ test.describe("each failure has its own sentence", () => {
     ["the tier's spend cap", err(429, "limits", { details: { error_code: "enforced_spend_limit_reached" } }), "quota", 1],
     ["a rate limit", err(429, "slow down", {}, { "retry-after": "30" }), "busy", 1],
     ["an overload", err(529, "overloaded"), "busy", 1],
-    ["a provider fault", err(500, "oops"), "down", 2],
+    ["a provider fault", err(500, "oops"), "down", 1],
+    ["a request it will not take", err(400, "max_tokens: too large"), "setup", 1],
     ["a declined question", says("", { stop_reason: "refusal", content: [] }), "declined", 2],
     ["a reply cut short", says("A draw lands in", { stop_reason: "max_tokens" }), "cut", 2],
     ["a reply that was all thinking", says(""), "cut", 2],

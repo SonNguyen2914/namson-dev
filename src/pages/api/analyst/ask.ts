@@ -10,7 +10,7 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { analystEnabled, forAsker, isLoadError, loadMatch, runAsk } from "../../../lib/analyst/analyst";
 import {
-  allowAsk, ASK_CAP_MESSAGE, BUDGET_MESSAGE, settleDailyCall, takeDailyCall, visitorKey,
+  allowAsk, ASK_CAP_MESSAGE, BUDGET_MESSAGE, giveBackAsk, settleDailyCall, takeDailyCall, visitorKey,
 } from "../../../lib/analyst/limits";
 import { noteError } from "../../../lib/analyst/health";
 import { startDeadline } from "../../../lib/analyst/deadline";
@@ -28,7 +28,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const q = (typeof body.question === "string" ? body.question : "").trim();
   if (!q) return res.status(400).json({ error: "Type a question first." });
   if (q.length > 300) return res.status(400).json({ error: "Keep questions under 300 characters." });
-  if (!allowAsk(visitorKey(req))) return res.status(429).json({ error: ASK_CAP_MESSAGE });
+  const visitor = visitorKey(req);
+  if (!allowAsk(visitor)) return res.status(429).json({ error: ASK_CAP_MESSAGE });
   // A VISITOR WHO LEAVES stops their own answer: nobody else will read it.
   // (A preview is finished and kept, since the next visitor gets it.)
   const gone = new AbortController();
@@ -37,6 +38,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     sheet = (await loadMatch(String(body.league ?? ""), String(body.id ?? ""), body.demo ? String(body.demo) : undefined, deadlineAt)).sheet;
   } catch (e) {
+    giveBackAsk(visitor);
     const status = isLoadError(e) ? e.status : 502;
     const why = e instanceof Error ? e.message : String(e);
     if (status >= 500) noteError("load", why);
@@ -45,6 +47,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   // the daily budget is charged per LLM call, AFTER the match loaded: a
   // bad id or a backend that did not answer spends nothing (finding 4)
   const out = await runAsk(sheet, q, undefined, { charge: (worst) => takeDailyCall(worst), settle: settleDailyCall, deadlineAt, signal: gone.signal });
+  if (!out.ok && !out.spent) giveBackAsk(visitor);
   if (gone.signal.aborted) return res.end();
   if (out.budgetSpent) return res.status(429).json({ error: BUDGET_MESSAGE });
   if (!out.ok) noteError("ask", out.fallbackReason ?? "the reply could not be used");
