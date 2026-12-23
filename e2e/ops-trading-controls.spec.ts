@@ -294,6 +294,9 @@ test.describe("the joined page in an emergency", () => {
     await expect.poll(() => served).toBeGreaterThan(0);
     await expect(kill).toHaveText(/^Confirm KILL/);
     await expect(page.getByTestId("ops-console")).toHaveCount(0);
+    // and it no longer says that the status could not be read
+    await expect(page.getByTestId("stops-only")).toContainText("The status is read again");
+    await expect(page.getByTestId("stops-only")).not.toContainText("could not be read");
     await kill.click();
     await expect.poll(() => sent.length).toBe(1);
     // then the console, with what the press answered in sight
@@ -632,5 +635,49 @@ test.describe("the answer finds him", () => {
     await see(page, "visible");
     await expect(secret).toHaveValue("");
     await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
+  });
+
+  test("a KILL not confirmed is settled for good by a kill that lasts as long, not by a shorter one", async ({ page }) => {
+    let over: Obj = { kill: true, kill_until: at(5) };
+    await type(page, () => ({ body: st(over) }));
+    await capture(page, "trading-kill", () => ({ status: 504, body: { error: "backend_timeout" } }));
+    const said = page.getByTestId("emergency-result");
+    const alert = page.getByTestId("rail-stop-alert");
+    await kill(page).click();
+    await kill(page).click();
+    await expect(said).toContainText("KILL NOT CONFIRMED");
+    // the kill of before still holds, and it is not the one he asked for
+    await readAgain(page, 2);
+    await expect(page.getByTestId("rail-kill")).toContainText("ACTIVE");
+    await expect(alert).toContainText("KILL NOT CONFIRMED");
+    over = { kill: true, kill_until: at(1440) };
+    await readAgain(page, 3);
+    await expect(said).toHaveCount(0);
+    await expect(alert).toHaveCount(0);
+    // over later: the old answer does not come back
+    over = { version: "after the kill" };
+    await readAgain(page, 4);
+    await expect(page.getByText("after the kill ·")).toHaveCount(1);
+    await page.getByTestId("rail-controls").locator("summary").click();
+    await expect(kill(page, "menu-")).toBeVisible();
+    await expect(page.getByTestId("menu-emergency-result")).toHaveCount(0);
+    await expect(alert).toHaveCount(0);
+  });
+
+  test("an older answer names no pill where none is drawn, aloud neither", async ({ page }) => {
+    let status: Answer = { body: st() };
+    await type(page, () => status);
+    await capture(page, "trading-kill", () => ({ status: 504, body: { error: "backend_timeout" } }));
+    await page.getByTestId("rail-controls").locator("summary").click();
+    await kill(page, "menu-").click();
+    await kill(page, "menu-").click();
+    await expect(page.getByTestId("stop-spoken")).toContainText("Look at the first pill");
+    status = { status: 403, body: { detail: "operator credentials required" } };
+    await readAgain(page, 2);
+    await expect(page.getByTestId("ops-refused")).toBeVisible();
+    for (const id of ["emergency-result", "stop-spoken"]) {
+      await expect(page.getByTestId(id)).toContainText("This page cannot show whether it holds");
+      await expect(page.getByTestId(id)).not.toContainText("first pill");
+    }
   });
 });

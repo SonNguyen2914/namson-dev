@@ -46,6 +46,8 @@ export interface Outcome {
   mayHaveLifted?: boolean;
   /** a stop that holds for now and is not saved yet: a restart loses it */
   unsaved?: { action: Action; until: string };
+  /** a stop that failed or was not confirmed: the end he asked for */
+  wanted?: string;
 }
 /** the answer and the "no halt here" finding, held ABOVE the controls: the
  *  controls move between the Safety panel and the rail's menu as the
@@ -119,13 +121,14 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
       || (a.unsaved && recordedUntil(a.unsaved, d)))) {
       setAnswers({ ...answers, [k]: { ...a, seen: true } });
     }
+    // A FAILED PRESS IS SETTLED, for good, once a later status shows a saved
+    // stop that lasts as long as the one he asked for: it went through after
+    // all, or another did. A shorter one that held before settles nothing
+    if (a?.wanted && statusAt > a.at && lastsUntil(k, a.wanted, d)) setAnswers({ ...answers, [k]: null });
   }
   const said = answerNow(answers[answers.newest], d, statusAt, serverMs);
   const killSaid = answers.newest === "halt" ? answerNow(answers.kill, d, statusAt, serverMs) : null;
-  // settled once a later status shows a kill that is saved
-  const killHolds = answers.kill !== null && statusAt > answers.kill.at
-    && d.kill === true && !killUnread(d) && !pendingStop(d, "kill");
-  const killOpen = killSaid && !killSaid.ok && !killHolds ? killSaid : null;
+  const killOpen = killSaid && !killSaid.ok ? killSaid : null;
   const [lifted, setLiftedRaw] = useState<Outcome | null>(null);
   const setLifted = (o: Outcome | null) => { setLiftedRaw(o); if (o) setAcked([]); };
   const open = [killOpen, said && !said.ok ? said : null, lifted && !lifted.ok && lifted.mayHaveLifted ? lifted : null]
@@ -235,7 +238,7 @@ const LOOK = (NAME: string) => `Look at the first pill. If it is not ${
 /** the same before any status was read: there is no pill to look at */
 const BLIND = (NAME: string) => `This page cannot show whether it holds. Press ${NAME} again, or ${RAILWAY}.`;
 /** an answer's words where no pill is drawn */
-const blindWords = (t: string) => ["KILL", "HALT"].reduce((x, n) => x.replace(LOOK(n), BLIND(n)), t);
+export const blindWords = (t: string) => ["KILL", "HALT"].reduce((x, n) => x.replace(LOOK(n), BLIND(n)), t);
 const unsure = (NAME: string, why: string) => `${NAME} NOT CONFIRMED: ${why}. ${LOOK(NAME)}`;
 
 const offlineWords = (what: string) => `${what} NOT SENT: the trading app is offline, so nothing was changed. An order already resting on Kalshi stays there. Press again when the app is back.`;
@@ -293,6 +296,13 @@ function recordedUntil(stop: { action: Action; until: string }, d: Obj): string 
   const held = stop.action === "kill" ? d.kill_until : obj(d.operator_halt)?.until;
   // a second of slack: the two answers may round the same time differently
   return typeof held === "string" && Date.parse(held) >= Date.parse(stop.until) - 1_000 ? held : null;
+}
+/** a saved stop, by this status, that lasts to `end`. A minute of slack: that
+ *  end was reckoned here, before the press was on its way */
+function lastsUntil(action: Action, end: string, d: Obj): boolean {
+  if (pendingStop(d, action) || (action === "kill" && (d.kill !== true || killUnread(d)))) return false;
+  const held = action === "kill" ? d.kill_until : obj(d.operator_halt)?.until;
+  return typeof held === "string" && Date.parse(held) >= Date.parse(end) - 60_000;
 }
 /** the answer to a stop that was not saved, as the newest status has it: still
  *  waiting, saved since (a tick writes it), overtaken by a kill, or gone */
@@ -367,9 +377,9 @@ export function describeEmergency(action: Action, status: number, body: unknown)
 const TALL = "min-h-11 min-w-11 touch-manipulation";
 const RED = "min-h-11 min-w-16 touch-manipulation rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40";
 
-function EmergencyButton({ action, minutes, length, token, onDone, disabledWhy, testid, memory }: {
+function EmergencyButton({ action, minutes, now: serverMs, length, token, onDone, disabledWhy, testid, memory }: {
   memory: EmergencyMemory;
-  action: Action; minutes: number | null; /** how long, on the button itself */ length: string; token: string; onDone: (o: Outcome & { missing?: boolean }) => void;
+  action: Action; minutes: number | null; /** the backend's clock */ now: number; /** how long, on the button itself */ length: string; token: string; onDone: (o: Outcome & { missing?: boolean }) => void;
   disabledWhy: string | null; testid: string;
 }) {
   const NAME = action === "kill" ? "KILL" : "HALT";
@@ -384,6 +394,7 @@ function EmergencyButton({ action, minutes, length, token, onDone, disabledWhy, 
   const left = armedAt === null ? 0 : Math.min(5, Math.max(1, Math.ceil((ARM_MS - (now - armedAt)) / 1000)));
   const send = async () => {
     if (!memory.begin(action)) return;
+    const wanted = new Date(serverMs + (minutes ?? 0) * 60_000).toISOString();
     let o: Outcome & { missing?: boolean };
     try {
       const r = await fetch(`/api/ops/trading-${action}`, {
@@ -406,7 +417,7 @@ function EmergencyButton({ action, minutes, length, token, onDone, disabledWhy, 
     }
     memory.end(action);
     memory.disarm(action);
-    onDone(o);
+    onDone(o.ok || o.unsaved ? o : { ...o, wanted });
   };
   const press = () => {
     if (busy || disabledWhy || minutes === null) return;
@@ -547,12 +558,12 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
       {!bare && lengths}
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5">
-          <EmergencyButton action="kill" minutes={minutes} length={length} token={token} testid={`${idp}emergency-kill`} memory={memory}
+          <EmergencyButton action="kill" now={now} minutes={minutes} length={length} token={token} testid={`${idp}emergency-kill`} memory={memory}
             disabledWhy={tokenWhy} onDone={(o) => done(o, "kill")} />
           <span className="text-[11.5px] text-ink-low">stop everything</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <EmergencyButton action="halt" minutes={minutes} length={length} token={token} testid={`${idp}emergency-halt`} memory={memory}
+          <EmergencyButton action="halt" now={now} minutes={minutes} length={length} token={token} testid={`${idp}emergency-halt`} memory={memory}
             disabledWhy={haltWhy ?? tokenWhy} onDone={(o) => done(o, "halt")} />
           <span data-testid={`${idp}emergency-halt-note`} className={`text-[11.5px] ${haltWhy ? "text-warn" : "text-ink-low"}`}>
             {haltWhy ? `◆ HALT ${haltWhy}` : "stop buying, keep protecting"}

@@ -44,7 +44,7 @@ import { NavChip, RouteProgress, TopBar } from "../../components/chrome";
 import { useOperatorToken, useTradingSecret } from "../../components/OperatorToken";
 import { ConsoleApp } from "../../components/console/ConsoleApp";
 import ErrorBoundary from "../../components/ErrorBoundary";
-import { EmergencyControls, NO_STATUS, StopAnswers, useEmergencyMemory } from "../../components/console/Emergency";
+import { EmergencyControls, NO_STATUS, StopAnswers, blindWords, useEmergencyMemory } from "../../components/console/Emergency";
 import { cannotBeSent } from "../../lib/consoleSend";
 import { clockTime, serverNow, steadyNow } from "../../lib/consoleTime";
 import { ago } from "../../components/console/primitives";
@@ -300,7 +300,7 @@ export default function TradingConsole() {
       <RouteProgress />
       {/* ALWAYS HERE, so a screen reader hears it change: what is armed, sent
           or answered. The visible copies carry no role of their own */}
-      <p data-testid="stop-spoken" aria-live="assertive" aria-atomic="true" className="sr-only">{armed === "" ? "" : emergency.spoken}</p>
+      <p data-testid="stop-spoken" aria-live="assertive" aria-atomic="true" className="sr-only">{armed === "" ? "" : shown ? emergency.spoken : blindWords(emergency.spoken)}</p>
       {/* THE WAY BACK TO EVERYTHING (Son, 2026-10-03): the logo goes home,
           the back arrow and the chips go to the board, the leagues and the
           field. The Trading chip itself is TopBar's, drawn — and lit as
@@ -323,7 +323,9 @@ export default function TradingConsole() {
             statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
             tokenField={tokenField} emergency={emergency} />
         </ErrorBoundary>
-      ) : gate(stopsOnly ? "The status could not be read, so this page cannot say what the trader is doing." : null)}
+      ) : gate(!stopsOnly ? null
+        : last ? "The status is read again: the console opens when your press is done."
+          : "The status could not be read, so this page cannot say what the trader is doing.")}
     </div>
   );
 }
