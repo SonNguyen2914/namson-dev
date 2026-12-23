@@ -35,7 +35,7 @@ test.describe("the board's failure card", () => {
       const card = page.getByTestId("board-error");
       await expect(card).toBeVisible();
       await expect(card).toContainText(
-        "the server refused the request (HTTP 422) — leagues: the value is "
+        "the server refused the request (HTTP 422) — leagues: "
         + "value not accepted");
       await expect(page.locator("body")).not.toContainText("[object Object]");
       await expect(page.locator("body")).not.toContainText("object Object");

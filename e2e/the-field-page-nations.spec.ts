@@ -290,7 +290,7 @@ test("the pass count, match count and window are READ, never typed",
   async ({ page }) => {
     await openNations(page);
     const n = NATIONS;
-    
+    await expect(page.getByTestId("field-tag")).toContainText(`${n.passes} passes`);
     await expect(page.getByTestId("field-tag")).toContainText(`${["zero", "one", "two", "three", "four", "five"][comps().length]} competitions`);
     await expect(page.getByTestId("nations-passes")).toHaveText(`${n.passes} passes`);
     await expect(page.getByTestId("nations-corpus"))

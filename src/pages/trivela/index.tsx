@@ -2179,8 +2179,9 @@ export default function PickerBoard({
                       "Champions Leagueby name" — caught against the live
                       backend, not by reading the source, which is where
                       it looks correct. */}
+                  You asked for{" "}
                   {columnSlugs.map(leagueLabel).join(" · ")}{" "}
-                  only; not a column of{" "}
+                  by name; it is not a column of{" "}
                   <Link href="/trivela"
                     className="text-ink-mid underline decoration-line-strong underline-offset-2 hover:text-accent">
                     the board

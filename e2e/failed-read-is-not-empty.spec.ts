@@ -261,6 +261,9 @@ test("friendlies: a dead xG read is named — the cards do not read as "
 test("friendlies: healthy reads print no failure line at all",
   async ({ page }) => {
     await friendlies(page);
+    // the full slate is a read of its own: healthy here as well
+    await page.route("**/api/friendlies/fixtures**",
+      (r) => r.fulfill(json({ fixtures: [], count: 0 })));
     await page.goto("/trivela/friendlies");
     await expect(page.locator("body"))
       .toContainText(/no club friendlies/i);

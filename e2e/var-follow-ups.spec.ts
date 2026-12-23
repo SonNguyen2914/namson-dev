@@ -123,7 +123,7 @@ test.describe("VAR health in the console's System view", () => {
 
   test("off: says VAR is switched off rather than drawing zeros", async ({ page }) => {
     const p = await console_(page, { enabled: false });
-    await expect(p.getByTestId("var-health-off")).toContainText("switched off");
+    await expect(p.getByTestId("var-health-off")).toContainText("VAR is off");
     await expect(p.getByTestId("var-budget")).toHaveCount(0);
   });
 });

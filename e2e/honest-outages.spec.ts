@@ -243,10 +243,10 @@ for (const c of NONE) {
       const none = page.getByTestId(c.none);
       await expect(none).toHaveText("reading fixtures…");
       await expect(page.getByText("fixture counts not read")).toBeVisible();
-      await expect(page.locator("body")).not.toContainText(/\b0 upcoming\b/);
+      await expect(page.locator("body")).not.toContainText(/(?<!\d)0 upcoming\b/);
       release();
       await expect(none).toContainText(/no upcoming (fixtures|friendlies) in this window/);
-      await expect(page.locator("body")).toContainText(/\b0 upcoming\b/);
+      await expect(page.locator("body")).toContainText(/(?<!\d)0 upcoming\b/);
     });
 
   test(`${c.name}: a failed read counts nothing`, async ({ page }) => {
@@ -254,11 +254,11 @@ for (const c of NONE) {
     await page.route("**/api/friendlies/scoreboard",
       (r) => r.fulfill(json({ fixtures: [] })));
     await page.goto(c.path);
-    await expect(page.getByText(/read failed: HTTP 503 — the server is offline/).first())
+    await expect(page.getByText(/not (be loaded|read): HTTP 503 — the server is offline/).first())
       .toBeVisible();
     await expect(page.getByTestId(c.none)).toHaveCount(0);
     await expect(page.getByText("fixture counts not read")).toBeVisible();
-    await expect(page.locator("body")).not.toContainText(/\b0 upcoming\b/);
+    await expect(page.locator("body")).not.toContainText(/(?<!\d)0 upcoming\b/);
   });
 
   test(`${c.name}: a filter that hides every fixture is not an empty window`,

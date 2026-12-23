@@ -112,7 +112,7 @@ test.describe("the quiet pass keeps every long word one tap away", () => {
     await expect(tip).toBeVisible();
     await expect(tip).toContainText("TRADING_KILL=true");
     await expect(tip).toContainText("delete the agent's Kalshi API key");
-    await expect(tip).toContainText("It cannot lift TRADING_KILL on Railway.");
+    await expect(tip).toContainText("Nothing here lifts TRADING_KILL on Railway.");
     await expect(menu).not.toContainText(/resume/i);
   });
 

@@ -287,7 +287,7 @@ export default function FieldPage() {
     : mode === "nations"
       ? N ? `${countWord(nComps.length)} competitions · ${
           oneFit ? "one scale" : "separate scales"
-        }`
+        } · ${N.passes ?? "an unstated number of"} passes`
         : "national teams"
       : L ? `${countWord(nCols)} columns · one scale`
         : "one scale";
@@ -554,9 +554,10 @@ export default function FieldPage() {
           </p>
           {L && (
             <p data-testid="field-source" className="mt-3">
-              Source: <code className="text-ink-low">{L.source}</code>
+              {mode === "leagues" ? "Source" : "Leagues"}: <code className="text-ink-low">{L.source}</code>
               {L.slices_sha256 ? <> (sha256 {shortSha(L.slices_sha256)})</> : null}
-              , {L.passes} passes. Colours mark leagues, not verdicts.
+              {/* the leagues' own pass count, never beside another table's */}
+              {mode === "leagues" ? `, ${L.passes} passes` : ""}. Colours mark leagues, not verdicts.
             </p>
           )}
           {mode === "nations" && N && (

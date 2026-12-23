@@ -333,10 +333,10 @@ test.describe("the trader's candidates on the console", () => {
         .toHaveAttribute("title", /protective exit: HOT against the held YES/);
       insp = await inspect(page, INPLAY_MLS);
       await expect(insp.getByTestId("cand-hot")).toHaveText(["HOT against YES"]);
-      await expect(insp).toContainText("protective_exit");
-      await expect(insp).toContainText("home +0.12 · away +0.39");
-      await expect(insp).toContainText("home +0.21 · away +0.64");
-      await expect(insp).toContainText("YES 22.0% · NO 8.0%");
+      await expect(insp).toContainText("modeprotective_exit");
+      await expect(insp).toContainText("momentumhome +0.12 · away +0.39");
+      await expect(insp).toContainText("last-15 xGhome +0.21 · away +0.64");
+      await expect(insp).toContainText("dangerYES 22.0% · NO 8.0%");
       await expect(insp).toContainText("engine 40.0% · live-stat 38.0%");
       await page.keyboard.press("Escape");
 
@@ -499,7 +499,7 @@ test.describe("the trader's candidates on the console", () => {
       }
       const insp = await inspect(page, PLACED_EPL);
       for (const s of ["maker 48¢", "+2.62¢", "−4.40¢", "1.5¢",
-        "YES · 4 @ 48¢", "momentum −0.27", "xG15 +0.64", "danger 22.0%"]) {
+        "YES · 4 @ 48¢", "momentum−0.27", "last-15 xG+0.64", "danger22.0%"]) {
         await expect(insp, s).toContainText(s);
       }
       await expect(insp.getByTestId("cand-hot")).toHaveText(["HOT"]);

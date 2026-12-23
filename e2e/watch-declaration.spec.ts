@@ -312,7 +312,7 @@ test("with no token every row still carries the control, and it says what it nee
     // every control pointing at it
     const needs = page.getByTestId("watch-needs");
     await expect(needs).toHaveAttribute("id", "watch-declare-needs");
-    await expect(needs).toContainText("operator-only");
+    await expect(needs).toContainText("Operator only");
     await expect(needs).toContainText("a reload clears them");
     await expect(
       toggle(page, "401000001").getByRole("button"))
@@ -347,7 +347,7 @@ test("the declared set is read with the operator's own token and marks the rows 
     const seen = await serve(page);
     await page.goto("/trivela");
     await arm(page);
-    await expect(page.getByTestId("watch-panel-chip")).toHaveText("1 declared");
+    await expect(page.getByTestId("watch-panel-chip")).toHaveText("1 watched");
     expect(seen.stateTokens).toContain("operator-token");
     // fixture 4101 is in the set and event 401000001 resolves to it
     await expect(toggle(page, "401000001"))
@@ -408,7 +408,7 @@ test("a token with no name cannot declare anything, and the control says which s
     await page.goto("/trivela");
     await arm(page, "operator-token", "");
     // the set is still READ — the name is required to declare, not to look
-    await expect(page.getByTestId("watch-panel-chip")).toHaveText("1 declared");
+    await expect(page.getByTestId("watch-panel-chip")).toHaveText("1 watched");
     const b = toggle(page, "401000002").getByRole("button");
     await expect(b).toBeDisabled();
     await expect(b).toHaveAttribute("aria-describedby", "watch-declare-needs");

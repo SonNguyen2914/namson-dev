@@ -254,7 +254,7 @@ test.describe("the operator trading console", () => {
       await page.locator("#watch-token").fill(TOKEN);
       await expect(page.getByTestId("ops-money")).toBeVisible();
       await view(page, "#model");
-      await expect(page.getByTestId("ops-view").getByText("not available", { exact: true }).first()).toBeVisible();
+      await expect(page.locator('[data-section="model:learning"]')).toContainText("not available");
       await expect(page.getByTestId("ops-learning")).toHaveCount(0);
       await expect(page.getByTestId("ops-strip"))
         .toContainText("not available");

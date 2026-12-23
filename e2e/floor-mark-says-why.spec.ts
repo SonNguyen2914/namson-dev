@@ -493,7 +493,7 @@ test("a straddling club still composes its own sentence, per side",
       // hoisted onto the response the way the floor note is. Matched
       // against the set rather than by DOM position, so the property is
       // about the sentences and not about the order they are drawn in.
-      expect([...straddleBands()].some((b) => title!.includes(`bands ${b}`)))
+      expect([...straddleBands()].some((b) => title!.includes(`any of ${b} (`)))
         .toBe(true);
     }
     // ...and every axis's own sentence really did reach the card, or

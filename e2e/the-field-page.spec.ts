@@ -599,7 +599,7 @@ test("an axis stays live while ANY selected cup carries it; a cup without "
   for (const ax of ["attack", "defence"]) {
     await expect(axisBtn(ax)).toBeDisabled();
     await expect(axisBtn(ax)).toHaveAttribute("title", `${ax} is not measured for `
-      + `${bare.map((c) => c.display).join(" or ")} `);
+      + `${bare.map((c) => c.display).join(" or ")}`);
   }
   await expect(axisBtn("overall")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("cup-axis-absent")).toHaveCount(0);

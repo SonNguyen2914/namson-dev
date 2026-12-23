@@ -1526,7 +1526,7 @@ test("the straddle dagger still fires on a partial block — the mark says "
     const mark = foldedCard(page).locator('[data-rank-axis="ovr"]').getByTestId("field-floor-mark");
     await expect(mark).toHaveCount(1);
     await expect(mark).toHaveAttribute(
-      "title", new RegExp(`bands ${opp.tier_set.join("·")}\\b`));
+      "title", new RegExp(`any of ${opp.tier_set.join("·")}\\b`));
   });
 
 test("the one axis a partial block HAS is drawn with its number, "
@@ -1685,7 +1685,7 @@ test("the axes nobody measured are NAMED, in the backend's own words, "
 
     // the hover on the numbers says there is one, and points at it
     await expect(trioBox(c)).toHaveAttribute(
-      "title", new RegExp(`no ${P_ABSENT.join(" or ")} measured`));
+      "title", new RegExp(`No ${P_ABSENT.join(" or ")} measured`));
   });
 
 test("a whole field says none of that — the control", async ({ page }) => {
@@ -1705,7 +1705,7 @@ test("a whole field says none of that — the control", async ({ page }) => {
     await expect(trigger).not.toHaveAttribute("data-axes-absent", /.*/);
     await trigger.click();
     await expect(c.getByTestId("field-axes-absent")).toHaveCount(0);
-    await expect(trioBox(c)).not.toHaveAttribute("title", /axis/);
+    await expect(trioBox(c)).not.toHaveAttribute("title", /measured/);
   });
 
 // ─────────────────────── 3. nobody invents a shape ───────────────────
