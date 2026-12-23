@@ -40,7 +40,7 @@ import { Info, Panel } from "./console/primitives";
 import { saysBackendOffline } from "../lib/backendOffline";
 import { SEND_MS } from "../lib/consoleSend";
 import { useTradingSecret } from "./OperatorToken";
-import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
+import { secondFactorHeader, secondFactorRefusal, secretNotSent } from "../lib/tradingSecondFactor";
 import { items as line, plain, warn } from "./console/summaries";
 import { type ColType, type SortVal, SortTh, sortRows, useTableSort } from "./console/sorting";
 
@@ -109,6 +109,8 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
   const resSort = useTableSort("careful-results");
 
   async function toggle(comp: string, on: boolean) {
+    const unsent = on ? secretNotSent(secret) : null;
+    if (unsent) { setSaid(unsent); return; }
     setBusy(comp);
     setSaid(null);
     try {

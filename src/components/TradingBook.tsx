@@ -43,7 +43,7 @@ import { saysBackendOffline } from "../lib/backendOffline";
 import { SEND_MS } from "../lib/consoleSend";
 import { when } from "../lib/consoleTime";
 import { useTradingSecret } from "./OperatorToken";
-import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
+import { secondFactorHeader, secondFactorRefusal, secretNotSent } from "../lib/tradingSecondFactor";
 import {
   type ColType, type SortVal, SortTh, sortRows, textVal, timeVal, useTableSort,
 } from "./console/sorting";
@@ -464,6 +464,8 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
   };
 
   const submit = async (e: Edit, n: number, title: string) => {
+    const unsent = e.action === "handover" ? secretNotSent(secret) : null;
+    if (unsent) { setEdit(null); setOutcome({ ok: false, text: unsent }); return; }
     setBusy(true);
     let o: Outcome;
     try {
