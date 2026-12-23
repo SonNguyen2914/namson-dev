@@ -81,7 +81,7 @@ const RATE_LABEL: Record<string, string | null> = {
  *  THEY ARE.
  *
  *  WHAT THIS REPLACED, AND WHY IT HAD TO GO. The line here used to read
- *  `{bands} bands · {distinguishable_levels} distinguishable levels` —
+ *  `{bands} bands · {distinguishable_levels} distinct levels` —
  *  one run of small type with a middot between two numbers, which puts
  *  the measurement forward as though it were the reason for the count.
  *  After the recut that sentence is not merely thin, it is false in the
@@ -152,7 +152,7 @@ function BandCount({ a }: { a: Axis }) {
             {declared}{" "}<span className={UNIT}>bands</span>
           </p>
           {isDeclaration && (
-            <p className={SUB}>the operator&rsquo;s number, not a derivation</p>
+            <p className={SUB}>chosen, not measured</p>
           )}
         </div>
 
@@ -163,7 +163,7 @@ function BandCount({ a }: { a: Axis }) {
             used to show would be its own quiet edit. */}
         {licensed === undefined ? (
           <div data-testid="band-levels">
-            <p className={CAP}>distinguishable levels</p>
+            <p className={CAP}>distinct levels</p>
             <p className={`${NUM} text-ink-mid`}>
               {a.distinguishable_levels.toFixed(2)}
             </p>
@@ -172,18 +172,18 @@ function BandCount({ a }: { a: Axis }) {
           <div data-testid="band-licence" data-bands-licensed={licensed}
             className={`border-l pl-3.5 ${
               above ? "border-warn/45" : "border-line-strong"}`}>
-            <p className={CAP}>licensed by the measurement</p>
+            <p className={CAP}>supported by the data</p>
             <p className={`${NUM} ${above ? "text-warn" : "text-ink-hi"}`}>
               {licensed}{" "}<span className={UNIT}>bands</span>
             </p>
             <p className={SUB}>
-              {a.distinguishable_levels.toFixed(2)} distinguishable levels
+              {a.distinguishable_levels.toFixed(2)} distinct levels
             </p>
           </div>
         )}
 
         <div className="border-l border-line-strong pl-3.5">
-          <p className={CAP}>straddle a cut</p>
+          <p className={CAP}>between bands</p>
           <p className={`${NUM} text-warn`}>
             {a.straddling}{" "}
             <span className={UNIT}>of {a.rows.length}</span>
@@ -486,8 +486,7 @@ function AxisTable({ a, floorNote }: {
         <span className="text-ink-low">†</span>{" "}
         {floorNote
           ? floorNote
-          : "below the placeability floor — this payload carried no note "
-            + "saying what the mark means."}
+          : "too little evidence to place the club."}
       </p>
     </div>
   );
@@ -515,15 +514,12 @@ export default function FieldAxes(
       <section data-testid="field-axes-error"
         className="mt-8 rounded-2xl border border-live/30 bg-live/5 p-5">
         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-live">
-          the field could not be read
+          ratings could not be read
         </p>
         <p className="mt-2 max-w-2xl font-mono text-[12px] leading-relaxed text-live">
           {failureSentence(failure)}
         </p>
-        <p className="mt-2.5 max-w-2xl text-[13px] leading-relaxed text-ink-low">
-          This says the request failed, not that this competition has no
-          cross-league rating. Nothing below is missing; it was not fetched.
-        </p>
+        
       </section>
     );
   }
@@ -543,11 +539,11 @@ export default function FieldAxes(
       <section data-testid="field-axes-absent"
         className="mt-8 rounded-2xl border border-line bg-elev p-5">
         <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-faint">
-          no cross-league field
+          no cross-league ratings
         </p>
         <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-ink-low">
           {data.why_not
-            || "this read carried no measured axis for this field."}
+            || "nothing was measured."}
         </p>
       </section>
     );
@@ -575,7 +571,7 @@ export default function FieldAxes(
           {data.passes != null && (
             <> · <span data-testid="field-passes"
               data-passes={String(data.passes)}
-              title="how many chaining passes the fit that produced these numbers was run for. Two readings of the same club at different pass counts are two different fits, not one fit read twice.">
+              title="do not compare ratings from different pass counts">
               {data.passes}-pass fit
             </span></>
           )}
@@ -609,8 +605,8 @@ export default function FieldAxes(
       </div>
 
       <p className="mt-4 max-w-3xl border-l-2 border-line-strong pl-3.5 text-[12.5px] leading-relaxed text-ink-low">
-        The ordering says where to look. A bar crossing a cut is a club the
-        evidence does not place in one band — read the bar before the rank.
+        Read the bar before the rank: a bar across a cut could be in either
+        band.
       </p>
     </section>
   );

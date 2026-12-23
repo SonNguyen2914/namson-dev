@@ -547,8 +547,7 @@ export async function fetchRatings(
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new Error(
-      "the field request never reached the server — check the connection "
-      + "and try again");
+      "could not reach the server; check your connection");
   }
   if (!r.ok) {
     let detail = "";
@@ -556,7 +555,7 @@ export async function fetchRatings(
       const body = await r.json();
       detail = detailText(body, r.status);
     } catch { /* non-JSON body; the status is all we have */ }
-    throw new Error(detail || `the field read answered ${r.status}`);
+    throw new Error(detail || `ratings not read (${r.status})`);
   }
   const raw = await r.text();
   let body: unknown;
@@ -564,15 +563,11 @@ export async function fetchRatings(
     body = JSON.parse(raw);
   } catch {
     throw new Error(
-      `the server answered ${r.status} with a body that is not JSON `
-      + `(${raw.length} characters) — that is an answer we could not `
-      + "read, not a field with no clubs in it");
+      `the server's answer could not be read (${r.status}, ${raw.length} characters)`);
   }
   if (body === null || typeof body !== "object") {
     throw new Error(
-      `the server answered ${r.status} with ${JSON.stringify(body)} where `
-      + "a field was expected — there is no payload here, and it must not "
-      + "be read as an unmeasured competition");
+      `the server's answer had no ratings (${r.status}, ${JSON.stringify(body)})`);
   }
   return body as Ratings;
 }

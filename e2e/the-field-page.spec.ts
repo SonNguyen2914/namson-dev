@@ -162,7 +162,7 @@ test("the page opens on the league field: every recorded row, one ladder, "
   await expect(page.getByTestId("section-note"))
     .toContainText("all eight columns");
   await expect(page.getByTestId("section-note"))
-    .toContainText("one connected component");
+    .toContainText("one scale");
   await expect(page.getByTestId("field-count"))
     .toHaveText(`${rows.length} of ${rows.length} clubs`);
 });
@@ -233,7 +233,7 @@ test("TWO LADDERS SELECTED: two tables and a refusal of a single ranking",
     const b = page.locator('[data-testid="ladder-section"][data-ladder="B"]');
     // the label lists the columns the ladder ACTUALLY holds
     await expect(b.getByTestId("section-note")).toContainText("MLS, Liga MX");
-    await expect(b.getByTestId("section-note")).toContainText("a separate component");
+    await expect(b.getByTestId("section-note")).toContainText("a separate scale");
     // each ladder is ranked from 1 on its own
     for (const lad of ["A", "B"]) {
       const s = page.locator(`[data-testid="ladder-section"][data-ladder="${lad}"]`);
@@ -326,7 +326,7 @@ test("ONE LEAGUE SELECTED is a within-league read: played and spans of its "
     }
   }
   await expect(page.locator('[data-testid="field-notice"][data-kind="solo"]'))
-    .toContainText("within-league read");
+    .toContainText("every club can be compared");
   const heads = (await page.locator('[data-testid="field-table"] thead th')
     .allInnerTexts()).map((t) => t.toLowerCase());
   expect(heads.some((t) => t.startsWith("played"))).toBe(true);
@@ -475,12 +475,10 @@ test("the incomparability note is there only at TWO OR MORE cups",
     await expect(note).toHaveCount(0);
     const [, second, third] = CUPS.cups;
     await page.locator(`[data-testid="cup-pill"][data-key="${second.key}"]`).click();
-    await expect(note).toContainText("2 cups, 2 separate measurements.");
-    await expect(note).toContainText("Each table has its own corpus, pass count, "
-      + "axis and rank. A club’s figure in one says nothing about its figure in "
-      + "another, so the tables are never merged or sorted against each other.");
+    await expect(note).toContainText("2 cups, 2 separate scales.");
+    await expect(note).toContainText("Do not compare a club’s ratings between them.");
     await page.locator(`[data-testid="cup-pill"][data-key="${third.key}"]`).click();
-    await expect(note).toContainText("3 cups, 3 separate measurements.");
+    await expect(note).toContainText("3 cups, 3 separate scales.");
     await page.locator(`[data-testid="cup-pill"][data-key="${second.key}"]`).click();
     await page.locator(`[data-testid="cup-pill"][data-key="${third.key}"]`).click();
     await expect(note).toHaveCount(0);
@@ -537,13 +535,10 @@ test("the incomparability is STATED, with a worked example read off the "
   await open(page);
   await toCups(page);
   const note = page.getByTestId("cups-incomparable");
-  await expect(note).toContainText("So every cup gets its own table. Select one "
-    + "or all of them, but no two share both a corpus and a pass count, and a "
-    + "number is only comparable to another on the same one — so the tables are "
-    + "never merged, ranked or scaled against each other: ");
+  await expect(note).toContainText("Do not compare ratings between cups: ");
   await expect(note).not.toContainText("one at a time");
   await expect(page.getByTestId("field-tag"))
-    .toHaveText("one table per cup · each on its own corpus");
+    .toHaveText("one table per cup");
   const [ucl, , efl] = CUPS.cups;
   const a = ucl.axes.overall.rows.find((r) => r.club === "Arsenal")!;
   const b = efl.axes.overall.rows.find((r) => r.club === "Arsenal")!;
@@ -551,7 +546,7 @@ test("the incomparability is STATED, with a worked example read off the "
     `Arsenal is ${a.value.toFixed(1)} in the ${ucl.display} field and `
     + `${b.value.toFixed(1)} in the ${efl.display} field`);
   // and the no-bridges column is SAID rather than drawn empty
-  await expect(note).toContainText("no bridges column rather than an empty one");
+  await expect(note).toContainText("Bridge counts are not sent for cups");
   const heads = (await page.locator('[data-testid="cup-table"] thead th')
     .allInnerTexts()).map((t) => t.toLowerCase());
   expect(heads.some((t) => t.includes("bridge"))).toBe(false);
@@ -596,8 +591,7 @@ test("an axis stays live while ANY selected cup carries it; a cup without "
     const absent = page.getByTestId("cup-axis-absent");
     await expect(absent).toHaveCount(1);
     await expect(absent).toHaveText(`${unit} is not measured for `
-      + `${bare.map((c) => c.display).join(" or ")}. These fields carry the overall `
-      + "axis only — named, not filled from another fit.");
+      + `${bare.map((c) => c.display).join(" or ")}.`);
   }
   // un-light the cup that carries it: attack and defence go dead, with the
   // reason, and the view falls back to the axis the fields HAVE
@@ -605,7 +599,7 @@ test("an axis stays live while ANY selected cup carries it; a cup without "
   for (const ax of ["attack", "defence"]) {
     await expect(axisBtn(ax)).toBeDisabled();
     await expect(axisBtn(ax)).toHaveAttribute("title", `${ax} is not measured for `
-      + `${bare.map((c) => c.display).join(" or ")} — these fields carry the overall axis only`);
+      + `${bare.map((c) => c.display).join(" or ")} `);
   }
   await expect(axisBtn("overall")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("cup-axis-absent")).toHaveCount(0);
@@ -615,7 +609,7 @@ test("an axis stays live while ANY selected cup carries it; a cup without "
   }
   await expect(axisBtn("attack")).toHaveAttribute("title",
     new RegExp(`attack is not measured for ${one.display.replace(/[·]/g, ".")} `
-      + "— this field carries the overall axis only"));
+      ));
 });
 
 test("the Leagues/Cups choice is remembered, and ?comp= opens a cup",
@@ -674,7 +668,7 @@ test("…and where the live panel is on another fit, it says THAT instead",
                          passes: "3", same_fit: false };
     await open(page, p);
     await expect(page.getByTestId("same-fit")).toHaveCount(0);
-    await expect(page.getByTestId("field-fit")).toContainText("not the same measurement");
+    await expect(page.getByTestId("field-fit")).toContainText("do not compare");
   });
 
 test("clubs in season and not in the fit are LISTED, never ranked",
@@ -860,7 +854,7 @@ test("LEAGUES: select all / deselect all is an ACTION — it says what a press "
   await expect(all).toHaveAttribute("aria-label", "select every league");
   await expect(page.getByTestId("field-row")).toHaveCount(0);
   await expect(page.getByTestId("field-empty"))
-    .toHaveText("No league selected — pick one above, or select all.");
+    .toHaveText("No league selected.");
   await expect(page.getByTestId("field-count")).toHaveText(`0 of ${total} clubs`);
   await expect(all).not.toHaveClass(/border-accent/);
   // …and fills it again
@@ -920,7 +914,7 @@ test("CUPS: select all draws three tables, each ranked from 1; deselect all "
     await expect(s.getByTestId("cup-row")).toHaveCount(c.axes.overall.rows.length);
   }
   await expect(page.getByTestId("cups-split-note"))
-    .toContainText(`${CUPS.cups.length} cups, ${CUPS.cups.length} separate measurements.`);
+    .toContainText(`${CUPS.cups.length} cups, ${CUPS.cups.length} separate scales.`);
   await expect(all).toHaveText("deselect all");
   await expect(all).toHaveAttribute("aria-label", "deselect every cup");
   await all.click();
@@ -928,7 +922,7 @@ test("CUPS: select all draws three tables, each ranked from 1; deselect all "
   await expect(page.getByTestId("cup-section")).toHaveCount(0);
   await expect(page.getByTestId("cups-split-note")).toHaveCount(0);
   await expect(page.getByTestId("cup-empty"))
-    .toHaveText("No cup selected — pick one above, or select all.");
+    .toHaveText("No cup selected.");
   await expect(page.getByTestId("cup-count")).toHaveText("0 of 0 clubs");
   await expect(all).toHaveText("select all");
 });

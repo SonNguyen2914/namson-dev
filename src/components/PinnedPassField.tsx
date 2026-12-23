@@ -303,8 +303,7 @@ export function LeaguesView({ data, modeSwitch }: {
         aria-sort={k ? (active ? (sort.dir < 0 ? "descending" : "ascending")
                                : "none") : undefined}
         title={k === "value" && axis === "defence"
-          ? "ranked on the signed value — higher is better on every axis, so "
-            + "the fewest goals conceded come first" : undefined}
+          ? "fewest goals conceded first" : undefined}
         className={`${TH} ${right ? "text-right" : ""} ${active ? "text-accent" : ""}`}>
         {k ? (
           <button type="button" data-testid="sort-header" onClick={press}
@@ -325,8 +324,8 @@ export function LeaguesView({ data, modeSwitch }: {
       ? `all ${countWord(cols.length)} columns`
       : cols.filter((k) => present.includes(k)).map(display).join(", ");
     const comps = new Set(g.rows.map((r) => String(r.component ?? "none")));
-    const conn = comps.size === 1 ? "one connected component"
-      : `${countWord(comps.size)} components`;
+    const conn = comps.size === 1 ? "one scale"
+      : `${countWord(comps.size)} scales`;
     let note: string;
     let title: string;
     if (solo) {
@@ -335,18 +334,18 @@ export function LeaguesView({ data, modeSwitch }: {
         (r) => r.placeable_in_a_quintile_of_its_own_league === true).length;
       const hasPl = g.rows.some(
         (r) => r.placeable_in_a_quintile_of_its_own_league !== undefined);
-      note = `${g.rows.length} clubs · a within-league read`
-        + (hasPl ? ` · ${pl} placeable in one of its own quintiles` : "");
+      note = `${g.rows.length} clubs`
+        + (hasPl ? ` · ${pl} placeable in one tier` : "");
     } else {
       title = g.ladder === "no ladder named" ? "No ladder named"
         : /^component /.test(g.ladder) ? `Component ${g.ladder.slice(10)}`
         : `Ladder ${g.ladder}`;
       note = `${g.rows.length} clubs · ${holds} · ${
-        split ? (g === groups[0] ? conn : "a separate component") : conn}`;
+        split ? (g === groups[0] ? conn : "a separate scale") : conn}`;
     }
     /* A FACT TRUE OF THE WHOLE SECTION, said once. */
     const nbf = g.rows.filter((r) => r.below_floor === true).length;
-    if (nbf && nbf === g.rows.length) note += " · every club below the floor at this count";
+    if (nbf && nbf === g.rows.length) note += " · every club below the floor";
     else if (nbf) note += ` · ${nbf} below the floor`;
     const sh = needle ? g.rows.filter((r) => r.club.toLowerCase().includes(needle)) : g.rows;
     sections.push({ title, note, rows: sh, ladder: g.ladder, all: g.rows });
@@ -399,7 +398,7 @@ export function LeaguesView({ data, modeSwitch }: {
                 <RibbonPill key={c.key} hueKey={c.key} dataKey={c.key}
                   testId="league-pill" label={c.display} on={sel[c.key] === true}
                   title={`${c.display} — ${c.measured
-                    ? `${n} clubs in season` : "not measured in this bundle"}`}
+                    ? `${n} clubs in season` : "not measured"}`}
                   onClick={() => {
                     setSel((s) => ({ ...s, [c.key]: !s[c.key] }));
                     const el = stripRef.current?.querySelector<HTMLElement>(
@@ -410,7 +409,7 @@ export function LeaguesView({ data, modeSwitch }: {
             })}
           </RibbonStrip>
           <span data-testid="axis-hint" className={`${META} basis-full text-right`}>
-            {goal ? "log-goals, shown as goals per match · no pass count"
+            {goal ? "goals per match"
               : `${passes ?? "an unstated number of"} passes · ${
                 reps ?? "an unstated number of"} replicates · elo`}
           </span>
@@ -421,24 +420,16 @@ export function LeaguesView({ data, modeSwitch }: {
         <p data-testid="field-notice" data-kind="split"
           className="mt-5 border-l-2 border-warn/50 bg-warn/5 py-2 pl-3.5 pr-3 text-[12px] leading-relaxed text-ink-mid">
           <b className="font-semibold text-ink-hi">
-            {countWord(groups.length).replace(/^./, (c) => c.toUpperCase())} ladders
-            are selected, so there is no single ranking.</b>{" "}
-          Elo is comparable only inside one connected component; clubs on
-          different ladders share nothing but the starting constant. They are
-          drawn apart below and cannot be sorted against each other.
+            {countWord(groups.length).replace(/^./, (c) => c.toUpperCase())} separate
+            scales are selected, so there is no single ranking.</b>{" "}
+          Do not compare clubs between them.
         </p>
       )}
       {solo && (
         <p data-testid="field-notice" data-kind="solo"
           className="mt-5 border-l-2 border-line-strong py-2 pl-3.5 pr-3 text-[12px] leading-relaxed text-ink-low">
-          <b className="font-semibold text-ink-hi">One league, so this is a
-            within-league read and every club is usable.</b>{" "}
-          The 95% band measures dependence on cross-league fixtures, and the
-          league&rsquo;s prior persistence is one figure shared by all its
-          clubs — so a bridge cannot move a club relative to its own
-          league-mates. It fixes where the whole league sits on the shared
-          scale, and that offset cancels here. What is shown instead is how
-          much of its own league the club&rsquo;s interval spans.
+          <b className="font-semibold text-ink-hi">One league, so every club can be compared.</b>{" "}
+          Bars show how much of the league each club&rsquo;s interval spans.
         </p>
       )}
 
@@ -476,7 +467,7 @@ export function LeaguesView({ data, modeSwitch }: {
         <p data-testid="field-empty"
           className="py-10 text-center font-mono text-[11px] uppercase tracking-[0.16em] text-ink-faint">
           {selected.length ? "No club matches this filter."
-            : "No league selected — pick one above, or select all."}</p>
+            : "No league selected."}</p>
       )}
 
       {absent.length > 0 && (
@@ -484,20 +475,20 @@ export function LeaguesView({ data, modeSwitch }: {
           className="mt-4 border-l-2 border-line-strong pl-3.5 text-[12.5px] leading-relaxed text-ink-low">
           <b className="text-ink-mid">{axis} is not measured for{" "}
             {absent.map(display).join(" or ")}.</b>{" "}
-          {why ?? ""} Named, not filled from another fit.
+          {why ?? ""} 
         </p>
       )}
 
       {prov.length > 0 && (
         <section data-testid="provisional">
-          <SectionHead title="In season, not in the fit"
-            note={`${prov.length} clubs · no rating on this corpus · listed, not ranked`} />
+          <SectionHead title="In season, not rated"
+            note={`${prov.length} clubs · not ranked`} />
           <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
             {prov.map((p) => (
               <li key={`${p.column}:${p.club}`} data-testid="provisional-row"
                 title={p.what_this_value_is_not ?? undefined}
                 className="flex items-baseline gap-2 text-[13px]">
-                <Pip hollow title="not in the fit" />
+                <Pip hollow title="not rated" />
                 <span className="font-medium text-ink-mid">{p.club}</span>
                 <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
                   {display(p.column)}
@@ -511,11 +502,9 @@ export function LeaguesView({ data, modeSwitch }: {
             ))}
           </ul>
           <p className="mt-2 max-w-3xl text-[12px] leading-relaxed text-ink-faint">
-            These clubs play in a declared column this season and the fit
-            holds no rating for them — {prov[0].overall_not_measured
+            Not measured, not last: {prov[0].overall_not_measured
               ? prov[0].overall_not_measured.split(". ")[0].toLowerCase()
-              : "there is no Elo row for them"}. A club here has no rank, no
-            band and no tier; it is not last, it is not measured.
+              : "no rating for them"}.
           </p>
         </section>
       )}
@@ -552,9 +541,9 @@ function LeagueRow({ r, rank, solo, goal, axis, sc, hoisted, league }: {
             r.below_floor === true ? "text-ink-mid" : "text-ink-hi"}`}>{r.club}</span>
           {floorChip && (
             <Chip warn testId="floor-chip"
-              title={(r.floor_refusal ?? "below the preregistered floor")
+              title={(r.floor_refusal ?? "too little evidence")
                 + (r.floor_failing_condition
-                  ? ` — failing condition ${r.floor_failing_condition}` : "")}>
+                  ? ` — failed condition ${r.floor_failing_condition}` : "")}>
               floor
             </Chip>
           )}
@@ -596,7 +585,7 @@ function LeagueRow({ r, rank, solo, goal, axis, sc, hoisted, league }: {
           </td>
           <td className="hidden min-w-[120px] px-3 py-1.5 md:table-cell md:w-[20%]">
             {refused || !sc
-              ? <NoBar why={refused ?? "no interval in this table to scale against"} />
+              ? <NoBar why={refused ?? "no interval"} />
               : <Bar lo={r.lo!} hi={r.hi!} v={r.value!} sc={sc} />}
           </td>
         </>
@@ -617,8 +606,8 @@ function OwnSpan({ r, axis }: { r: LeagueFieldRow; axis: string }) {
   const un = r.placeable_in_a_quintile_of_its_own_league !== true;
   return (
     <div data-testid="own-span" data-placeable={un ? "no" : "yes"}
-      title={`spans ${qs.toFixed(2)} of this league’s five quintiles`
-        + (un ? " — too wide to place in one" : "")}
+      title={`spans ${qs.toFixed(2)} of five tiers`
+        + (un ? ", too wide to place" : "")}
       className="relative h-1.5 max-w-[170px] rounded-[3px] bg-white/5">
       <i style={{ width: `${w.toFixed(1)}%` }}
         className={`absolute left-0 top-0 h-1.5 rounded-[3px] ${un
@@ -711,7 +700,7 @@ export function CupsView({ data, initial, modeSwitch, active }: {
     const hoisted = nbf > 0 && nbf === all.length;
     const note = [
       `${all.length} clubs`,
-      goal ? "goals measurement · no pass count" : `${cup.passes} passes`,
+      goal ? "goals" : `${cup.passes} passes`,
       `corpus ${shortSha(cup.corpus_sha256) ?? "not stated"}`,
       `${cup.admitted_leagues?.length ?? 0} leagues admitted`,
       ...(hoisted ? ["every club below the floor"] : nbf ? [`${nbf} below the floor`] : []),
@@ -733,9 +722,7 @@ export function CupsView({ data, initial, modeSwitch, active }: {
               <button key={x} type="button" data-testid="cup-axis-button"
                 data-axis={x} aria-pressed={ax === x} disabled={!has}
                 title={has ? undefined : `${x} is not measured for ${
-                  picked.length ? either(picked) : "the selected cups"} — ${
-                  picked.length > 1 ? "these fields carry" : "this field carries"
-                } the overall axis only`}
+                  picked.length ? either(picked) : "the selected cups"} `}
                 onClick={() => setAxis(x)} className={btn(ax === x)}>{x}</button>
             );
           })}
@@ -753,7 +740,7 @@ export function CupsView({ data, initial, modeSwitch, active }: {
             {shown} of {of} clubs
           </span>
         </div>
-        <RibbonStrip stripRef={stripRef} label="cup fields shown — one table each"
+        <RibbonStrip stripRef={stripRef} label="cups shown"
           testId="cup-strip">
           {cups.map((c) => (
             <RibbonPill key={c.key} hueKey={c.key} dataKey={c.key}
@@ -772,10 +759,8 @@ export function CupsView({ data, initial, modeSwitch, active }: {
         <p data-testid="cups-split-note"
           className="mt-5 border-l-2 border-line-strong py-2 pl-3.5 pr-3 text-[12px] leading-relaxed text-ink-low">
           <b className="font-semibold text-ink-hi">{picked.length} cups,{" "}
-            {picked.length} separate measurements.</b>{" "}
-          Each table has its own corpus, pass count, axis and rank. A
-          club&rsquo;s figure in one says nothing about its figure in another,
-          so the tables are never merged or sorted against each other.
+            {picked.length} separate scales.</b>{" "}
+          Do not compare a club&rsquo;s ratings between them.
         </p>
       )}
 
@@ -803,7 +788,7 @@ export function CupsView({ data, initial, modeSwitch, active }: {
           </Table>
           {cup.basis && (
             <p className="mt-3 max-w-3xl text-[12px] leading-relaxed text-ink-faint">
-              <span className="text-ink-low">What this field is:</span> {cup.basis}
+              <span className="text-ink-low">Basis:</span> {cup.basis}
             </p>
           )}
         </section>
@@ -812,16 +797,14 @@ export function CupsView({ data, initial, modeSwitch, active }: {
       {missing.length > 0 && (
         <p data-testid="cup-axis-absent"
           className="mt-4 border-l-2 border-line-strong pl-3.5 text-[12.5px] leading-relaxed text-ink-low">
-          <b className="text-ink-mid">{unit} is not measured for {either(missing)}.</b>{" "}
-          {missing.length > 1 ? "These fields carry" : "This field carries"} the
-          overall axis only — named, not filled from another fit.
+          <b className="text-ink-mid">{unit} is not measured for {either(missing)}.</b>
         </p>
       )}
 
       {!picked.length && (
         <p data-testid="cup-empty"
           className="py-10 text-center font-mono text-[11px] uppercase tracking-[0.16em] text-ink-faint">
-          No cup selected — pick one above, or select all.</p>
+          No cup selected.</p>
       )}
     </>
   );
@@ -982,10 +965,10 @@ export function NationsView({ data, modeSwitch, active }: {
     const note = [
       `${all.length} of ${c.entrants} teams`,
       c.confederation,
-      goal ? "goals measurement · no pass count" : `${A?.passes ?? c.passes} passes`,
+      goal ? "goals" : `${A?.passes ?? c.passes} passes`,
       `corpus ${shortSha(c.corpus_sha256) ?? "not stated"}`,
-      A?.levels != null ? `${A.levels.toFixed(1)} distinguishable levels` : "levels not stated",
-      ...(licensed ? [`tiered at the ${A!.bands_licensed} bands its resolution licenses`] : []),
+      A?.levels != null ? `${A.levels.toFixed(1)} distinct levels` : "levels not stated",
+      ...(licensed ? [`${A!.bands_licensed} tiers`] : []),
       ...(nbf ? [nbf === all.length ? "every team below the floor" : `${nbf} below the floor`] : []),
     ].join(" · ");
     const missing = c.not_measured.filter((m) => m.axes.includes(axis));
@@ -1042,20 +1025,16 @@ export function NationsView({ data, modeSwitch, active }: {
           className="mt-5 border-l-2 border-line-strong py-2 pl-3.5 pr-3 text-[12px] leading-relaxed text-ink-low">
           {shared ? (
             <><b className="font-semibold text-ink-hi">{picked.length} competitions,
-              one measurement.</b>{" "}
-            Every table is cut from the same national-team corpus at the same
-            pass count and drawn on one shared axis, so a team in one table can
-            be read against a team in another. Each keeps its own rank.
+              one scale.</b>{" "}
+            Teams can be compared between tables.
             {data.band === "within_confederation" && (
-              <>{" "}Across two tables read the faint rule under a bar — the full
-              cross-confederation band; the &plusmn; column and the tiers are
-              read within each confederation.</>
+              <>{" "}To do so, read the faint line under a bar, not
+              the &plusmn; column or the tiers.</>
             )}</>
           ) : (
             <><b className="font-semibold text-ink-hi">{picked.length} competitions,
-              not one measurement.</b>{" "}
-            These fields do not share both a corpus and a pass count, so each
-            table is drawn on its own axis and none is read against another.</>
+              separate scales.</b>{" "}
+            Do not compare teams between tables.</>
           )}
         </p>
       )}
@@ -1079,7 +1058,7 @@ export function NationsView({ data, modeSwitch, active }: {
             <th className={`${TH} text-right text-accent`}>{unit} ↓</th>
             <th className={`${TH} text-right`}
               title={data.band === "within_confederation"
-                ? "within the confederation — its own level taken out; hover a figure for the full cross-confederation band"
+                ? "within the confederation; hover a figure for the band across confederations"
                 : undefined}>{goal ? "95% band (log)" : "95% band"}</th>
             <th className={`${TH} hidden md:table-cell`}>interval</th>
             <th className={TH}>tier</th>
@@ -1106,8 +1085,8 @@ export function NationsView({ data, modeSwitch, active }: {
                 <span key={m.team_id} data-team={m.team}>
                   <b className="text-ink-mid">{m.team} has no {axis}.</b>{" "}
                   {m.matches_in_window != null
-                    ? `${m.matches_in_window} matches in the window, and ` : ""}
-                  {m.why}. Named, not filled.{" "}
+                    ? `${m.matches_in_window} matches; ` : ""}
+                  {m.why}.{" "}
                 </span>
               ))}
             </p>
@@ -1118,7 +1097,7 @@ export function NationsView({ data, modeSwitch, active }: {
       {!picked.length && (
         <p data-testid="nation-empty"
           className="py-10 text-center font-mono text-[11px] uppercase tracking-[0.16em] text-ink-faint">
-          No competition selected — pick one above, or select all.</p>
+          No competition selected.</p>
       )}
     </>
   );
@@ -1134,8 +1113,8 @@ function NationRowView({ r, rank, goal, sc, licensed, notes, scope, first }: {
   const hwx = fmt(r.half_width_95_cross_confederation, goal ? 3 : 1);
   const cb = r.competitive_bridges, fb = r.friendly_bridges;
   const floorTitle = r.floor_failing_condition === "G3"
-    ? "G3: the median team’s 95% interval is wider than one band of the field. Measured and shown; not precise enough to tier."
-    : `below the floor${r.floor_failing_condition ? ` — failing condition ${r.floor_failing_condition}` : ""}`;
+    ? "G3: intervals too wide to place teams in tiers"
+    : `below the floor${r.floor_failing_condition ? ` — failed condition ${r.floor_failing_condition}` : ""}`;
   return (
     <tr data-testid="nation-row" data-team={r.team} data-rank={rank ?? undefined}
       {...(r.bridge_fixtures != null
@@ -1170,7 +1149,7 @@ function NationRowView({ r, rank, goal, sc, licensed, notes, scope, first }: {
         {hw != null ? `±${hw}` : <Na>not measured</Na>}
       </td>
       <td className="hidden min-w-[120px] px-3 py-1.5 md:table-cell md:w-[20%]">
-        {sc ? <NationBar r={r} sc={sc} /> : <NoBar why="no interval in this table to scale against" />}
+        {sc ? <NationBar r={r} sc={sc} /> : <NoBar why="no interval" />}
       </td>
       <td className="w-[66px] whitespace-nowrap px-3 py-1.5"><Tier t={nationTier(r, licensed)} /></td>
       <td data-testid="bridge-count" className={`${TD} w-[70px] whitespace-nowrap text-right text-ink-mid`}

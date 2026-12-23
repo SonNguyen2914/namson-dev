@@ -261,8 +261,8 @@ test("…and the day the backend says the four are NOT one measurement, each "
   p.shared_axis = { same_corpus: true, same_passes: false, one_measurement: false };
   await openNations(page, p);
   await page.getByTestId("nation-select-all").click();
-  await expect(page.getByTestId("nations-split-note")).toContainText("not one measurement");
-  await expect(page.getByTestId("nations-comparable")).toContainText("not one measurement");
+  await expect(page.getByTestId("nations-split-note")).toContainText("separate scales");
+  await expect(page.getByTestId("nations-comparable")).toContainText("Do not compare these tables");
   for (const c of comps(p)) {
     const { lo, hi } = spanOf([c]);
     const r = c.axes.overall.rows[0];
@@ -276,9 +276,9 @@ test("the ≥2 note is there only at TWO OR MORE competitions", async ({ page })
   const note = page.getByTestId("nations-split-note");
   await expect(note).toHaveCount(0);
   await pill(page, "cnl").click();
-  await expect(note).toContainText("2 competitions, one measurement.");
+  await expect(note).toContainText("2 competitions, one scale.");
   await pill(page, "afcon").click();
-  await expect(note).toContainText("3 competitions, one measurement.");
+  await expect(note).toContainText("3 competitions, one scale.");
   await pill(page, "unl").click();
   await pill(page, "cnl").click();
   await expect(note).toHaveCount(0);
@@ -290,7 +290,7 @@ test("the pass count, match count and window are READ, never typed",
   async ({ page }) => {
     await openNations(page);
     const n = NATIONS;
-    await expect(page.getByTestId("field-tag")).toContainText(`${n.passes} passes`);
+    
     await expect(page.getByTestId("field-tag")).toContainText(`${["zero", "one", "two", "three", "four", "five"][comps().length]} competitions`);
     await expect(page.getByTestId("nations-passes")).toHaveText(`${n.passes} passes`);
     await expect(page.getByTestId("nations-corpus"))
@@ -298,7 +298,7 @@ test("the pass count, match count and window are READ, never typed",
     await expect(page.getByTestId("nations-corpus"))
       .toContainText(`from ${n.window!.start!.slice(0, 4)}`);
     await expect(page.getByTestId("nations-comparable"))
-      .toContainText(`${n.friendly_only_bridge_teams} teams meet another confederation`);
+      .toContainText(`${n.friendly_only_bridge_teams} teams meet other confederations`);
     await expect(section(page, "unl").getByTestId("nation-note"))
       .toContainText(`${byKey("unl").passes} passes`);
     // and 10 — the v1 count the prototype printed — is nowhere unless served
@@ -335,7 +335,7 @@ test("a team with no figure on an axis is NAMED under its table, never filled",
         const line = section(page, c.key).getByTestId("nation-absent");
         await expect(line).toContainText(`${m.team} has no ${axis}.`);
         await expect(line).toContainText(m.why);
-        await expect(line).toContainText("Named, not filled.");
+        
         await expect(section(page, c.key)
           .locator(`[data-testid="nation-row"][data-team="${m.team}"]`)).toHaveCount(0);
       }
@@ -388,11 +388,11 @@ test("the floor chip is on every below-floor row, and the goal axes say so "
      payload, so neither is a typed band count. */
   expect(unl.axes.attack.declared_above_licence).toBe(false);
   await expect(section(page, "unl").getByTestId("nation-note"))
-    .not.toContainText("bands its resolution licenses");
+    .not.toContainText(" tiers");
   expect(unl.axes.defence.declared_above_licence).toBe(true);
   await page.locator('[data-testid="nation-axis-button"][data-axis="defence"]').click();
   await expect(section(page, "unl").getByTestId("nation-note"))
-    .toContainText(`tiered at the ${unl.axes.defence.bands_licensed} bands its resolution licenses`);
+    .toContainText(`${unl.axes.defence.bands_licensed} tiers`);
 });
 
 // ═════════════════════════ g · rows, search, failure ══════════════════════
@@ -430,7 +430,7 @@ test("a failed national read is NAMED, and the other two views still draw",
     const snap = page.getByTestId("nations-snapshot");
     await expect(snap).toContainText("not live");
     await expect(snap).toContainText("2026-10-07");
-    await expect(snap).toContainText("no bands, tiers or floors");
+    await expect(snap).toContainText("without bands or tiers");
     await expect(snap.getByTestId("nations-snapshot-comp")).toHaveCount(3);
     await page.getByTestId("mode-leagues").click();
     await expect(page.getByTestId("field-table").first()).toBeVisible();
