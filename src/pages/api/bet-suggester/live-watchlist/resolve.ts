@@ -50,17 +50,16 @@ async function resolveOne(id: string):
     // the WHOLE batch into a 502 — throwing away every id that HAD
     // resolved. A failure is now this id's own note and nobody else's.
     return { value: null,
-             note: `the resolver was never reached for this event `
-                 + `(${got.detail}), so whether it has a live-plane `
-                 + "fixture is unknown" };
+             note: `the match could not be looked up (${got.detail}); unknown `
+                 + "whether it can be watched" };
   }
   const r = got.res;
   if (!r.ok) {
     // NOT cached and NOT folded into "no fixture": a failed read is not
     // evidence of an absent row.
     return { value: null,
-             note: `the resolver answered ${r.status} for this event, so `
-                 + "whether it has a live-plane fixture is unknown" };
+             note: `the match look-up answered ${r.status}; unknown whether `
+                 + "it can be watched" };
   }
   const parsed = await readJson(r);
   if (!parsed.ok) {
@@ -68,8 +67,7 @@ async function resolveOne(id: string):
     // NOT READ, never "this event resolves to nothing". Not cached
     // either — an unreadable answer is not a fact about the fixture.
     return { value: null,
-             note: `${parsed.why} for this event, so whether it has a `
-                 + "live-plane fixture is unknown" };
+             note: `${parsed.why}; unknown whether this match can be watched` };
   }
   const rf = (parsed.body as { resolved_fixture?: {
     fixture_id?: number; competition?: string | null;
@@ -108,10 +106,8 @@ export default async function handler(
     } catch (err) {
       return res.status(400).json({
         error: "request_body_not_json",
-        detail: `the request body is ${req.body.length} characters that `
-          + `do not parse as JSON (${String(err)}) — this route read `
-          + "no event references at all, which is not the same as "
-          + "being sent none",
+        detail: `the request body is not JSON (${req.body.length} `
+          + `characters, ${String(err)})`,
       });
     }
   } else {
@@ -162,10 +158,9 @@ export default async function handler(
         return res.status(gate.status).json({
           error: "gate_body_unreadable",
           upstream_status: gate.status,
-          detail: `the operator gate answered ${gate.status} and the `
-            + `body could not be read to the end (${String(err)}), so `
-            + "its own words are lost — the status above is the "
-            + "backend's and this bulk join was NOT performed",
+          detail: `the operator check answered ${gate.status}, but the `
+            + `answer was cut off (${String(err)}); matches were NOT `
+            + "looked up",
         });
       }
       res.status(gate.status);
@@ -207,9 +202,7 @@ export default async function handler(
     return res.status(500).json({
       error: "proxy_route_failed",
       reason: "proxy_route_failed",
-      detail: `this route threw while assembling the answer `
-        + `(${String(err)}). The backend is NOT known to be `
-        + "unreachable — every read here reports that by name.",
+      detail: `this page's own server failed (${String(err)})`,
     });
   }
 }

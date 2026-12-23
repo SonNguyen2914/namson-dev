@@ -240,11 +240,11 @@ export function ColumnChooser({ slugs, drawn, counts, view, onChange,
               <span className="sr-only">
                 {` — ${fixturePhrase(n)}`}
                 {rest
-                  ? " — nothing to draw in this window"
+                  ? " — nothing to show in this window"
                   : held
-                  ? " — the board's last drawn column; it cannot be taken off"
-                  : drawing ? " — drawn; press to take it off the board"
-                    : " — not drawn; press to put it back on the board"}
+                  ? " — the last column; it cannot be hidden"
+                  : drawing ? " — shown; press to hide"
+                    : " — hidden; press to show"}
                 {shares
                   ? ` — shares its colour with ${leagueLabel(shares)}, `
                     + "which is drawn near enough to sit beside it"

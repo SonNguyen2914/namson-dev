@@ -36,9 +36,9 @@ for (const id of ["ARG_EGY", "ARG_SUI", "SUI_COL", "USA_BEL"]) {
   });
 }
 
-test("the archive line keeps the space after its date", async ({ page }) => {
+test("the archive line gives its date, and says nothing here updates", async ({ page }) => {
   await page.goto("/trivela/market/ARG_EGY");
   const line = page.getByTestId("match-frozen");
   await expect(line).toBeVisible();
-  expect(await line.innerText()).toMatch(/Archived \d{4}-\d\d-\d\d from /);
+  expect(await line.innerText()).toMatch(/Archived \d{4}-\d\d-\d\d\. Nothing here updates\./);
 });

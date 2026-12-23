@@ -72,8 +72,7 @@ function ReadFailed({ what, error, testId }: {
       </p>
       <p className="mt-2 max-w-2xl font-mono text-[12px] leading-relaxed text-live">{error}</p>
       <p className="mt-2.5 max-w-2xl text-[13px] leading-relaxed text-ink-low">
-        This is a failed read, not an empty field: nothing below was
-        measured as missing, it was not received.
+        A failed read, not an empty list.
       </p>
     </div>
   );
@@ -92,14 +91,11 @@ function NationsSnapshotList() {
     <section data-testid="nations-snapshot"
       className="mt-6 rounded-2xl border border-line p-5">
       <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-faint">
-        not live · the snapshot of {snap.route} taken {snap.fetched}
+        not live · from {snap.fetched}
       </p>
       <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-ink-low">
-        The live read above failed, so this is the copy the home page
-        carries: each team&apos;s overall rating as the route served it
-        on {snap.fetched} ({snap.passes} passes, corpus{" "}
-        {shortSha(snap.corpus_sha256)}). It has no bands, tiers or
-        floors. Read it as a dated list, not as today&apos;s field.
+        The live read failed. These are the overall ratings
+        of {snap.fetched}, not today&apos;s, without bands or tiers.
       </p>
       <div className="mt-4 space-y-2">
         {snap.competitions.map((c) => {
@@ -287,23 +283,23 @@ export default function FieldPage() {
   };
 
   const tag = mode === "cups"
-    ? "one table per cup · each on its own corpus"
+    ? "one table per cup"
     : mode === "nations"
       ? N ? `${countWord(nComps.length)} competitions · ${
-          oneFit ? "one national-team measurement" : "separate measurements"
+          oneFit ? "one scale" : "separate scales"
         } · ${N.passes ?? "an unstated number of"} passes`
-        : "national-team field"
-      : L ? `${L.passes} passes · union corpus · ${countWord(nCols)} columns`
-        : "union corpus";
+        : "national teams"
+      : L ? `${countWord(nCols)} columns · one scale`
+        : "one scale";
   const modeSwitch = <ModeSwitch mode={mode} onChange={choose} />;
   const flipClass = flip > 0 ? FLIP : "";
 
   return (
     <div className="min-h-screen bg-bs font-sans text-ink-mid">
-      <Seo title="The field, at the pinned pass · namson.dev" path="/trivela/ratings"
-        description="Every current-season club of the eight board leagues on one cross-league scale, and the three cup fields one table each — with bridges, 95% intervals and tier sets." />
+      <Seo title="Team ratings · namson.dev" path="/trivela/ratings"
+        description="Club ratings on one cross-league scale, plus cup and national-team ratings, with 95% intervals and tiers." />
       <RouteProgress />
-      <TopBar left={<ArchiveMenu />} title="the field">
+      <TopBar left={<ArchiveMenu />} title="ratings">
         <NavChip href="/trivela">board</NavChip>
         <NavChip href="/trivela/ratings" active>ratings</NavChip>
       </TopBar>
@@ -311,7 +307,7 @@ export default function FieldPage() {
       <main className="mx-auto max-w-5xl px-5 pb-24 pt-8">
         <Eyebrow>rankings &amp; tier rankings</Eyebrow>
         <h1 className="mt-2 text-2xl font-medium tracking-tight text-ink-hi">
-          The field, at the pinned pass
+                    Team ratings
           <span data-testid="field-tag"
             className="ml-2.5 align-middle font-mono text-[11px] font-normal uppercase tracking-[0.16em] text-ink-faint">
             {tag}
@@ -323,38 +319,28 @@ export default function FieldPage() {
             <>
               <p data-testid="field-lede"
                 className="mt-3 max-w-3xl text-[13.5px] leading-relaxed text-ink-low">
-                Every current-season club of the {countWord(nCols || 8)} declared
-                columns, read on the <b className="font-semibold text-ink-mid">union
-                corpus</b> — the league fixtures plus the European, CONCACAF and
-                English cups that connect them —{" "}
-                {L ? (
-                  <>at <b className="font-semibold text-ink-mid">{L.passes} passes</b>
-                    {same ? (
-                      <>, <span data-testid="same-fit">the same corpus and pass count
-                        the live Champions League field is served on</span></>
-                    ) : null}</>
-                ) : "at the pinned pass count"}.
-                On this corpus the columns sit on{" "}
-                <b className="font-semibold text-ink-mid">one connected ladder</b>,
-                so any selection of leagues can be ranked together.{" "}
-                <b className="font-semibold text-ink-mid">Bridges is the column to read
-                first:</b>{" "}a club with none carries a hollow ring instead of its
-                league&rsquo;s light and draws no interval, because a narrow band
-                there means no evidence rather than good evidence.
+                Every club of {countWord(nCols || 8)} leagues on{" "}
+                <b className="font-semibold text-ink-mid">one scale</b>, from league
+                and international cup matches.{" "}
+                {same ? (
+                  <><span data-testid="same-fit">The live Champions League ratings
+                    use the same scale</span>.{" "}</>
+                ) : null}
+                <b className="font-semibold text-ink-mid">Read bridges
+                first:</b>{" "}a club with none has a hollow ring and no interval,
+                because it has no evidence against other leagues.
               </p>
               {L && (
                 <p data-testid="field-fit"
                   className="mt-3 max-w-3xl border-l-2 border-line-strong pl-3.5 text-[12.5px] leading-relaxed text-ink-low">
                   {overall.length} clubs · {countWord(zb)} with no bridge ·{" "}
-                  {bf === 0 ? "none" : bf} below the preregistered floor. Corpus{" "}
+                  {bf === 0 ? "none" : bf} below the evidence floor · corpus{" "}
                   <code className="font-mono text-[11px] text-ink-mid">{shortSha(L.corpus_sha256) ?? "not stated"}</code>{" "}
-                  at {L.passes} passes, {L.jackknife_replicates ?? "an unstated number of"}{" "}
-                  jackknife replicates.{" "}
-                  {same
-                    ? "The live Champions League field reads this same fit, so a figure on this page and one on its panel are one measurement."
-                    : L.live_ucl_field
-                      ? `The live Champions League field is on corpus ${shortSha(L.live_ucl_field.corpus_sha256) ?? "not stated"} at ${L.live_ucl_field.passes} passes, so a figure here and one on its panel are not the same measurement.`
-                      : ""}
+                  · {L.passes} passes · {L.jackknife_replicates ?? "unknown"}{" "}
+                  replicates.{" "}
+                  {!same && L.live_ucl_field
+                    ? "The live Champions League ratings use another scale: do not compare."
+                    : ""}
                 </p>
               )}
             </>
@@ -371,7 +357,7 @@ export default function FieldPage() {
                 ) : null}{" "}
                 rated on{" "}
                 <b className="font-semibold text-ink-mid">{oneFit || !N
-                  ? "one national-team measurement" : "the national-team field"}</b>
+                  ? "one scale" : "the national-team scale"}</b>
                 {N ? (
                   <>: <span data-testid="nations-corpus">{N.fixtures != null
                     ? `${N.fixtures.toLocaleString("en-US")} internationals` : "an unstated number of internationals"}
@@ -379,52 +365,42 @@ export default function FieldPage() {
                   {N.window?.end ? ` to ${dayOf(N.window.end)}` : ""}
                   {N.confederations?.length
                     ? ` across ${countWord(N.confederations.length)} confederations` : ""}</span>,
-                  the same Elo chain, pass-count pin, jackknife band and
-                  placeability floor as the club field, at{" "}
+                                    at{" "}
                   <b data-testid="nations-passes" className="font-semibold text-ink-mid">{N.passes ?? "an unstated number of"} passes</b>.</>
-                ) : "."}{" "}
-                Attack and defence come from the same goals model, fitted on
-                each confederation&rsquo;s matches.
+                ) : "."}
               </p>
               {N && (
                 <p data-testid="nations-comparable"
                   className="mt-3 max-w-3xl border-l-2 border-line-strong pl-3.5 text-[12.5px] leading-relaxed text-ink-low">
                   {oneFit ? (
-                    <><b className="font-semibold text-ink-mid">So these tables can be
-                      read against each other.</b> Unlike the cups, all{" "}
-                      {countWord(nComps.length)} are cut from one corpus at one
-                      count, and they share one axis.</>
+                    <><b className="font-semibold text-ink-mid">These tables can be
+                      compared with each other.</b></>
                   ) : (
-                    <><b className="font-semibold text-ink-mid">These fields are not one
-                      measurement today</b> — they do not share both a corpus and a
-                      pass count — so each table is drawn on its own axis.</>
+                    <><b className="font-semibold text-ink-mid">Do not compare these
+                      tables</b>: each has its own scale.</>
                   )}{" "}
-                  Two things to read before a number: friendlies are in the fit
+                  Friendlies count
                   {N.friendly_only_bridge_teams != null
-                    ? <>, because {N.friendly_only_bridge_teams} teams meet another
-                      confederation only in friendlies</> : ""}; and{" "}
+                    ? <>: {N.friendly_only_bridge_teams} teams meet other
+                      confederations only there</> : ""}.{" "}
                   {goalRows.length && goalBelow === goalRows.length ? (
                     /* the WHY is the backend's own sentence, on hover — a
                        width claim typed here was computed nowhere on the
                        page (audit F9, 2026-09-25) */
                     <><b className="font-semibold text-ink-mid"
                       title={N.below_floor_note ?? undefined}
-                      data-testid="nation-floor-why">attack and defence sit
-                      below the floor for every team</b>{" "}&mdash; measured and shown,
-                      and not placed by the floor</>
+                      data-testid="nation-floor-why">Attack and defence are
+                      below the evidence floor for every team</b></>
                   ) : (
-                    <>{goalBelow} of {goalRows.length} attack and defence rows sit
-                      below the floor</>
+                    <>{goalBelow} of {goalRows.length} attack and defence rows are
+                      below the evidence floor</>
                   )}.{" "}
                   {ovrRows.length ? (ovrBelow === 0
-                    ? "Overall clears the floor in every confederation."
-                    : `${ovrBelow} of ${ovrRows.length} overall rows sit below the floor.`) : ""}
+                    ? "Overall is above it for every team."
+                    : `${ovrBelow} of ${ovrRows.length} overall rows are below it.`) : ""}
                   {N.band === "within_confederation" && (
-                    <>{" "}Inside each table the &plusmn; band, the tiers and the floor
-                      are read within the confederation &mdash; its own level taken
-                      out, because every entrant shares it; the faint rule under a
-                      bar is the full cross-confederation band, the one to read
-                      across tables.</>
+                    <>{" "}Within a table, read the &plusmn; band; across tables, read
+                      the faint line under a bar.</>
                   )}
                 </p>
               )}
@@ -433,37 +409,31 @@ export default function FieldPage() {
             <>
               <p data-testid="field-lede"
                 className="mt-3 max-w-3xl text-[13.5px] leading-relaxed text-ink-low">
-                The platform rates {C ? countWord(C.cups.length) : "its"} cup fields, and{" "}
-                <b className="font-semibold text-ink-mid">each is its own
-                measurement</b>.{" "}
+                <b className="font-semibold text-ink-mid">Each cup has its own
+                scale</b>.{" "}
                 {C?.cups.map((c, i) => (
                   <span key={c.key}>
                     {i === 0 ? "The " : i === C.cups.length - 1 ? " and the " : "; the "}
-                    {c.display} field is fitted at {c.passes} passes on corpus{" "}
+                    {c.display}: {c.passes} passes, corpus{" "}
                     <code className="font-mono text-[11px] text-ink-mid">{shortSha(c.corpus_sha256)}</code>
-                    {leagueFit(c) ? " — the same corpus and count as the Leagues view, so a figure here and a league figure are directly comparable" : ""}
+                    {leagueFit(c) ? " (same scale as Leagues)" : ""}
                     {i === C.cups.length - 1 ? "." : ""}
                   </span>
                 ))}
               </p>
               <p data-testid="cups-incomparable"
                 className="mt-3 max-w-3xl border-l-2 border-line-strong pl-3.5 text-[12.5px] leading-relaxed text-ink-low">
-                <b className="font-semibold text-ink-mid">So every cup gets its own
-                table.</b> Select one or all of them, but no two share both a
-                corpus and a pass count, and a number is only comparable to
-                another on the same one — so the tables are never merged, ranked
-                or scaled against each other
+                <b className="font-semibold text-ink-mid">Do not compare ratings
+                between cups</b>
                 {example ? (
                   <>: <span data-testid="cups-example">{example.club} is{" "}
                     <b className="font-semibold text-ink-mid">{example.va.toFixed(1)}</b>{" "}
                     in the {example.a.display} field and{" "}
                     <b className="font-semibold text-ink-mid">{example.vb.toFixed(1)}</b>{" "}
-                    in the {example.b.display} field — the same club, measured two
-                    different ways, not {Math.abs(example.va - example.vb).toFixed(1)}{" "}
-                    points apart</span>.</>
+                    in the {example.b.display} field, on two scales</span>.</>
                 ) : "."}{" "}
                 {C && C.cups.every((c) => c.carries_bridge_counts === false)
-                  ? "Per-club bridge counts are not part of these fields’ output, so this view has no bridges column rather than an empty one."
+                  ? "Bridge counts are not sent for cups."
                   : ""}
               </p>
             </>
@@ -507,8 +477,7 @@ export default function FieldPage() {
             ) : (
               <div className="mt-6">{modeSwitch}
                 <p data-testid="cups-none" className="mt-6 text-[13px] text-ink-low">
-                  The backend reports no measured cup field. That is a statement
-                  that nobody has measured one, not that a cup has no clubs.
+                  No cup has been rated yet.
                 </p></div>
             )
           ) : (
@@ -532,9 +501,7 @@ export default function FieldPage() {
             ) : (
               <div className="mt-6">{modeSwitch}
                 <p data-testid="nations-none" className="mt-6 text-[13px] text-ink-low">
-                  The backend reports no national-team competition field. That
-                  is a statement that none is measured, not that a competition
-                  has no teams.
+                  No national-team competition has been rated yet.
                 </p></div>
             )
           ) : (
@@ -548,45 +515,30 @@ export default function FieldPage() {
           <dl data-testid="field-legend"
             className="grid grid-cols-[auto_1fr] gap-x-[18px] gap-y-2.5 text-[13px]">
             {([
-              ["bridges", <>Cross-league fixtures behind the rating.{" "}
-                <b className="font-semibold text-ink-mid">Read it before the band.</b>{" "}
-                The jackknife measures how much a rating moves when those fixtures
-                are deleted, so a club that played none barely moves — and draws a
-                tight interval for the one reason that should make you trust it
-                least.</>],
-              ["the pip", <>Its league&rsquo;s light when the rating rests on
-                bridges; a <b className="font-semibold text-ink-mid">hollow ring</b>{" "}
-                when it rests on none. The same mark the board uses for a club it
-                could not place.</>],
+              ["bridges", <>Matches against other leagues.{" "}
+                <b className="font-semibold text-ink-mid">Read it before the band:</b>{" "}
+                with none, a narrow band means no evidence.</>],
+              ["the pip", <>League colour with bridges, a{" "}
+                <b className="font-semibold text-ink-mid">hollow ring</b> with none.</>],
               ["95% band", <>A delete-d jackknife
-                {L?.jackknife_replicates != null ? ` over ${L.jackknife_replicates} replicates` : ""}.
-                A row carries its own count — a club appears only in the replicates
-                whose chain retained it
+                {L?.jackknife_replicates != null ? ` over ${L.jackknife_replicates} replicates` : ""}
                 {repLo != null && repHi != null
-                  ? <>, and across this run those run <b className="font-semibold text-ink-mid">{repLo === repHi ? repLo : `${repLo}–${repHi}`}</b></>
+                  ? <>, <b className="font-semibold text-ink-mid">{repLo === repHi ? repLo : `${repLo}–${repHi}`}</b> per club</>
                   : ""}.</>],
-              ["interval", <>Every bar in a table is drawn on{" "}
-                <b className="font-semibold text-ink-mid">one axis — the span of the
-                rows that table shows</b> — so a bar&rsquo;s position can be read
-                against any other in it. A club with no bridge gets no bar at all,
-                only a hatch. In a one-league read the bar gives way to how much of
-                its own league the interval spans.</>],
-              ["tier", <>A quintile cut against that column&rsquo;s own
-                current-season roster. A tier here is not a tier on another column,
-                and never a verdict — it stays on the gray ladder. Where the
-                interval reaches more than one tier the chip shows the range.</>],
-              ["floor", <>A club below the preregistered floor is{" "}
-                <b className="font-semibold text-ink-mid">marked and kept</b>, with
-                its failing condition on the mark. When every club in a section is
-                below it, that is said once, in the section&rsquo;s header.</>],
-              ["passes", <>The multipass fit returns a different value at every
-                pass count
-                {mode !== "nations" && L?.published_sweep?.length ? ` in its published sweep (${L.published_sweep.join(", ")})` : ""},
-                and the band widens with it. This {mode === "nations" ? "view" : "page"} reads{" "}
+              ["interval", <>All bars in a table share{" "}
+                <b className="font-semibold text-ink-mid">one axis</b>. A hatch
+                means no bridges.</>],
+              ["tier", <>Fifths of the clubs in that column. A range means the
+                interval reaches more than one tier.</>],
+              ["floor", <>Too little evidence to place the club:{" "}
+                <b className="font-semibold text-ink-mid">marked and kept</b>. Hover
+                the mark for the reason.</>],
+              ["passes", <>How often the fit repeats; ratings change with it
+                {mode !== "nations" && L?.published_sweep?.length ? ` (tried: ${L.published_sweep.join(", ")})` : ""}.
+                Used here:{" "}
                 <b className="font-semibold text-ink-mid">{mode === "nations"
-                  ? N?.passes ?? "the pinned count" : L?.passes ?? "the pinned count"}</b>.
-                Attack and defence come from a goals model with no pass count at
-                all. A rating without its count is not a number.</>],
+                  ? N?.passes ?? "not stated" : L?.passes ?? "not stated"}</b>.
+                Attack and defence do not use it.</>],
             ] as const).map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="whitespace-nowrap pt-[3px] font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink-faint">{k}</dt>
@@ -598,26 +550,21 @@ export default function FieldPage() {
 
         <div className="mt-16 border-t border-line pt-6 font-mono text-[11px] leading-relaxed text-ink-faint">
           <p data-testid="field-charter">
-            No model runs on this page and no number below is a probability or
-            an edge of ours. Nothing here is a recommendation — the ordering
-            says where to look, and you are the one who picks.
+            No number here is a probability or an edge. Nothing here is a recommendation: you are the one who picks.
           </p>
           {L && (
             <p data-testid="field-source" className="mt-3">
-              Read from <code className="text-ink-low">{L.source}</code>
-              {L.slices_sha256 ? <> (sha256 {shortSha(L.slices_sha256)}, checked against the bundle&rsquo;s own SHA256SUMS)</> : null}
-              , at <code className="text-ink-low">resolution_corpus.json:pinned_passes</code>{" "}
-              = {L.passes}. A slice is a filter, not a refit. League hues are
-              wayfinding and gold is the brand; neither is ever a verdict.
-              Research surface: this page shows and does not decide.
+              {mode === "leagues" ? "Source" : "Leagues"}: <code className="text-ink-low">{L.source}</code>
+              {L.slices_sha256 ? <> (sha256 {shortSha(L.slices_sha256)})</> : null}
+              {/* the leagues' own pass count, never beside another table's */}
+              {mode === "leagues" ? `, ${L.passes} passes` : ""}. Colours mark leagues, not verdicts.
             </p>
           )}
           {mode === "nations" && N && (
             <p data-testid="nations-source" className="mt-3">
-              National teams read from <code className="text-ink-low">{N.source}</code>
-              {N.field_sha256 ? <> (sha256 {shortSha(N.field_sha256)}, checked against the bundle&rsquo;s own SHA256SUMS)</> : null}
+              National teams: <code className="text-ink-low">{N.source}</code>
+              {N.field_sha256 ? <> (sha256 {shortSha(N.field_sha256)})</> : null}
               {N.served_because ? <> &mdash; {N.served_because}</> : null}.
-              Competition hues are wayfinding, never a verdict.
             </p>
           )}
         </div>

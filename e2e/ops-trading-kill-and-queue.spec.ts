@@ -98,7 +98,7 @@ test.describe("Lift kill", () => {
 
   test("a kill still in force is named, with TRADING_KILL", async ({ page }) => {
     await page.route(LIFT, (r) => r.fulfill(json(200,
-      { lifted: false, kill_until: "2026-10-10T15:00:00+00:00" })));
+      { lifted: false, kill_until: "2026-10-10T15:00:00+00:00", env_kill: true })));
     await openConsole(page, { ...STATUS_RECORDED, kill: true }, BOOK_RECORDED);
     const box = page.getByTestId("kill-lift");
     await box.getByRole("button", { name: "Lift operator kill" }).click();
@@ -116,7 +116,7 @@ test.describe("Lift kill", () => {
     await box.getByRole("button", { name: "Lift operator kill" }).click();
     await box.getByTestId("kill-lift-confirm").click();
     await expect(page.getByTestId("kill-lift-result"))
-      .toContainText("not available on this backend yet");
+      .toContainText("not available yet");
   });
 });
 
@@ -127,7 +127,7 @@ test.describe("queued hand-overs", () => {
     const rows = page.getByTestId("book-pending");
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(0)).toHaveAttribute("data-status", "queued");
-    await expect(rows.nth(0)).toContainText("queued — will hand over at the next live price");
+    await expect(rows.nth(0)).toContainText("queued for the next live price");
     await expect(rows.nth(1)).toContainText("completed at 54¢");
     await expect(rows.nth(2)).toContainText(
       "expired: the market closed before a live price came");
@@ -159,10 +159,12 @@ test.describe("the kill-lift proxy", () => {
   test("a POST reaches exactly its allowlisted backend path; GET is 405",
     async ({ request }) => {
       const started = new Date().toISOString();
-      const r = await request.post("/api/ops/trading-kill-lift", {
-        data: { minutes: 9999, path: "../halt" },
-        headers: { "x-admin-token": "proxy-test-token" },
-      });
+      const headers = { "x-admin-token": "proxy-test-token" };
+      // a body it does not know is refused here, and never forwarded
+      const odd = await request.post("/api/ops/trading-kill-lift", {
+        data: { minutes: 9999, path: "../halt" }, headers });
+      expect(odd.status()).toBe(400);
+      const r = await request.post("/api/ops/trading-kill-lift", { headers });
       expect(r.status()).toBe(503);   // the stand-in's named 503, relayed
       expect(r.headers()["cache-control"]).toBe("private, no-store");
       const get = await request.get("/api/ops/trading-kill-lift");

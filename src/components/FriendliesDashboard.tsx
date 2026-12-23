@@ -32,6 +32,7 @@
 //     no probabilities at all, and a below-$1 book shows the anomaly in
 //     words with nothing normalized.
 import { useState } from "react";
+import { failedRead, feedDown, readJson as j, slateHeading, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { TZ, dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { CrestImage } from "./CrestImage";
@@ -112,8 +113,6 @@ type XgBlock = {
 type XgFixture = { espn_event_id?: string; home?: string; away?: string;
   xg?: XgBlock };
 
-const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
-
 // LOADING, FAILED AND EMPTY ARE THREE DIFFERENT FACTS.
 // This file already knew it for the SCOREBOARD — `notDeployed` and
 // `unreachable` are two named failures rather than one blank — and did
@@ -124,7 +123,7 @@ const j = (r: Response) => (r.ok ? r.json() : Promise.reject(r.status));
 // happened. The type is LaligaDashboard.tsx's `settle()`, redeclared
 // here because that file is another owner's and src/lib is not this
 // change's to add to.
-type Load<T> = { s: "loading" } | { s: "error" } | { s: "ok"; d: T };
+type Load<T> = { s: "loading" } | FailedRead | { s: "ok"; d: T };
 const settle = <T,>(v: T | null | undefined): Load<T> =>
   v == null ? { s: "error" } : { s: "ok", d: v };
 
@@ -138,7 +137,8 @@ export default function FriendliesDashboard() {
   // this page can be ahead of the API it reads. Say so in words instead
   // of skeleton-loading forever.
   const [notDeployed, setNotDeployed] = useState(false);
-  const [unreachable, setUnreachable] = useState(false);
+  /** the scoreboard's latest read, when it failed */
+  const [down, setDown] = useState<FailedRead | null>(null);
   // THE SLOW READ, every 5 minutes (2026-12-21), as on La Liga: the week.
   // Still a poll rather than one read per mount, so a failed one is asked
   // again, which is what the page says.
@@ -148,7 +148,7 @@ export default function FriendliesDashboard() {
     const { get, settled } = pollReads(signal);
     get("/api/friendlies/schedule?days=7").then(j)
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
-      .catch(() => alive && setWeek({ s: "error" }));
+      .catch((e) => alive && setWeek(failedRead(e)));
     return settled();
   }, 5 * 60_000, []);
 
@@ -166,11 +166,11 @@ export default function FriendliesDashboard() {
         if (r.status === 404) return null;
         return j(r);
       })
-      .then((d) => { if (alive && d) { setToday(d.fixtures); setUnreachable(false); } })
+      .then((d) => { if (alive && d) { setToday(d.fixtures); setDown(null); } })
       // set on EVERY failed read, held fixtures or not: with nothing
-      // held it is the unreachable notice, with fixtures held it is the
+      // held it is the notice below, with fixtures held it is the
       // `feed-stale` line, and the next good read clears it either way
-      .catch(() => { if (alive) setUnreachable(true); });
+      .catch((e) => { if (alive) setDown(failedRead(e)); });
     get("/api/friendlies/markets").then(j)
       .then((d) => {
         if (!alive) return;
@@ -210,22 +210,21 @@ export default function FriendliesDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
+  const slate = slateHeading({ s: today === null ? "loading" : down ? "error" : "ok" },
+    [maps, xg], allToday, "ESPN club.friendly feed");
 
   if (notDeployed) {
     return (
       <Notice>
-        The deployed backend does not serve the friendlies API yet
-        (/api/friendlies returned 404). This page is ahead of the API it
-        reads — nothing is broken, and nothing is being estimated in the
-        meantime.
+        Friendlies are not available from the server yet (404).
       </Notice>
     );
   }
-  if (unreachable && today === null) {
+  if (down && today === null) {
     return (
       <Notice>
-        Backend unreachable — no fixtures or books to show. This page
-        renders provider data only; it never fills gaps with estimates.
+        {down.offline ? "The server is offline right now" : "The scoreboard read failed"}
+        {" "}— no matches to show. Asking again.
       </Notice>
     );
   }
@@ -235,14 +234,10 @@ export default function FriendliesDashboard() {
       {/* The framing IS the feature: what this surface is, and is not. */}
       <Reveal>
         <section className="rounded-3xl border border-line bg-elev px-6 py-8">
-          <Eyebrow tone="accent">market-watching surface</Eyebrow>
+          <Eyebrow tone="accent">scores and prices</Eyebrow>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink-hi">
-            Friendlies get live scores and raw Kalshi books — and that is
-            the whole page. <strong>No model runs here, and none is
-            planned</strong>: rotation, arbitrary substitutions and low
-            motivation make friendlies structurally worthless as forecast
-            evidence, so no predictions, no shadow odds and no locks
-            exist on this surface.
+            Live scores and Kalshi prices. <strong>No model runs
+            here</strong>: friendlies say too little about real strength.
           </p>
           {/* The addition that keeps the scope line true rather than
               contradicted: a matched book also gets the probabilities IT
@@ -250,12 +245,10 @@ export default function FriendliesDashboard() {
               performs the arithmetic and is not the author of the
               numbers — the distinction the whole surface rests on. */}
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-hi">
-            Where a book matches a fixture, the card also shows the
-            probabilities <strong>that book implies</strong> once the
-            exchange&apos;s margin is stripped out.{" "}
-            <strong>Those are the market&apos;s own view, not this
-            site&apos;s</strong> — arithmetic on prices Kalshi set, shown
-            with the margin removed and the spread left visible.
+            Percentages are the ones <strong>Kalshi&apos;s prices
+            imply</strong>, margin removed.{" "}
+            <strong>They are the market&apos;s view, not this
+            site&apos;s</strong>.
           </p>
           {/* League-derived xG form, and the constraint that governs it.
               This is placed in the framing block — not buried under a card —
@@ -264,62 +257,51 @@ export default function FriendliesDashboard() {
               that. The backend refuses the arithmetic in its own types; this
               paragraph is the reader-facing half of the same rule. */}
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-hi">
-            Each club also shows its <strong>xG form from its own
-            league</strong> — expected goals created and conceded relative to
-            that league&apos;s average, fitted only on that league&apos;s
-            fixtures, with the league and the number of matches named beside
-            it.{" "}
+            xG form is each club&apos;s expected goals <strong>against
+            its own league&apos;s average</strong>.{" "}
             <strong>The two clubs&apos; numbers are not comparable to each
-            other</strong>: they come from different leagues, fitted on
-            different populations against different averages, so the
-            difference between them would mean nothing.{" "}
-            <strong>No match probability is derived from them</strong>, here
-            or anywhere — a club whose league has no expected-goals data says
-            so in words rather than showing a blank or a zero.
+            other</strong>.
           </p>
           <p className="mt-3 max-w-2xl text-xs leading-relaxed text-ink-low">
-            Prices are the exchange&apos;s own, shown ask / bid —
-            observational, not advice.
+            Prices: ask / bid. Observational, not advice.
           </p>
         </section>
       </Reveal>
 
       <Reveal>
         <section>
-          <Eyebrow className="mb-2" tone="accent">espn · live data</Eyebrow>
+          <Eyebrow className="mb-2" tone="accent">espn{slate.live}</Eyebrow>
           <h3 className="mb-6 text-lg font-medium text-ink-hi">
-            {allToday ? "Today's friendlies" : "Next friendlies"}{" "}
-            <span className="text-sm font-normal text-ink-low">
-              · ESPN club.friendly feed, 60s poll
-            </span>
+            {slate.note === null ? "Friendlies"
+              : allToday ? "Today's friendlies" : "Next friendlies"}
+            {slate.note && (
+              <span className="text-sm font-normal text-ink-low"> {slate.note}</span>
+            )}
           </h3>
           {/* A REFRESH THAT FAILED IS NOT A PAGE THAT IS UP TO DATE —
               the match hub's rule (MatchHub `feed-stale`). The fixtures
               below are the last good scoreboard, and this says so. */}
-          {unreachable && today !== null && (
-            <p data-testid="feed-stale"
+          {down && today !== null && (
+            <p data-testid="feed-stale" role="status"
               className="mb-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
-              the last refresh FAILED (the scoreboard read failed)
-              — every fixture and score below is held from the previous
-              successful fetch, not current. Retrying — less often while
-              it keeps failing.
+              the last refresh FAILED ({down.offline
+                ? "the server is offline right now" : "the scores were not read"}) — the scores below are old, not current. Retrying.
             </p>
           )}
           {(maps.s === "error" || xg.s === "error") && (
             <Empty>
               {maps.s === "error" && xg.s === "error"
-                ? "the kalshi market read and the xG form read both failed"
+                ? "kalshi prices and xG form were not read"
                 : maps.s === "error"
-                  ? "the kalshi market read failed"
-                  : "the xG form read failed"}
-              {" "}— the cards below carry no book and no rating for that
-              reason, which is not the same as there being none
+                  ? "kalshi prices were not read"
+                  : "xG form was not read"}
+              {" "}— they may exist
             </Empty>
           )}
           {today === null ? (
             <Empty>loading fixtures…</Empty>
           ) : days.length === 0 ? (
-            <Empty>no club friendlies in ESPN&apos;s bucket</Empty>
+            <Empty>no club friendlies listed by ESPN</Empty>
           ) : (
             <div className="space-y-8">
               {days.map((g) => (
@@ -345,16 +327,14 @@ export default function FriendliesDashboard() {
                 // a failed registry page makes the count a FLOOR — say
                 // so rather than presenting a partial census as the
                 // census (P0-2)
-                <>Kalshi census incomplete — a fetch failed partway, so{" "}
-                {`${listed.count} club-friendly match events`}
-                {" "}listed is a floor, not the count. </>
+                <>Kalshi list incomplete: at least{" "}
+                {`${listed.count} club-friendly match events`}. </>
               ) : (
                 <>Kalshi lists{" "}
                 {`${listed.count}${listed.truncated ? "+" : ""} club-friendly match events`}
-                {" "}— far more than ESPN&apos;s bucket carries. </>
+                . </>
               )}
-              Books shown above are only those matched to an ESPN fixture
-              by date and both team names.
+              Shown above: those matched to an ESPN fixture.
             </p>
           )}
         </section>
@@ -367,7 +347,7 @@ export default function FriendliesDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>friendlies schedule feed unavailable — retrying every 5 min</Empty>
+            <Empty>{feedDown(week, "friendlies schedule")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no club friendlies in the next seven days</Empty>
           ) : (
@@ -476,9 +456,8 @@ function XgNotComparable({ x }: { x?: XgBlock }) {
   return (
     <p data-testid="xg-not-comparable"
       className="mt-1.5 rounded-lg border border-dashed border-line px-2 py-1 font-mono text-[9px] leading-relaxed text-ink-faint">
-      the two figures above are <strong>not comparable</strong> — each is
-      relative to its own league&apos;s average, on a different set of
-      matches. nothing about this fixture is derived from them.
+      <strong>not comparable</strong>: each is against its own
+      league&apos;s average.
     </p>
   );
 }
@@ -507,43 +486,41 @@ function StateLine({ children }: { children: React.ReactNode }) {
 
 function BookState({ m }: { m?: MappedRow }) {
   if (!m) {
-    return <StateLine>kalshi state unknown — no mapping data</StateLine>;
+    return <StateLine>kalshi state unknown</StateLine>;
   }
   switch (m.status) {
     case "ambiguous":
       return (
         <StateLine>
-          ambiguous kalshi match ({m.candidates.length} candidates) — not
-          guessing, no price shown
+          ambiguous kalshi match ({m.candidates.length} candidates) — no price shown
         </StateLine>
       );
     case "unresolved_name":
       return (
         <StateLine>
-          name not exact on kalshi ({m.candidates[0] ?? "candidate"}) —
-          not pricing a near-miss
+          name not exact on kalshi ({m.candidates[0] ?? "candidate"}) — no price shown
         </StateLine>
       );
     case "unavailable":
       return (
         <StateLine>
-          kalshi book unavailable — fetch failed, no claim about the book
+          kalshi book not read; it may exist
         </StateLine>
       );
     case "registry_incomplete":
       return (
         <StateLine>
-          kalshi registry incomplete — couldn&apos;t check this fixture
+          kalshi list incomplete — not checked
         </StateLine>
       );
     case "no_open_markets":
-      return <StateLine>kalshi book closed — nothing trades</StateLine>;
+      return <StateLine>kalshi book closed</StateLine>;
     case "unmapped":
       return <StateLine>no kalshi book matched</StateLine>;
   }
   if (!m.book) {
     // an unknown status never masquerades as an absence claim
-    return <StateLine>kalshi state unknown — no mapping data</StateLine>;
+    return <StateLine>kalshi state unknown</StateLine>;
   }
   const stale = m.freshness?.state === "stale";
   return (
@@ -592,8 +569,7 @@ function MarketImplied({ imp }: { imp?: Implied }) {
     return (
       <p data-testid="market-implied"
         className="mt-1.5 font-mono text-[9px] uppercase tracking-wide text-ink-faint">
-        book incomplete ({incompleteWords(imp.reason)}) — no implied
-        probabilities computed
+        book incomplete ({incompleteWords(imp.reason)}) — no implied %
       </p>
     );
   }
@@ -601,8 +577,7 @@ function MarketImplied({ imp }: { imp?: Implied }) {
     return (
       <p data-testid="market-implied"
         className="mt-1.5 font-mono text-[9px] uppercase tracking-wide text-ink-faint">
-        asks sum to {cents(imp.sum_ask_dollars)} — under $1, a structural
-        anomaly rather than a probability set. nothing normalized.
+        asks sum to {cents(imp.sum_ask_dollars)} — under $1, so no implied %
       </p>
     );
   }
@@ -648,12 +623,10 @@ function MarketImplied({ imp }: { imp?: Implied }) {
       </p>
       <p className="font-mono text-[9px] leading-relaxed text-ink-faint">
         breakeven = ask + kalshi&apos;s taker fee on a{" "}
-        {imp.fee_reference_contracts ?? 100}-contract order, so the
-        implied percentages are not prices anyone can get.
+        {imp.fee_reference_contracts ?? 100}-contract order
       </p>
       <p className="font-mono text-[9px] leading-relaxed text-ink-faint">
-        kalshi&apos;s own asks{readAt(imp.captured_at)} · this site does
-        the arithmetic, not the pricing — observational, not advice.
+        kalshi&apos;s own asks{readAt(imp.captured_at)} · observational, not advice.
       </p>
     </div>
   );

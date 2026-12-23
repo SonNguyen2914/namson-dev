@@ -352,9 +352,7 @@ function rankPair(row: BoardRow, field: FieldBlockLike | null | undefined,
     const fav = ovr.fav.rank, opp = ovr.opp.rank;
     const n = Math.max(field.size, fav, opp, 2);
     return { fav, opp, n, basis: "field",
-      title: `ranks in this competition's own field of ${n} — favourite `
-        + `#${fav}, opponent #${opp}. One ladder both clubs stand on, `
-        + "not two domestic tables read side by side." };
+      title: `ranks in this competition's field of ${n}: favourite #${fav}, opponent #${opp}` };
   }
   const fav = row.ranks.fav, opp = row.ranks.opp;
   return {
@@ -365,10 +363,8 @@ function rankPair(row: BoardRow, field: FieldBlockLike | null | undefined,
        nothing. `rated_in` on the card already names the two tables. */
     n: row.cross_league ? null : Math.max(clubCount, fav, opp, 2),
     title: row.cross_league
-      ? `league positions in two DIFFERENT tables — favourite #${fav} in `
-        + "its own, opponent #" + opp + " in its own. They share no "
-        + "ladder, so this pair is two facts and not a comparison."
-      : `league ranks — favourite #${fav}, opponent #${opp}`,
+      ? `positions in two DIFFERENT tables: favourite #${fav}, opponent #${opp}. Not comparable.`
+      : `league ranks: favourite #${fav}, opponent #${opp}`,
   };
 }
 
@@ -412,8 +408,8 @@ function RankDumbbell({ ranks }: { ranks: ReturnType<typeof rankPair> }) {
   return (
     <span data-testid="rank-dumbbell" aria-hidden data-basis={ranks.basis}
       data-of={n}
-      title={`${ranks.basis === "field" ? "field" : "league"} ranks on the `
-        + `1–${n} axis: favourite #${ranks.fav}, opponent #${ranks.opp}`}
+      title={`${ranks.basis === "field" ? "field" : "league"} ranks, `
+        + `1–${n}: favourite #${ranks.fav}, opponent #${ranks.opp}`}
       className="relative mt-2 block h-[9px]">
       <span className="absolute left-0 right-0 top-[4px] h-px bg-line" />
       <span className="absolute top-[4px] h-px opacity-60 [background:var(--lg)]"
@@ -475,7 +471,7 @@ function FormStrip({ form, name, scope, cupScope, className = "",
       aria-label={`${name} — last ${form.length} in ${scope ?? "this competition"}`
         + `, oldest to newest: ${form.split("").map((x) => x === "?" ? "disputed" : x).join(" ")}`}
       title={`${name} — last ${form.length} in ${scope ?? "this competition"}`
-        + `, oldest→newest: ${form} (rightmost is latest)`}
+        + `, oldest→newest: ${form} `}
       className={`inline-flex flex-none items-center gap-[2px] ${className}`}>
       {slots.map((c, i) => {
         const latest = i === FORM_SLOTS - 1 && c != null;
@@ -500,7 +496,7 @@ function FormStrip({ form, name, scope, cupScope, className = "",
           <i key={i} data-r={c ?? ""}
             {...(fr ? { "data-friendly": hollow ? "1" : "0" } : {})}
             {...(hollow ? { title: `${c} — a friendly` } : {})}
-            {...(unknown ? { title: "disputed — the providers disagree on this result's score, so no letter is drawn" } : {})}
+            {...(unknown ? { title: "disputed: the sources give different scores" } : {})}
             className={`h-[7px] w-[7px] rounded-[1.5px] ${
               unknown ? "border border-dashed border-ink-low"
               : hollow
@@ -689,15 +685,15 @@ function NationalStats({ row, col }: {
     r ? (r.position ?? ((table?.findIndex((x) => x.espn_id === r.espn_id) ?? -1) + 1)) || null : null;
   const fp = pos(fr), op = pos(or);
   const rankGap = played && fp && op ? op - fp : null;
-  const src = `the group table derived from played results${col?.standingsNote ? `. ${col.standingsNote}` : ""}`;
+  const src = `the group table${col?.standingsNote ? `. ${col.standingsNote}` : ""}`;
   return (
     <StatSlots
       ppg={ppg} ppgTitle={played
         ? `group points per game — ${row.favourite} ${fr!.pts} in ${fr!.gp}, ${row.opponent} ${or!.pts} in ${or!.gp} — from ${src}`
-        : "no group game played yet, so there is no points-per-game to compare"}
+        : "no group game played yet"}
       rank={rankGap} rankTitle={rankGap != null
         ? `group positions — ${row.favourite} ${fp}, ${row.opponent} ${op}`
-        : "no group position to compare yet"}
+        : "no group position yet"}
       gp={fr && or ? `${fr.gp}/${or.gp}` : null}
       h2h={<H2hStat h2h={row.h2h ?? n.head_to_head} row={row} />} />
   );
@@ -791,10 +787,10 @@ export function seasonDeparture(
       ? `rated on ${row.src === "prior" ? "last" : "this"} season, unlike this column`
       : null;
   }
-  if (alt) return "this season alone concludes differently — see the title";
-  if (w.constant != null) return "frozen-weight control, not weighted by games played";
+  if (alt) return "this season alone differs";
+  if (w.constant != null) return "fixed weights, not by games played";
   if (w.basis.home === "current_only" || w.basis.away === "current_only")
-    return "a side has no prior-season row and is rated on this season alone";
+    return "a side is rated on this season alone";
   return null;
 }
 
@@ -919,7 +915,7 @@ export function RowRead({ row, modeId, clubCount, dense = false, hoisted,
   /* one sentence for the anchor's hover and the flip chip's, so the
      two can never give different accounts of one counterfactual */
   const altTitle = alt
-    ? `ON THIS SEASON ALONE the GD/g gap is ${dec(alt.current)}, not ${dec(alt.blended)} — the board ranks on the blend, and this says what the other cut would have concluded`
+    ? `ON THIS SEASON ALONE the GD/g gap is ${dec(alt.current)}, not ${dec(alt.blended)}`
     : undefined;
   const ranks = rankPair(row, field ?? partial, clubCount);
   /* THE VENUE RULE'S DISAGREEMENT, ON THE BADGE THAT IS ABOUT THE VENUE
@@ -937,11 +933,8 @@ export function RowRead({ row, modeId, clubCount, dense = false, hoisted,
      favourite named by the venue — is drawn, in RowCard. */
   const vd = venueDisagreement(row);
   const badgeTitle = badge && vd
-    ? `${badge.title}. A venue-aware rule the board does NOT act on would `
-      + `name ${vd.favourite} here instead: the gap between these two is `
-      + `${vd.gdg_gap_abs.toFixed(2)} GD/g, under its ${vd.threshold.toFixed(2)} `
-      + `bar. It is annotation, it is switched off, and nothing on this `
-      + `card is signed to it.`
+    ? `${badge.title}. A venue rule, not in use, would name ${vd.favourite}: the gap is `
+      + `${vd.gdg_gap_abs.toFixed(2)} GD/g, under ${vd.threshold.toFixed(2)}.`
     : badge?.title;
   return (
     <>
@@ -1081,7 +1074,7 @@ export function RowRead({ row, modeId, clubCount, dense = false, hoisted,
                threshold was cut on are in the bake-off's archive, not in
                the payload, so the hover says what the ink means and where
                the measurement lives rather than restating its numbers */
-            {...(anchor.dim && !alt ? { title: `a close call: an Elo gap under ${CLOSE_ELO}, where the named favourite has not been a clear one in held-out national matches (research_archive/national_headline_bakeoff_2026-09-25)` } : {})}>
+            {...(anchor.dim && !alt ? { title: `a close call: an Elo gap under ${CLOSE_ELO}; the favourite is not clear` } : {})}>
             {anchor.v}
           </span>
           {/* THE KEY, AND WHERE A SECOND LINE COMES FROM. Most anchors
@@ -1170,7 +1163,7 @@ export function RowRead({ row, modeId, clubCount, dense = false, hoisted,
                 : undefined}
               rank={row.rank_gap}
               rankTitle={row.rank_gap == null
-                ? `withheld: positions in two different tables — ${row.favourite} #${row.ranks.fav}, ${row.opponent} #${row.ranks.opp} in their own`
+                ? `withheld: positions in two different tables — ${row.favourite} #${row.ranks.fav}, ${row.opponent} #${row.ranks.opp} `
                 : undefined}
               gp={row.gp_current.home != null && row.gp_current.away != null
                 ? `${row.gp_current.home}/${row.gp_current.away}`
@@ -1281,14 +1274,14 @@ function RowCard({ row, rank, modeId, clubCount, colSrc, dense = false,
   const flipped = row.fav_source === "venue";
   const context: string[] = [
     ...(row.column && row.column !== row.league
-      ? [`${leagueLabel(row.league)} fixture, shown in the ${leagueLabel(row.column)} column because both clubs are rated on that table`] : []),
+      ? [`${leagueLabel(row.league)} fixture, shown in the ${leagueLabel(row.column)} column`] : []),
     ...(cross && row.rated_in
-      ? [`rated on ${leagueLabel(row.rated_in.home)} v ${leagueLabel(row.rated_in.away)} — each club on its own domestic table`] : []),
+      ? [`rated on ${leagueLabel(row.rated_in.home)} v ${leagueLabel(row.rated_in.away)}, each on its own table`] : []),
     ...(row.national?.group ? [`group · ${row.national.group}`] : []),
     ...(row.national?.lineups?.announced ? ["both starting XIs are named"] : []),
     ...((blk || row.field_rank) && asOfLabel(asOf)
       ? [`ratings ${asOfLabel(asOf)} · ${asOf?.source === "live" ? "rebuilt live after finished matches" : asOf?.source === "mixed" ? "partly rebuilt live" : "frozen measurement"}`] : []),
-    ...(flipped ? [`fav · venue rule — the venue-aware rule named the favourite on this card, not the league table: ${row.favourite} is at home and the table gap between these two is under that rule's bar. Every signed figure is read from ${row.favourite}'s side, so a negative gap here means the favourite is the lower-rated club. The rule is annotation the board has been switched to act on; it is not a measured edge.`] : []),
+    ...(flipped ? [`fav · venue rule — the table gap is small, so the home side, ${row.favourite}, is named the favourite. A negative gap means it is the lower-rated club. Not a measured edge.`] : []),
   ];
   return (
     <article
@@ -1377,7 +1370,7 @@ function RowCard({ row, rank, modeId, clubCount, colSrc, dense = false,
         <ModelMarketLines mm={mmOrEmpty(row)} home={row.home} away={row.away}
           quote={row.kalshi} kickedOff={rowHasKickedOff(row)}
           marketNote={(() => { const ps = mmOf(row) ? null : priceSide(row);
-            return ps ? `the quote is ${ps.code} (${ps.name})'s yes` : null; })()} />
+            return ps ? `price: YES on ${ps.name} (${ps.code})` : null; })()} />
         {/* WHAT THAT PRICE ACTUALLY SETTLES ON — the settlement rule of
             a whole competition, so on a cup column it is identical on
             every card and the header carries it instead (columnNotes).
@@ -1434,11 +1427,8 @@ function RowCard({ row, rank, modeId, clubCount, colSrc, dense = false,
  *  what it describes. `REFUSAL_GENERAL` had no such guard: it rode every
  *  card unconditionally, including the reason it was false of. */
 const REFUSED_RULE =
-  "REFUSED, not missing. This figure compares two clubs that are not on "
-  + "one scale: the promoted club has no row in the table the other club "
-  + "is placed in, so any number here would be a subtraction across two "
-  + "different measurements. The board declines it rather than imputing "
-  + "a value — and every other number on this card is measured and real.";
+  "REFUSED, not missing. The promoted club has no row in the other club's "
+  + "table, so the two cannot be compared. The other numbers are real.";
 
 /** The word a refused cell prints where its figure would be.
  *
@@ -1805,7 +1795,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
               carries, in the same place. */}
           {rank != null && (
             <span data-testid="refused-number"
-              title="this card's place in the day's kickoff order"
+              title="place in the day's kickoff order"
               className={`font-mono text-[11px] tabular-nums ${
                 rank === 1 ? "text-accent" : "text-ink-faint"}`}>
               {String(rank).padStart(2, "0")}
@@ -1817,12 +1807,9 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
               backend's code and the full sentence ride on the hover. */}
           <span data-testid="refused-rank"
             title={(r.club
-              ? `${r.club} has no row in the table this column ranks on, `
-              : `${pairing} is not refused for either club — both are `
-                + "rated, on two different leagues' tables, and no "
-                + "measured field puts those tables on one scale, ")
-              + "so this fixture has no position in the day's ladder. A "
-              + `number here would be a placement nobody measured. (${r.reason})`}
+              ? `${r.club} has no row in this column's table, `
+              : `${pairing} are rated on two different tables with no shared scale, `)
+              + `so this match is not ranked. (${r.reason})`}
             className="flex min-w-0 font-mono text-[11px] tabular-nums text-ink-low">
             <span data-testid="refusal-reason"
               data-subject={r.club ? "club" : "pairing"}
@@ -1857,8 +1844,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
                 + `${leagueLabel(col)} column`
                 + (others.length > 0
                   ? ` and in the ${others.map(leagueLabel).join(" and the ")}`
-                    + ` column${others.length > 1 ? "s" : ""}. It is ONE `
-                    + "fixture listed in both, not one fixture per column."
+                    + ` column${others.length > 1 ? "s" : ""}. It is ONE match.`
                   : "")}
               className="rounded border border-accent/40 bg-accent/5 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-accent">
               {leagueLabel(r.league)}
@@ -1894,8 +1880,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
         ) : (
           <span data-testid="refused-kickoff"
             title={r.kickoff ? undefined
-              : "the payload carried no kickoff for this fixture, so there "
-                + "is no matchday band to draw it in"}
+              : "kickoff time not sent"}
             className={`flex-none font-mono text-[11px] tabular-nums ${
               r.kickoff ? "text-ink-faint" : "text-ink-low"}`}>
             {r.kickoff ? fmtDate(r.kickoff, "short") : "no kickoff"}
@@ -1922,9 +1907,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
             <span
               className={`text-[15.5px] font-semibold text-ink-hi [font-family:var(--font-archivo)] [font-stretch:95%] ${
                 dense ? "min-w-0 [overflow-wrap:anywhere]" : "truncate"}`}
-              title={`${r.home} v ${r.away} — neither club is named the `
-                + "favourite here, because naming one is the comparison "
-                + "this fixture was refused for. These are home and away."}>
+              title={`${r.home} v ${r.away}, home and away. No favourite is named.`}>
               {r.home}
             </span>
             {/* THE VENUE, ON THE CLUB IT IS ABOUT. A ranked card's badge
@@ -1935,9 +1918,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
                 says that is what it is. A different fact gets a different
                 testid: nothing here may be counted as a `home-badge`. */}
             <span data-testid="refused-venue" data-venue-side="home"
-              title={`${r.home} is the home side on this fixture. A refused `
-                + "fixture carries no venue classification, so this is the "
-                + "fixture's own label and not a reading of the ground."}
+              title={`${r.home} is listed as the home side; the ground is not checked.`}
               className="flex-none rounded border border-line px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-low">
               H
             </span>
@@ -2039,19 +2020,10 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
             ? `${r.home} is ${rankText("home", homeRank)} in the `
               + `${(side("home")?.rated_in_name ?? leagueLabel(side("home")?.rated_in ?? r.league))} table and `
               + `${r.away} is ${rankText("away", awayRank)} in the `
-              + `${(side("away")?.rated_in_name ?? leagueLabel(side("away")?.rated_in ?? r.league))} table. Two `
-              + "positions in two different orderings, shown side by side and "
-              + "NOT differenced: the distance between them is the figure "
-              + "this fixture was refused for."
+              + `${(side("away")?.rated_in_name ?? leagueLabel(side("away")?.rated_in ?? r.league))} table. NOT comparable.`
             : refusedSide == null
-              ? `the refusal names ${r.club ?? "no club"}, which matches `
-                + `neither ${r.home} nor ${r.away} — so the board cannot say `
-                + "which side of this fixture holds the rank, and prints "
-                + "neither."
-              : `${opp?.club ?? "the club that resolved"} has a row in the `
-                + `table and therefore a position in it. ${r.club} has no row `
-                + "there at all, so it has no position — this is one rank and "
-                + "one absence, not a pair of ranks."}
+              ? "not known which side holds the rank"
+              : `${opp?.club ?? "the club that resolved"} has a position in the table; ${r.club} has none.`}
           className="text-ink-faint">
           {sides
             ? <>ranks <span className="text-ink-mid">H {rankText("home", homeRank)}</span>
@@ -2075,10 +2047,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
           data-home-ppg={homePpg ?? undefined}
           data-away-ppg={awayPpg ?? undefined}
           title={`${r.home} ${figure(homePpg)} points per game and ${r.away} `
-            + `${figure(awayPpg)} points per game, each measured on its own `
-            + "table this season. They are shown side by side and NOT "
-            + "differenced: the difference of two rates from two different "
-            + "tables is the number this fixture was refused for."}
+            + `${figure(awayPpg)} points per game, each in its own league. NOT comparable.`}
           className="text-ink-low">
           {/* BOTH VALUES, STILL LABELLED, IN HALF THE WIDTH. `H 0.75 · A
               1.30` was the cell that pushed this row onto a second line
@@ -2100,8 +2069,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
         <span data-testid="refused-gp"
           data-home-gp={homeGp ?? undefined} data-away-gp={awayGp ?? undefined}
           title={`games played this season — ${r.home} ${figure(homeGp, null)}, `
-            + `${r.away} ${figure(awayGp, null)}. A count is not a rate, so it `
-            + "crosses no scale and nothing about it is refused."}
+            + `${r.away} ${figure(awayGp, null)}`}
           className="text-ink-faint">
           gp {figure(homeGp, null)}/{figure(awayGp, null)}
         </span>
@@ -2141,10 +2109,8 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
         {ownTiers ? (
           <span data-testid="refused-tiers" data-tiers="own-league"
             data-shape-refused="1"
-            title={`${r.home} and ${r.away}, each tiered within its own `
-              + "league's table (1 = best fifth). Two positions in two "
-              + "different leagues, shown side by side and not compared; "
-              + `the shape is withheld. ${withheld}`}
+            title={`${r.home} and ${r.away}, each tiered in its own league (1 = best fifth). `
+              + `Not comparable. ${withheld}`}
             className="inline-flex items-baseline gap-2 overflow-hidden whitespace-nowrap font-mono text-[10px] leading-none">
             {AXIS_ORDER.map((k) => (
               <span key={k} data-tier-pair={k} className="inline-flex items-baseline gap-1">
@@ -2179,7 +2145,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
         )}
         {cols.length > 1 && (
           <span data-testid="folded-into" data-columns={cols.join(" ")}
-            title={`this fixture is drawn in ${cols.map((c) => leagueLabel(c)).join(" and ")}`}
+            title={`shown in ${cols.map((c) => leagueLabel(c)).join(" and ")}`}
             className="font-mono text-[9px] uppercase tracking-[0.08em] text-ink-faint">
             +{cols.length - 1}
           </span>
@@ -2228,18 +2194,18 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
                  one. It is now the sentence written by the module that
                  made the decision. */
               { id: "refused-rule", tone: "text-warn",
-                head: "what is withheld, and which rule refused it",
+                head: "what is withheld",
                 body: ref ? `Withheld — ${ref.withheld}` : REFUSED_RULE },
               { id: "refused-case", tone: "text-ink-low",
                 head: "why this case", body: ref?.why ?? "" },
               { id: "refused-absent", tone: "text-ink-low",
-                head: "blocks this refusal does not carry",
+                head: "not sent",
                 body: absent.map(([b, w]) => `${b} — ${w}`).join("\n") },
               { id: "refused-detail", tone: "text-ink-low",
                 head: "what was looked at",
                 body: detail.map(([k, says]) => `${k} — ${says}`).join("\n") },
               { id: "admission-says", tone: "text-warn",
-                head: "the admission countdown",
+                head: "games until rated",
                 body: adm
                   ? `${adm.says}\n\nrated at ${adm.k} games · played ${adm.gp ?? "not stated"}` +
                     (adm.basis_when_admitted
@@ -2280,7 +2246,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
         <ModelMarketLines mm={mmOrEmpty(r)} home={r.home} away={r.away}
           quote={r.kalshi} kickedOff={rowHasKickedOff(r)}
           marketNote={(() => { const ps = priceSide(r);
-            return ps ? `the quote is ${ps.code} (${ps.name})'s yes` : null; })()} />
+            return ps ? `price: YES on ${ps.name} (${ps.code})` : null; })()} />
         {r.event_id
           ? <WatchToggle eventId={r.event_id}
               label={`${r.home} v ${r.away}`}
@@ -2289,8 +2255,7 @@ function RefusalCard({ r, col, dated = true, dense = false, rank }: {
           : (
             <p data-testid="refused-no-watch"
               className="mt-2 font-mono text-[10px] leading-relaxed text-ink-faint">
-              no event id on this refusal — there is nothing for a watch
-              declaration to key to
+              cannot be watched: no match id
             </p>
           )}
       </div>
@@ -2446,10 +2411,7 @@ function fieldNoteFor(data: Ratings | null | undefined): string | null {
   const axes = data?.axes;
   if (!axes) return null;
   const parts: string[] = [
-    "A TIER IS A SET, NOT A PLACE. Each club carries a 95% interval, and "
-    + "the bands printed beside it are every band that interval touches — "
-    + "“2·3” means the evidence does not separate the two. "
-    + "A single band is a set of one, not a stronger claim.",
+    "“2·3” means the club could be in tier 2 or 3 (95% interval).",
   ];
   const straddle = AXIS_ORDER
     .map((k) => axes[k])
@@ -2457,8 +2419,7 @@ function fieldNoteFor(data: Ratings | null | undefined): string | null {
     .map((a) => `${a.label} ${a.straddling} of ${a.rows.length}`);
   if (straddle.length > 0) {
     parts.push(
-      "How many clubs this field cannot place in one band, per axis: "
-      + straddle.join(", ") + ". That is why the sets are drawn whole.");
+      "Clubs in more than one tier: " + straddle.join(", ") + ".");
   }
   /* WHAT THE CARD ACTUALLY DRAWS, WHICH IS WHAT THIS PARAGRAPH HAS TO
      DESCRIBE. It used to explain a block of crossed atk→def legs; that
@@ -2468,11 +2429,8 @@ function fieldNoteFor(data: Ratings | null | undefined): string | null {
      three marks the field really does substitute, and the one
      affordance that was added. */
   parts.push(
-    "WHERE THE FIELD SHOWS UP ON A CARD. The ranks pair and the dumbbell "
-    + "are read on this field’s own 1–" + (axes.ovr?.rows.length ?? 0)
-    + " ladder, not on two domestic tables; the ovr / atk / def trio "
-    + "prints this field’s bands; and the shape chip reads them. Beside "
-    + "the trio, the circled i opens the same three axes as RANKS.");
+    "Ranks, tiers and shape on these cards use this field (1–"
+    + (axes.ovr?.rows.length ?? 0) + "), not the domestic tables.");
   if (data?.below_floor_note) {
     parts.push("† " + data.below_floor_note);
   }
@@ -2688,7 +2646,7 @@ function ColumnNotes({ notes }: { notes: ColumnNoteSet }) {
       says: "how to read the field on each card",
       andSays: null },
     { id: "basis-note", body: notes.basis ?? null, tone: "text-ink-low",
-      head: "cup · how its clubs are rated",
+      head: "how clubs are rated",
       says: "how this cup's clubs are rated",
       andSays: "how its clubs are rated" },
   ] as const).filter(
@@ -3002,8 +2960,7 @@ export function LeagueColumn({
   const baseNotes = columnNotes(slug, rows, field, meta?.reg_time_note);
   const notes: ColumnNoteSet = tabParity && meta?.kind === "cup"
     ? { ...baseNotes,
-        basis: "A knockout tournament with no table of its own. Every club is"
-          + " rated on its domestic league's table instead: "
+        basis: "Every club is rated on its domestic league's table: "
           + (meta.rated_on ?? []).map(leagueLabel).join(" + ") + "." }
     : baseNotes;
   /* A BELOW-FLOOR VERDICT THAT HOLDS FOR EVERY SIDE IN THE COLUMN IS SAID
@@ -3341,9 +3298,9 @@ export function LeagueColumn({
               ? "finished"
               : nothingAhead && boardSilent ? "unasked" : "upcoming"}
             title={nothingAhead && finished.known && finished.n > 0
-              ? `nothing upcoming in this column, and ${finished.n} match${finished.n === 1 ? "" : "es"} that already finished — they are under the dashed divider below`
+              ? `nothing upcoming; ${finished.n} finished below`
               : nothingAhead && boardSilent
-              ? "the board payload declared no column for this competition, so it ranked none of its fixtures — this is the absence of a ranking, not a count of zero matches"
+              ? "the board does not rank this competition; matches may exist"
               : undefined}
             className="font-mono text-[10px] uppercase tracking-[0.14em] tabular-nums text-ink-faint">
             {columnCountLabel(rows.length, finished, boardSilent)}
@@ -3377,7 +3334,7 @@ export function LeagueColumn({
               nobody measured. */}
           {boardSilent && !placeholder && (
             <span data-testid="col-no-board-entry"
-              title="The board payload carried no entry for this competition at all — no season basis, no rating table, and so no ranking of its fixtures. That is the board saying NOTHING about it, which is not the same as the board measuring none."
+              title="The board does not rank this competition."
               className="rounded border border-line-strong px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-low">
               no board entry
             </span>
@@ -3397,8 +3354,8 @@ export function LeagueColumn({
                 "data-season-clubs": String(span.clubs),
               } : {})}
               title={span
-                ? `only ${seasonSpanLabel(span)} of this table is THIS season, across ${span.clubs} club ratings in this column — which is WHY it is rated on last season's final table.${meta.min_current_gp != null ? ` The floor is ${meta.min_current_gp} GP.` : " This column states no games-played floor."}`
-                : `rated on last season's final table${meta.min_current_gp != null ? ` — min ${meta.min_current_gp} GP this season` : ", with no games-played floor stated"}`}
+                ? `only ${seasonSpanLabel(span)} of this table is THIS season (${span.clubs} clubs), so it uses last season's final table.${meta.min_current_gp != null ? ` Minimum ${meta.min_current_gp} GP.` : ""}`
+                : `rated on last season's final table${meta.min_current_gp != null ? ` (min ${meta.min_current_gp} GP this season)` : ""}`}
               className="rounded border border-warn/40 bg-warn/5 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-warn">
               prior szn{span ? ` · ${seasonSpanLabel(span)} this szn` : ""}
             </span>
@@ -3411,8 +3368,8 @@ export function LeagueColumn({
                 "data-season-clubs": String(span.clubs),
               } : {})}
               title={span
-                ? `${seasonSpanLabel(span)} of this table is THIS season, across ${span.clubs} club ratings in this column — the rest is last season's final table, blended on k=${meta.blend_k ?? SEASON_BLEND_K}.${meta.min_current_gp != null ? ` Every club here has at least ${meta.min_current_gp} games played.` : " This column states no games-played floor."}`
-                : "rated on this season's table — every club has enough games played"}
+                ? `${seasonSpanLabel(span)} of this table is THIS season (${span.clubs} clubs); the rest is last season's, blended on k=${meta.blend_k ?? SEASON_BLEND_K}.${meta.min_current_gp != null ? ` Minimum ${meta.min_current_gp} GP.` : ""}`
+                : "rated on this season's table"}
               className="rounded border border-accent/40 bg-accent/5 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-accent">
               {span ? `${seasonSpanLabel(span)} ` : ""}this szn
               {/* THE FLOOR, OR THE FACT THAT THE COLUMN DID NOT STATE
@@ -3440,14 +3397,14 @@ export function LeagueColumn({
           )}
           {quietFloor.length > 0 && (
             <span data-testid="col-floor" data-axes={quietFloor.join(",")}
-              title={boardFloorNote ?? "below the placeability floor on these axes for every team in this column"}
+              title={boardFloorNote ?? "too little evidence on these for every team here"}
               className="rounded border border-line-strong px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-low">
               {quietFloor.join("/")} †
             </span>
           )}
           {meta?.kind === "cup" && !tabParity && (
             <span data-testid="col-cup"
-              title="a knockout tournament with no table of its own — every club is rated on its domestic league's table instead"
+              title="every club is rated on its domestic league's table"
               className="rounded border border-line-strong px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-low">
               cup · rated on{" "}
               {(meta.rated_on ?? []).map(leagueLabel).join(" + ")}
@@ -3477,7 +3434,7 @@ export function LeagueColumn({
                  fixed, and not one a renderer gets to make on its own.
                  The mismatch is now visible, which is what makes it
                  possible to decide. */
-              title={`Nearly every fixture in this column pairs two different domestic leagues, and the board refuses to subtract one league's table from another's — 2.0 ppg in one league is not 2.0 ppg in another. What survives a change of scale is the tier, and ${ownSort.mode} is derived from each row's WITHIN-LEAGUE tier gaps. Note that a card showing the competition's own field ranks draws its trio from the FIELD's gaps instead, which are a different measurement on a different population — so on those rows the number you see is not the number this column ordered on. Choose any sort above and this column follows the board like the others.`}
+              title={`Most pairs here come from different leagues, so this column sorts on ${ownSort.mode}, from each club's tier WITHIN its league. Cards may show FIELD tiers, which can differ. Pick a sort above to change it.`}
               className="rounded border border-line-strong px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-low">
               sorted on {ownSort.mode} · this column
             </span>
@@ -3508,8 +3465,8 @@ export function LeagueColumn({
               {leagueLabel(slug)} could not be read — {failureSentence(colFailure)}.
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-low">
-              This league could not be rated and contributes no fixtures.
-              The failure costs this column, not the board.
+              This league could not be rated, so its matches are not shown. The
+              other columns are fine.
             </p>
           </div>
         )}
@@ -3530,9 +3487,7 @@ export function LeagueColumn({
               ))}
             </ul>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-low">
-              Clubs rated in those leagues have no table to stand on, so
-              their fixtures are refused by name below rather than rated on
-              a guess. This costs those clubs, not the column.
+              Matches of clubs from those leagues are refused below.
             </p>
           </div>
         )}
@@ -3540,8 +3495,7 @@ export function LeagueColumn({
           <p data-testid="col-kalshi-error"
             className="mt-2 font-mono text-[11px] leading-relaxed text-warn">
             Kalshi prices could not be read — {failureSentence(kalshiFailure)}.
-            Prices are annotation here, so every fixture below is still
-            ranked and listed.
+            The ranking does not need them.
           </p>
         )}
 
@@ -3716,9 +3670,7 @@ export function LeagueColumn({
                   moment the competition left BOARD_COLUMNS. */}
               <p className="text-sm text-ink-mid">
                 {boardSilent
-                  ? `The board carries no column for ${leagueLabel(slug)},`
-                    + " so it ranked none of its fixtures. This is not a"
-                    + " count of them."
+                  ? `The board does not rank ${leagueLabel(slug)}. Matches may exist.`
                   : `No ${leagueLabel(slug)} fixtures in the next ${days} `
                     + `day${days === 1 ? "" : "s"}.`}
               </p>
@@ -3739,12 +3691,7 @@ export function LeagueColumn({
                     {finished.n} finished in the last {review.back}{" "}
                     day{review.back === 1 ? "" : "s"}
                   </span>
-                  , directly below
-                  {boardSilent
-                    ? " — and that is the whole of what the board has to"
-                      + " say here, because it carries no column for this"
-                      + " competition at all."
-                    : "."}
+                  , directly below.
                 </p>
               )}
             </div>
@@ -3765,10 +3712,8 @@ export function LeagueColumn({
               outside the board's window. Saying WHICH matters — a missing
               kickoff is a gap in the feed, and neither is "we hid it". */}
           <p className="mt-1.5 font-mono text-[10px] leading-relaxed text-ink-low">
-            no kickoff on the payload, or a kickoff outside the next{" "}
-            {days} day{days === 1 ? "" : "s"} — so there is no matchday
-            band to draw these in. Every other refused fixture is on its
-            own date above.
+            no kickoff time, or later than the next{" "}
+            {days} day{days === 1 ? "" : "s"}
           </p>
           {/* Undated refusals lay across the same tracks the matchdays
               use when the board is dense — a block of them stacked full

@@ -110,7 +110,7 @@ test("every card on every recorded board opens a page that exists, or says it ha
         if (s.href) hrefs.set(s.href, b.name);
         else {
           unlinked += 1;
-          expect(s.unlinked).toMatch(/^no match page exists for .+ fixtures yet/);
+          expect(s.unlinked).toMatch(/^no match page for .+ yet/);
         }
       }
       await ctx.close();

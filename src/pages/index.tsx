@@ -50,7 +50,7 @@ import LandingIndex from "../components/landing/LandingIndex";
 import MatchClock from "../components/landing/MatchClock";
 import s from "../components/landing/landing.module.css";
 import { useRise } from "../components/landing/useRise";
-import { useSiteStats } from "../lib/siteStats";
+import { bakedNote, useSiteStats } from "../lib/siteStats";
 import { useMediaQuery, useMotionGate, useReducedMotion } from "../lib/useScrollScene";
 
 const ARCHIVO_LATIN = new URL(
@@ -175,6 +175,9 @@ export default function Home() {
                 </div>
               ))}
             </dl>
+            {/* the line keeps its height when it has nothing to say, so a
+                live answer moves nothing below it */}
+            <p className={s.figuresNote} data-testid="figures-counted">{bakedNote(figures)}</p>
             <ol className={s.findings}>
               <li data-rise>
                 <span className={s.findTag}>better than the old method</span>

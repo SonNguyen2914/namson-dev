@@ -857,7 +857,7 @@ export function edgeBucketWords(k: string): string {
 /** A sub-block's status, in words (the backend's codes). */
 export const BLOCK_STATUS_WORDS: Record<string, string> = {
   not_recorded: NOT_RECORDED, not_used: "not used", not_applicable: "not applicable",
-  absent: "absent", truncated: "truncated — the inputs were too large to keep",
+  absent: "absent", truncated: "truncated: too large to keep",
 };
 export const blockWords = (s: string | null): string =>
   s === null ? NOT_RECORDED : BLOCK_STATUS_WORDS[s] ?? s.replace(/_/g, " ");
@@ -922,7 +922,7 @@ export const sourceWords = (s: string | null): string =>
 // ------------------------------------------------- the cells of a row
 
 /** The result cell, from outcome.status alone: "YES · won", "unsettled",
- *  "not filled", "unknown — a fill could not be read". */
+ *  "not filled", "unknown: a fill could not be read". */
 export function resultWords(r: LedgerRow): string {
   const o = r.outcome;
   const R = o.result ? o.result.toUpperCase() : null;
@@ -930,7 +930,7 @@ export function resultWords(r: LedgerRow): string {
     case "won": case "lost": return `${R ?? "?"} · ${o.status}`;
     case "unsettled": return "unsettled";
     case "not_filled": return R ? `not filled · settled ${R}` : "not filled";
-    case "unknown": return "unknown — a fill could not be read";
+    case "unknown": return "unknown: a fill could not be read";
     default: return NOT_RECORDED;
   }
 }
@@ -1016,7 +1016,7 @@ export function modelWords(m: ModelGround | null): string {
     return `absent — ${m.why_absent ?? "why not recorded"}`;
   }
   if (m.status !== "recorded") {
-    return m.status === "not_used" ? "not used — the bookmakers alone priced it"
+    return m.status === "not_used" ? "not used; bookmakers only"
       : blockWords(m.status);
   }
   const run = [m.model, m.run_type, m.run_id === null || m.run_id === undefined

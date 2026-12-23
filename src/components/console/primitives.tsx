@@ -296,10 +296,10 @@ export function Metric({ label, value, sub, tone = "text-ink-hi", size = "md", t
 }
 
 const CLASS_WORDS: Record<string, [string, string]> = {
-  account: ["ACCT", "Account-wide: Kalshi's figure for the whole account, Son's manual trades included"],
-  agent: ["AGENT", "The trading agent's own bookkeeping — what the halts measure"],
+  account: ["ACCT", "Kalshi's figure for the whole account, manual trades included"],
+  agent: ["AGENT", "The trader's own books, what the halts measure"],
   learning: ["LEARN", "A learning signal: experimental, unproven"],
-  config: ["CFG", "Configuration on the backend service"],
+  config: ["CFG", "Backend setting"],
 };
 export function ClassTag({ cls }: { cls: keyof typeof CLASS_WORDS }) {
   const [w, t] = CLASS_WORDS[cls];
@@ -445,7 +445,7 @@ export function Freshness({ at, now, cadenceMs, failed, testid, label }: {
     <span data-testid={testid} data-stale={stale || undefined}
       className={`tc-num inline-flex items-center gap-1.5 whitespace-nowrap text-[11.5px] ${
         failed ? "text-neg" : stale ? "text-warn" : "text-ink-low"}`}
-      title={`read ${clockTime(at)} · refreshed every ${cadenceMs / 1000} s`}>
+      title={`read ${clockTime(at)} · every ${cadenceMs / 1000} s`}>
       <Dot state={state} />
       {label ? `${label} · ` : ""}
       {failed ? `read failed · ${ago(age)} old`

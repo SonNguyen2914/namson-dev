@@ -8,7 +8,8 @@
 import type { ReactNode } from "react";
 import {
   BADGES, DRAWDOWN_FIRST, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, type AttentionItem, type Severity,
-  drawdownMissing, holdInForce, killObeyed, killUnread, tickSummary,
+  drawdownMissing, holdInForce, killObeyed, killRereads, KILL_REREAD_WORDS, killUnread, pendingWords, rearmTokenWords, tickSummary,
+  WAITS_FOR_RESULTS, waitsForResults,
 } from "../../lib/consoleModel";
 import { compLabel, isObj, liveTotals, num, str } from "../../lib/tradingConsole";
 import { TradingKillLift } from "../TradingKillLift";
@@ -68,16 +69,10 @@ export function StopHowTo({ idp = "" }: { idp?: string }) {
       How to stop
       <Info label="how to stop it" testid={`${idp}ops-stop-info`}>
         <span className="block">
-          Set <code className="font-mono text-ink-hi">TRADING_KILL=true</code> on the Railway backend service (the
-          next tick places nothing), or delete the agent&apos;s Kalshi API key.
+          Set <code className="font-mono text-ink-hi">TRADING_KILL=true</code> on Railway (the next tick places nothing), or delete the agent&apos;s Kalshi API key.
         </span>
         <span className="mt-1.5 block text-ink-low">
-          This console places nothing. It changes these things: KILL (an operator kill for a chosen time: every
-          resting agent order cancelled, nothing placed) and HALT (an operator halt: no new buys, protective sells
-          continue), each lifted early by its own lift; which of your positions the trader may manage (a take-back
-          also cancels the trader&apos;s own resting orders on that market, on its next tick); and the careful
-          strategy&apos;s per-competition switch (off = paper only for that strategy; it does NOT stop Picker or signal
-          bets: use HALT or KILL for those). It cannot lift TRADING_KILL on Railway.
+          This console places nothing. KILL cancels every resting trader order and places nothing, no protective sells either. HALT stops new buys; protective sells continue (withdrawn too if the halt cannot be saved). Each has its own lift. A take-back also cancels the trader&apos;s resting orders on that market. The careful strategy&apos;s switches do NOT stop Picker or signal bets: use HALT or KILL. Nothing here lifts TRADING_KILL on Railway.
         </span>
       </Info>
     </span>
@@ -88,8 +83,8 @@ export function StopHowTo({ idp = "" }: { idp?: string }) {
  *  (consoleModel.safetyTriggers) — otherwise its states are the rail's
  *  pills and its controls the rail's Controls menu. `triggers` says why
  *  it is open, in a word or two each. */
-export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, emergency, onKillLift }: {
-  d: Obj; /** this device's clock */ now: number; /** the backend's */ srv: number;
+export function SafetyPanel({ d, srv, unread, token, bumpStatus, triggers, emergency, onKillLift }: {
+  d: Obj; /** the backend's clock */ srv: number;
   /** the last good status read is over 45 s old */ unread: boolean; token: string; bumpStatus: () => void; triggers: string[]; emergency: EmergencyMemory;
   onKillLift: (o: Outcome) => void;
 }) {
@@ -99,11 +94,14 @@ export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, 
   const day = obj(d.trading_day);
   const ip = obj(d.in_play_trading);
   const opHalt = operatorHalt(d, srv).active;
-  const stopped = killed || halted;
+  // set, and not read again by this app yet: as loud as a kill
+  const rereads = killRereads(d, srv);
+  const stopped = killed || rereads || halted;
   // an old read's kill or halt may have ended since: said, and not in red
   const loud = stopped && !unread;
   const old = unread ? " (old)" : "";
   const hold = d.paper_only === true ? null : holdInForce(d, srv);
+  const killWaits = killed ? pendingWords(d, "kill") : null;
   const waiting = killed && !killUnread(d) && !killObeyed(d);
   return (
     <section data-testid="ops-safety" data-focus="safety" aria-labelledby="safety-h"
@@ -126,28 +124,32 @@ export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, 
       <div id="safety-body">
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 px-4 py-2.5 lg:grid-cols-6">
         <SafetyCell testid="safety-trading" label="Real trading"
-          value={unread ? "Not confirmed" : waiting ? (d.enabled === false ? "Kill set, trading off" : "Kill set, waiting")
+          value={unread ? "Not confirmed" : rereads ? "Kill set, being read" : waiting ? (d.enabled === false ? "Kill set, trading off" : "Kill set, waiting")
             : stopped ? "Blocked" : opHalt ? "Buys halted" : d.enabled === true ? (d.paper_only === true ? "Paper only" : hold ? (hold.code === "locked_by_another_process" ? "Other copy may be trading" : "On, not trading") : "Enabled")
             : d.enabled === false ? "Disabled" : "Not stated"}
           state={unread ? "warn" : stopped || opHalt ? "bad" : d.enabled === false || d.paper_only === true || hold ? "warn" : d.enabled === true ? "info" : "warn"}
-          sub={unread ? "The status has not been read for over 45 seconds: a kill or a halt below may have ended since."
+          sub={unread ? "No status for over 45 seconds: a kill or halt below may have ended."
+            : rereads ? KILL_REREAD_WORDS
             : waiting ? (d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS)
             : stopped ? `${killed ? "the kill" : "a loss halt"} holds; TRADING_ENABLED is ${d.enabled === true ? "on" : "off"}`
             : d.paper_only === true ? (str(d.mode_banner) ?? "no real orders are sent")
-            : d.enabled === false ? "TRADING_ENABLED is not true: cancel-first pass only" : "TRADING_ENABLED"} />
+            : d.enabled === false ? "TRADING_ENABLED is not true: it only cancels orders" : "TRADING_ENABLED"} />
         <SafetyCell testid="safety-kill" label="Kill switch"
-          value={`${killUnread(d) ? "Could not be read" : killed ? "ACTIVE" : d.kill === false ? "Off" : "Not stated"}${old}`}
-          state={killed ? (unread ? "warn" : "bad") : d.kill === false ? "info" : "warn"}
-          inline={killUnread(d) ? KILL_UNREAD_WORDS : killed && (waiting || (typeof d.kill_until === "string" && d.kill_until !== "")) ? <>
+          value={`${killUnread(d) ? "Could not be read" : killed ? "ACTIVE" : rereads ? "Set, being read" : d.kill === false ? "Off" : "Not stated"}${old}`}
+          state={killed || rereads ? (unread ? "warn" : "bad") : d.kill === false ? "info" : "warn"}
+          inline={killUnread(d) ? KILL_UNREAD_WORDS : rereads ? <>until {when(d.kill_until, true)}</> : killed && (waiting || killWaits || (typeof d.kill_until === "string" && d.kill_until !== "")) ? <>
             {typeof d.kill_until === "string" && d.kill_until !== "" ? <>until {when(d.kill_until, true)}</> : null}
+            {killWaits && <span data-testid="kill-pending" className="block text-warn">{killWaits}</span>}
             {waiting && <span data-testid="kill-waiting" className="block text-warn">{d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS}</span>}
           </> : undefined}
-          sub={killed ? "Source not stated by the status route — TRADING_KILL or an operator kill."
+          sub={killed ? "TRADING_KILL or an operator kill; the source is not stated."
             : "TRADING_KILL or an operator kill"} />
         <SafetyCell testid="safety-halt" label="Loss halt"
           value={`${halted ? (str(halt?.reason) ?? "ACTIVE").replace(/_/g, " ") : halt?.active === false ? "None" : "Not stated"}${old}`}
           state={halted ? (unread ? "warn" : "bad") : halt?.active === false ? "info" : "warn"}
-          inline={halted ? <>since {when(halt?.since)}{halt?.reason === "drawdown_halt" ? <span className="block">{DRAWDOWN_FIRST}.</span> : null}</> : undefined}
+          inline={halted ? <>since {when(halt?.since)}{halt?.reason === "drawdown_halt" ? <span className="block">{DRAWDOWN_FIRST}.</span> : null}
+            {rearmTokenWords(d) && <span data-testid="halt-token" className="block text-warn">{rearmTokenWords(d)}</span>}</>
+            : waitsForResults(d) ? <span data-testid="halt-waits" className="text-warn">{WAITS_FOR_RESULTS}</span> : undefined}
           sub={halted ? <>re-arm: {str(halt?.rearm) ?? "not sent"}</> : "daily loss or drawdown"} />
         <SafetyCell testid="safety-env" label="Environment" value={(str(d.env) ?? "not stated").toUpperCase()}
           state="info" sub={<>strategy <Tech>{str(d.strategy) ?? DASH}</Tech></>} />
@@ -159,10 +161,10 @@ export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, 
           sub={day ? <>{str(day.tz) ?? "zone not sent"}{day.valid === false ? " (zone unreadable: UTC)" : ""} · ends {when(day.ends_at)}</> : undefined} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-tc-line px-4 py-2">
-        <EmergencyControls d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} unread={unread} />
+        <EmergencyControls d={d} token={token} onDone={bumpStatus} now={srv} memory={emergency} unread={unread} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-tc-line px-4 py-2">
-        <TradingKillLift token={token} onDone={onKillLift} active={killed} memory={emergency.lift} />
+        <TradingKillLift token={token} onDone={onKillLift} active={killed || rereads} memory={emergency.lift} />
         <StopHowTo />
       </div>
       </div>
@@ -178,7 +180,7 @@ function DailyBudget({ d }: { d: Obj }) {
     return (
       <div data-testid="careful-budget-absent">
         <Label>Daily budget</Label>
-        <p className="mt-1 text-[12px] text-ink-low" title="this backend sends no daily budget">not served yet</p>
+        <p className="mt-1 text-[12px] text-ink-low" title="not sent">not served yet</p>
       </div>
     );
   }
@@ -199,7 +201,7 @@ function DailyBudget({ d }: { d: Obj }) {
           <span className="tc-num block">remaining <span className="text-ink-hi">{usd(b.remaining)}</span>
           {" · "}realised (net) {usd(b.realised)} · open {usd(b.open_positions)} · resting {usd(b.resting_orders)}</span>
           <span className="block">
-            Every new order must fit with its own worst case · day {str(b.trading_day) ?? DASH} {str(b.trading_day_tz) ?? ""}
+            Each new order must fit at its worst case · day {str(b.trading_day) ?? DASH} {str(b.trading_day_tz) ?? ""}
             {(numOf(b.refused_today) ?? 0) > 0 ? ` · ${count(b.refused_today)} refused today` : ""}
           </span>
         </>} />
@@ -220,7 +222,7 @@ function KickoffHours({ d }: { d: Obj }) {
   return (
     <div>
       <RiskBar label="Busiest kickoff hour" cls="agent" used={worst ? worst[1] : 0} limit={usage.hour_max} gainAware={false}
-        sub={worst ? `Kickoff ${when(worst[0])} · per-hour cap (CAREFUL_HOUR_MAX) ${usd(usage.hour_max)} per kickoff hour.` : "Nothing at risk in any kickoff hour."} />
+        sub={worst ? `Kickoff ${when(worst[0])} · cap ${usd(usage.hour_max)} per kickoff hour.` : "Nothing at risk in any kickoff hour."} />
       {hours.length > 0 && (
         <ul data-testid="careful-hours" className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11.5px]">
           {hours.map(([h, v]) => (
@@ -257,8 +259,8 @@ function AtRiskMeter({ d }: { d: Obj }) {
         <RiskBar label="At risk (account-wide)" cls="account" used={d.total_at_risk} limit={d.total_limit}
           gainAware={false}
           sub={d.cap_basis === "account_fail_closed"
-            ? "The trader's own share could not be read, so the caps count the whole account (fail closed): every position and order, manual trades included."
-            : "Worst-case exposure of the whole account, manual trades included (this backend sends no trader-only figure)."} />
+            ? "The trader's share could not be read, so the caps count the whole account, manual trades included."
+            : "Worst case for the whole account, manual trades included."} />
       </div>
     );
   }
@@ -266,7 +268,7 @@ function AtRiskMeter({ d }: { d: Obj }) {
     <div data-testid="meter-risk" data-basis="agent">
       <RiskBar label="Trader at risk" cls="agent" used={d.agent_at_risk} limit={d.agent_limit}
         gainAware={false}
-        sub="Worst-case exposure of the trader's own positions and orders, against its own cap. Manual trades are not counted here; a separate account-wide cash guard keeps the whole account, manual trades included, within its cash." />
+        sub="Worst case of the trader's own positions and orders. Manual trades count only against the cash guard." />
       <div data-testid="meter-risk-account" className="tc-num mt-1 text-[11.5px] leading-snug text-ink-low">
         Account <span className="text-ink-mid">{usd(d.total_at_risk)}</span>
         {" · "}cash guard <span className="text-ink-mid">{usd(d.cash_limit)}</span>
@@ -318,37 +320,37 @@ export function CapitalPanel({ d, now, srv, stale, statusAt }: { d: Obj; now: nu
       {old && (
         <p data-testid="money-old" className="mb-3 text-[12px] leading-snug text-warn">
           ◆ Read {when(d.account_read_at)}. {lastDay ? "The day's loss and budget are that day's, not today's. " : ""}
-          All of this updates when the trader next reads the account.
+          Updates at the next account read.
         </p>
       )}
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
         <Metric size="lg" label="Cash" cls="account" value={usd(d.balance)}
           sub={`Read ${when(d.account_read_at)}`} />
         <Metric size="lg" label="Equity" cls="account" value={usd(d.marked_equity)}
-          sub={`Marked equity · bankroll cap ${usd(d.bankroll_cap)}`} />
+          sub={`bankroll cap ${usd(d.bankroll_cap)}`} />
         <Metric size="lg" label="Agent P&L" cls="agent" value={usd(pnl.agent_total, true)}
           tone={pnlTone(pnl.agent_total)} sub={<>Since start <span className={`tc-num ${pnlTone(pnl.agent_since_start)}`}>{usd(pnl.agent_since_start, true)}</span></>} />
         <Metric size="lg" label={lastDay ? "Last measured day" : "Today"} cls="agent" testid="cap-today"
           value={dayUsed === null ? DASH : usd(-dayUsed, true)} tone={dayUsed === null ? "text-ink-hi" : pnlTone(-dayUsed)}
-          sub="The day's loss as the daily halt measures it (halt measure), signed as a result." />
+          sub="As the daily loss halt measures it." />
       </div>
       <div className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-2.5 border-t border-tc-line pt-2.5 md:grid-cols-4">
         <Metric size="sm" label="Realized" cls="account" value={usd(pnl.realized_total, true)}
-          sub="Realized on open markets — Kalshi's figure, manual trades included." />
+          sub="Open markets, Kalshi's figure, manual trades included." />
         <Metric size="sm" label="In play" cls="agent" value={usd(play.cost)}
           sub={`At cost · ${count(play.positions)} positions · live ${usd(play.live_mark_total)}`} />
         <Metric size="sm" label="Open orders" value={`${count(d.open_agent_orders)} agent · ${count(d.open_other_orders)} manual`}
           sub={`${count(d.placed_today)} placed · ${count(d.fills_today)} fills today`} />
-        <Metric size="sm" label="Risk read" value={when(d.risk_at ?? d.account_at, true)} sub="The tick that measured the limits." />
+        <Metric size="sm" label="Risk read" value={when(d.risk_at ?? d.account_at, true)} sub="When the limits were measured." />
       </div>
       <div className="mt-3 grid gap-x-8 gap-y-3 border-t border-tc-line pt-2.5 md:grid-cols-2">
         <AtRiskMeter d={d} />
         <DailyBudget d={d} />
         <RiskBar testid="meter-daily" label="Daily loss" cls="agent" used={daily.used} limit={daily.limit}
-          sub="The daily loss halt: halts trading for the day at the limit." />
+          sub="Trading halts for the day at the limit." />
         <RiskBar testid="meter-drawdown" label="Drawdown" cls="agent" used={dd.used} limit={dd.limit}
-          flag={drawdownMissing(d) ? <span className="text-warn">◆ not measured: this is not zero</span> : undefined}
-          sub="Halts until TRADING_REARM_TOKEN changes." />
+          flag={drawdownMissing(d) ? <span className="text-warn">◆ not measured, not zero</span> : undefined}
+          sub="Halts until TRADING_REARM_TOKEN is set to a value never used before." />
         <KickoffHours d={d} />
       </div>
     </Panel>
@@ -424,8 +426,7 @@ export function AttentionPanel({ items, go }: {
         <p data-testid="attention-none" className="flex items-center gap-1.5 px-3 py-2.5 text-[12.5px] text-ink-low">
           All clear
           <Info label="what was checked">
-            Checked: kill, halt, trading switch, ticks, feed, cool-downs, catalogue, settlement and fill reads,
-            hand-over, careful data errors, and every read this console makes.
+            Kill, halt, trading switch, ticks, feed, cool-downs, catalogue, settlements, fills, hand-overs, data errors and this console&apos;s reads.
           </Info>
         </p>
       ) : (
@@ -490,23 +491,23 @@ export function LatestTick({ d, reads, now, srv, go }: {
         className="text-[12px] text-ink-mid outline-none hover:text-ink-hi focus-visible:ring-2 focus-visible:ring-accent">Candidates →</a>}>
       <div className="space-y-3">
         <div>
-          <SubHead info="The catalogue, as the tick read it.">Coverage</SubHead>
+          <SubHead >Coverage</SubHead>
           {u ? (
             <Funnel steps={[
               { label: "known", n: num(u.known) }, { label: "in scope", n: num(u.in_scope) },
               { label: "priced", n: num(u.priced) }, { label: "eligible", n: num(u.eligible) }]} />
-          ) : <InfoNote>no coverage block on record</InfoNote>}
+          ) : <InfoNote>no coverage on record</InfoNote>}
         </div>
         <div>
           <SubHead right={c ? <Freshness at={reads.candidates.last!.at} now={now} cadenceMs={reads.candidates.cadenceMs} /> : undefined}>Decisions</SubHead>
-          {r.kind === "unavailable" ? <InfoNote>Candidates not on this backend</InfoNote>
+          {r.kind === "unavailable" ? <InfoNote>Candidates not available</InfoNote>
             : r.kind === "error" || r.kind === "refused" ? <InfoNote tone="warn">◆ candidates read failed</InfoNote>
               : !c ? <InfoNote>reading…</InfoNote> : (
                 <>
                   <Funnel steps={[
-                    { label: "considered", n: t.considered, title: "markets the tick considered" },
-                    { label: "decided", n: c.decided, title: "markets a strategy decided on" },
-                    { label: "in snapshot", n: t.shown, title: "rows in the bounded snapshot" },
+                    { label: "considered", n: t.considered, title: "markets considered" },
+                    { label: "decided", n: c.decided, title: "markets decided on" },
+                    { label: "in snapshot", n: t.shown, title: "rows kept" },
                     { label: "placed", n: t.placed }]} />
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {Object.entries(t.byBadge).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
@@ -523,7 +524,7 @@ export function LatestTick({ d, reads, now, srv, go }: {
         </div>
         {ct && (
           <div>
-            <SubHead info="The careful strategy's gate on the newest tick.">Careful gate</SubHead>
+            <SubHead info="Careful strategy, newest tick.">Careful gate</SubHead>
             <Funnel steps={[
               { label: "candidates", n: num(ct.candidates) }, { label: "qualifying", n: num(ct.qualifying) },
               { label: "funded", n: num(ct.funded) }, { label: "paper rows", n: num(ct.paper_rows) }]} />
@@ -532,8 +533,8 @@ export function LatestTick({ d, reads, now, srv, go }: {
               <span className={(num(ct.data_errors) ?? 0) > 0 ? "text-warn" : "text-ink-hi"}>{(num(ct.data_errors) ?? 0) > 0 ? "◆ " : ""}{count(ct.data_errors)}</span>
               {d.paper_only === true ? <span className="text-warn"> · PAPER ONLY</span> : ""}</span>
               <Info label="data errors">
-                Edges above the ceiling: probable data errors, never bet.
-                {d.paper_only === true ? " Paper only: nothing real is sent." : ""}
+                Probable data errors, never bet.
+                {d.paper_only === true ? " No real orders." : ""}
               </Info>
             </p>
           </div>
@@ -564,10 +565,10 @@ export function BookSnapshot({ reads, now, go }: {
       meta={book ? <Freshness at={src.last!.at} now={now} cadenceMs={src.cadenceMs} failed={src.read.kind === "error"} /> : undefined}
       actions={<a href={hrefOf("portfolio")} onClick={(e) => { e.preventDefault(); go("portfolio"); }}
         className="text-[12px] text-ink-mid outline-none hover:text-ink-hi focus-visible:ring-2 focus-visible:ring-accent">Portfolio →</a>}>
-      {src.read.kind === "unavailable" ? <InfoNote>Book not on this backend</InfoNote>
-        : src.read.kind === "error" && !book ? <ErrorNote tone="warn">Could not read account positions (HTTP {src.read.status}) — {src.read.detail}</ErrorNote>
-          : src.read.kind === "refused" ? <ErrorNote>token rejected — the backend refused the book read</ErrorNote>
-            : !book ? <InfoNote>reading the book…</InfoNote> : accountUnread(book) ? <AccountRead book={book} ms={0} /> : (
+      {src.read.kind === "unavailable" ? <InfoNote>Book not available</InfoNote>
+        : src.read.kind === "error" && !book ? <ErrorNote tone="warn">Positions not read (HTTP {src.read.status}) — {src.read.detail}</ErrorNote>
+          : src.read.kind === "refused" ? <ErrorNote>token rejected</ErrorNote>
+            : !book ? <InfoNote>reading…</InfoNote> : accountUnread(book) ? <AccountRead book={book} ms={0} /> : (
               <>
                 <AccountRead book={book} ms={serverNow(book.generated_at, src.last!.at, now)} />
                 <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
@@ -579,7 +580,7 @@ export function BookSnapshot({ reads, now, go }: {
                     sub={live ? `${live.marked} of ${book.positions.length} with a live mark` : undefined} />
                   <Metric size="md" label="Unrealised" value={live ? bookPl(live.unrealised) : DASH}
                     tone={live ? plTone(live.unrealised).replace("text-ink-mid", "text-ink-hi") : "text-ink-hi"}
-                    sub="Display only — the halts count in-play at cost." />
+                    sub="Display only; the halts count in-play at cost." />
                 </div>
                 {book.positions.length === 0 ? (
                   <div className="mt-2.5"><EmptyNote>No open positions{book.totals.notListedPositions > 0 ? " on tracked markets" : ""}</EmptyNote></div>
@@ -623,7 +624,7 @@ export function BookSnapshot({ reads, now, go }: {
                 {book.pending && book.pending.filter((q) => q.status === "queued").length > 0 && (
                   <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-ink-mid">
                     {book.pending.filter((q) => q.status === "queued").length} hand-over(s) queued
-                    <Info label="queued hand-overs">They hand over at the next live price.</Info>
+                    <Info label="queued hand-overs">At the next live price.</Info>
                   </p>
                 )}
               </>
@@ -652,14 +653,14 @@ export function PerformanceSnapshot({ reads, now, go, limit }: {
   ) : sum(readItem("ledger", src.read) ?? plain(l ? "summary not sent" : "reading…"));
   return (
     <Panel testid="ops-perf-snapshot" title="Performance" cid="performance" summary={summary}
-      info="The trader's own orders and handed-over contracts only. A small sample: no figure here is evidence of an edge."
+      info="The trader's orders and handed-over contracts only. A small sample, not evidence of an edge."
       meta={<>{l ? <Freshness at={src.last!.at} now={now} cadenceMs={src.cadenceMs} /> : null}{filtered ? <span className="text-warn"> · ◆ filtered</span> : null}</>}
       actions={<a href={hrefOf("performance")} onClick={(e) => { e.preventDefault(); go("performance"); }}
         className="text-[12px] text-ink-mid outline-none hover:text-ink-hi focus-visible:ring-2 focus-visible:ring-accent">Performance →</a>}>
-      {src.read.kind === "unavailable" ? <InfoNote>Ledger not on this backend</InfoNote>
-        : !l ? (src.read.kind === "error" ? <ErrorNote tone="warn">Could not read the ledger (HTTP {src.read.status}) — {src.read.detail}</ErrorNote>
-          : <InfoNote>reading the ledger…</InfoNote>)
-          : !t ? <InfoNote>the ledger summary was not sent</InfoNote> : (
+      {src.read.kind === "unavailable" ? <InfoNote>Ledger not available</InfoNote>
+        : !l ? (src.read.kind === "error" ? <ErrorNote tone="warn">Ledger not read (HTTP {src.read.status}) — {src.read.detail}</ErrorNote>
+          : <InfoNote>reading…</InfoNote>)
+          : !t ? <InfoNote>summary not sent</InfoNote> : (
             <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
               <div className="grid grid-cols-3 gap-x-4 gap-y-3 self-start">
                 <Metric size="md" label="Settled P&L" cls="agent" value={usd(t.settled_pnl_dollars, true)} tone={pnlTone(t.settled_pnl_dollars)}
@@ -694,7 +695,7 @@ export function Overview({ d, now, srv, unread, token, reads, attention, bumpSta
   return (
     <div className="grid grid-cols-12 gap-3">
       {safety.length > 0 && (
-        <div className="col-span-12"><SafetyPanel d={d} now={now} srv={srv} unread={unread} token={token} bumpStatus={bumpStatus} triggers={safety} emergency={emergency} onKillLift={onKillLift} /></div>
+        <div className="col-span-12"><SafetyPanel d={d} srv={srv} unread={unread} token={token} bumpStatus={bumpStatus} triggers={safety} emergency={emergency} onKillLift={onKillLift} /></div>
       )}
       <div className="col-span-12 xl:col-span-8"><CapitalPanel d={d} now={now} srv={srv} stale={statusStale} statusAt={statusAt} /></div>
       <div className="col-span-12 xl:col-span-4"><AttentionPanel items={attention} go={go} /></div>

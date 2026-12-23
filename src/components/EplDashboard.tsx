@@ -9,7 +9,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // forecast or a fabricated preseason table.
 import Link from "next/link";
 import { useState } from "react";
-import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
+import { failedRead, feedDown, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -62,6 +62,7 @@ export default function EplDashboard() {
   const [today, setToday] = useState<Load<Fixture[]>>({ s: "loading" });
   const [week, setWeek] = useState<Load<Fixture[]>>({ s: "loading" });
   const [tables, setTables] = useState<Load<LeagueTable[]>>({ s: "loading" });
+  const [aged, setAged] = useState<string | null>(null);
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
   // THE ODDS MAP IS A READ, NOT A DEFAULT: `{}` is "no shadow number
@@ -83,8 +84,8 @@ export default function EplDashboard() {
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/epl/standings").then(j)
-      .then((d) => alive && setTables(settle<LeagueTable[]>(d?.tables ?? [])))
-      .catch((e) => alive && setTables(failedRead(e)));
+      .then((d) => { if (!alive) return; setTables(settle<LeagueTable[]>(d?.tables ?? [])); setAged(tableAge(d)); })
+      .catch((e) => { if (!alive) return; setTables(failedRead(e)); setAged(null); });
     get("/api/epl/markets/discovery").then(j)
       .then((d) => alive && setDisco(settle<Discovery>(d)))
       .catch((e) => alive && setDisco(failedRead(e)));
@@ -139,28 +140,28 @@ export default function EplDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
+  const slate = slateHeading(today, [books, odds], allToday, "ESPN live feed");
 
   return (
     <div className="space-y-14">
       <Reveal>
         <section>
-          <Eyebrow className="mb-2" tone="accent">fixtures · live data</Eyebrow>
+          <Eyebrow className="mb-2" tone="accent">fixtures{slate.live}</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">
-            {allToday ? "Today's slate" : "Next matchday"}{" "}
-            <span className="text-sm font-normal text-ink-low">
-              · ESPN live feed, 60s poll
-            </span>
+            {slate.title}
+            {slate.note && (
+              <span className="text-sm font-normal text-ink-low"> {slate.note}</span>
+            )}
           </h2>
           {odds.s === "error" && (
             <Empty>
-              epl shadow-odds read failed — no model number is shown on any
-              fixture below, and that is not the same as no run existing
+              epl shadow odds not read; runs may exist
             </Empty>
           )}
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>{feedDown(today, "premier league fixture", "60s")}</Empty>
+            <Empty>{feedDown(today, "premier league fixture")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no premier league fixtures scheduled</Empty>
           ) : (
@@ -197,34 +198,29 @@ export default function EplDashboard() {
             Raw exchange prices.{" "}
             {modelState === "dark" ? (
               <>
-                epl-2026-v0 is scaffolded but <em>dark</em> — unapproved,
-                structurally refused by the backend — so no model number
-                appears anywhere on this page until it earns approval
-                through prospective evaluation.
+                epl-2026-v0 is <em>dark</em>: not approved, so no model numbers
+                are shown.
               </>
             ) : modelState === "unavailable" ? (
               <>
-                The model&apos;s state could not be read, so this page
-                makes no claim about it either way.
+                The model&apos;s state could not be read.
               </>
             ) : (
               <>
-                Any model number shown beside them is epl-2026-v0 shadow
-                output — observational, never advice.
+                Model numbers are epl-2026-v0 shadow output, never advice.
               </>
             )}{" "}
-            Real-money signals are disabled server-side.
+            This page places no orders.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
+            <Empty>{feedDown(books, "kalshi book")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>
               no open premier league books right now
               {disco.s === "error"
-                ? " — and the series probe failed, so whether kalshi lists "
-                  + "the series at all is unknown here"
+                ? " — not known whether kalshi lists any"
                 : ""}
             </Empty>
           ) : (
@@ -240,7 +236,7 @@ export default function EplDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>{feedDown(week, "premier league schedule", "5 min")}</Empty>
+            <Empty>{feedDown(week, "premier league schedule")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -271,16 +267,19 @@ export default function EplDashboard() {
         <section>
           <Eyebrow className="mb-2" tone="accent">the table</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">Standings</h2>
+          {aged && (
+            <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>
+          )}
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>{feedDown(tables, "premier league standings", "5 min")}</Empty>
+            <Empty>{feedDown(tables, "premier league standings")}</Empty>
           ) : tables.d.length === 0 ? (
             // ESPN serves 20 all-zero rows ranked ALPHABETICALLY before
             // a ball is kicked. Rendering that would crown Bournemouth —
             // the backend withholds the table. It also sends none when its
             // own read came back empty, so this names no reason.
-            <Empty>the standings feed carried no table</Empty>
+            <Empty>no table sent</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6">
               {tables.d.map((t) => <StandingsTable key={t.table} t={t} />)}
@@ -302,25 +301,15 @@ function ModelStatus({ state }: { state: ModelState }) {
   const copy = {
     dark: {
       head: "model status · epl-2026-v0 — dark",
-      body: "The engine is wired end-to-end (fixtures, identity, market "
-        + "discovery, lock machinery) but the model is unapproved and "
-        + "produces no output. Approval is earned through the same "
-        + "evaluation ladder MLS passed, on real results. Until then this "
-        + "hub shows data, never predictions.",
+      body: "The model is not approved, so there are no predictions.",
     },
     approved_no_runs: {
       head: "model status · epl-2026-v0 — approved / no runs",
-      body: "epl-2026-v0 is approved for shadow collection, and no "
-        + "complete run exists yet. This is an empty result, not a "
-        + "withheld one: nothing has been produced to show. Odds appear "
-        + "here as soon as the first sweep completes.",
+      body: "Approved for shadow use; no run has finished yet.",
     },
     unavailable: {
       head: "model status · unavailable",
-      body: "The odds board could not be read, so this page cannot say "
-        + "what state the model is in. That is a FAILURE, not a design "
-        + "decision — absence of odds here means nothing until the read "
-        + "succeeds.",
+      body: "The odds could not be read. This is a FAILURE; odds may exist.",
     },
   }[state];
   return (

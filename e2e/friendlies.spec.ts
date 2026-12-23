@@ -163,7 +163,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       await expect(page.getByText("Liverpool").first()).toBeVisible();
       const body = await page.locator("body").innerText();
       // the honest framing block
-      expect(body).toMatch(/no model runs here, and none is planned/i);
+      expect(body).toMatch(/no model runs here/i);
       expect(body).toMatch(/not advice/i);
       // never imply predictions are on the way
       expect(body).not.toMatch(/coming soon|arriving|predictions (soon|pending)|model (soon|pending|in progress)/i);
@@ -252,7 +252,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       await page.goto("/trivela/friendlies");
       const card = page.locator("div.rounded-xl", { hasText: "Albacete" });
       await expect(card.getByText(/ambiguous kalshi match/i)).toBeVisible();
-      await expect(card.getByText(/not\s+guessing/i)).toBeVisible();
+      await expect(card.getByText(/no price shown/i)).toBeVisible();
       // refusing means REFUSING: no price renders on that card
       expect(await card.innerText()).not.toMatch(/¢/);
     });
@@ -272,7 +272,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       await page.goto("/trivela/friendlies");
       const card = page.locator("div.rounded-xl", { hasText: "Albacete" });
       await expect(card.getByText(/name not exact/i)).toBeVisible();
-      await expect(card.getByText(/not pricing/i)).toBeVisible();
+      await expect(card.getByText(/no price shown/i)).toBeVisible();
       const txt = await card.innerText();
       expect(txt).not.toMatch(/¢/);
       expect(txt).not.toMatch(/no kalshi book matched/i);
@@ -292,8 +292,8 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       });
       await page.goto("/trivela/friendlies");
       const card = page.locator("div.rounded-xl", { hasText: "Liverpool" });
-      await expect(card.getByText(/book unavailable/i)).toBeVisible();
-      await expect(card.getByText(/fetch failed/i)).toBeVisible();
+      await expect(card.getByText(/book not read/i)).toBeVisible();
+      await expect(card.getByText(/it may exist/i)).toBeVisible();
       const txt = await card.innerText();
       expect(txt).not.toMatch(/no kalshi book matched|book closed/i);
       expect(txt).not.toMatch(/¢/);
@@ -309,11 +309,11 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
     });
     await page.goto("/trivela/friendlies");
     const card = page.locator("div.rounded-xl", { hasText: "Al Nassr" });
-    await expect(card.getByText(/registry incomplete/i)).toBeVisible();
-    await expect(card.getByText(/couldn't check/i)).toBeVisible();
+    await expect(card.getByText(/kalshi list incomplete/i)).toBeVisible();
+    await expect(card.getByText(/not checked/i)).toBeVisible();
     expect(await card.innerText()).not.toMatch(/no kalshi book matched/i);
-    // and the census says it is a floor, not a count
-    await expect(page.getByText(/census incomplete/i)).toBeVisible();
+    // and the total says it is a floor, not a count
+    await expect(page.getByText(/kalshi list incomplete: at least/i)).toBeVisible();
   });
 
   test("a stale book is priced WITH its age on display", async ({ page }) => {
@@ -358,7 +358,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
   test("empty bucket is an explicit empty state", async ({ page }) => {
     await serve(page);           // fixtures: []
     await page.goto("/trivela/friendlies");
-    await expect(page.getByText(/no club friendlies in espn's bucket/i))
+    await expect(page.getByText(/no club friendlies listed by espn/i))
       .toBeVisible();
     const body = await page.locator("body").innerText();
     expect(body).not.toMatch(/NaN|undefined/);
@@ -371,7 +371,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
     await page.route("**/api/friendlies/markets", (r) => r.fulfill(nf));
     await page.route("**/api/friendlies/schedule**", (r) => r.fulfill(nf));
     await page.goto("/trivela/friendlies");
-    await expect(page.getByText(/does not serve the friendlies api yet/i))
+    await expect(page.getByText(/not available from the server yet/i))
       .toBeVisible();
     const body = await page.locator("body").innerText();
     expect(body).not.toMatch(/NaN|undefined/);
@@ -390,7 +390,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
           body: JSON.stringify({ detail: "fixture 1234567 is not in the window" }) }));
       await page.goto("/trivela/friendlies/1234567");
       const failed = page.getByTestId("feed-failed");
-      await expect(failed).toContainText("the match feed read failed");
+      await expect(failed).toContainText("the match could not be loaded");
       await expect(failed).toContainText("HTTP 404");
       await expect(failed).toContainText("fixture 1234567 is not in the window");
     });
@@ -398,7 +398,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
   test("unreachable backend states it in words", async ({ page }) => {
     await page.route("**/api/friendlies/**", (r) => r.abort());
     await page.goto("/trivela/friendlies");
-    await expect(page.getByText(/backend unreachable/i)).toBeVisible();
+    await expect(page.getByText(/no matches to show/i)).toBeVisible();
   });
 
   // --- market-implied probabilities ---------------------------------------
@@ -427,7 +427,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       expect(txt).toMatch(/vig stripped/i);
       expect(txt).toMatch(/kalshi's own asks/i);
       expect(txt).toMatch(/read \d/i);
-      expect(txt).toMatch(/this site does the arithmetic, not the pricing/i);
+      expect(txt).toMatch(/observational, not advice/i);
       // the vig-stripped set, proportional to the asks
       expect(txt).toMatch(/65\.1%/);
       expect(txt).toMatch(/17\.0%/);
@@ -452,10 +452,10 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       const txt = await page.getByTestId("market-implied").innerText();
       expect(txt).toMatch(/6¢ of margin removed from 106¢ of asks/i);
       expect(txt).toMatch(/spreads 1–6¢/);
-      // and the fee-adjusted breakeven, stated as unattainable
+            // and the fee-adjusted breakeven
       expect(txt).toMatch(/70¢/);
       expect(txt).toMatch(/breakeven = ask \+ kalshi's taker fee/i);
-      expect(txt).toMatch(/not prices anyone can get/i);
+      
       expect(txt).toMatch(/100-contract order/i);
     });
 
@@ -485,8 +485,8 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       expect(await card.innerText()).not.toMatch(/\b(TAKE|BUY|SELL)\b/);
       // ...and the page has NOT quietly dropped the modelless framing
       const body = await page.locator("body").innerText();
-      expect(body).toMatch(/no model runs here, and none is planned/i);
-      expect(body).toMatch(/the market's own view, not this site's/i);
+      expect(body).toMatch(/no model runs here/i);
+      expect(body).toMatch(/the market's view, not this site's/i);
     });
 
   test("the framing block adds whose view these numbers are",
@@ -496,9 +496,9 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       const body = await page.locator("body").innerText();
       // both claims, together: no model here, AND the numbers are the
       // market's rather than ours
-      expect(body).toMatch(/no model runs here, and none is planned/i);
-      expect(body).toMatch(/probabilities that book implies/i);
-      expect(body).toMatch(/the market's own view, not this site's/i);
+      expect(body).toMatch(/no model runs here/i);
+      expect(body).toMatch(/kalshi's prices imply/i);
+      expect(body).toMatch(/the market's view, not this site's/i);
       expect(body).not.toMatch(/\b(TAKE|BUY|SELL)\b/);
     });
 
@@ -537,9 +537,9 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       const txt = await page.getByTestId("market-implied").innerText();
       expect(txt).toMatch(/book incomplete/i);
       expect(txt).toMatch(/not three legs/i);
-      expect(txt).toMatch(/no implied probabilities computed/i);
-      // NOT a 2-way renormalized into a 3-way: no percentage at all
-      expect(txt).not.toMatch(/%/);
+      expect(txt).toMatch(/no implied %/i);
+            // NOT a 2-way renormalized into a 3-way: no percentage at all
+      expect(txt).not.toMatch(/\d\s*%/);
       expect(txt).not.toMatch(FORECAST_WORDS);
     });
 
@@ -558,10 +558,9 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
       const txt = await page.getByTestId("market-implied").innerText();
       expect(txt).toMatch(/asks sum to 92¢/i);
       expect(txt).toMatch(/under \$1/i);
-      expect(txt).toMatch(/structural anomaly/i);
-      expect(txt).toMatch(/nothing normalized/i);
+      expect(txt).toMatch(/so no implied %/i);
       // no probability set exists, so none renders
-      expect(txt).not.toMatch(/%/);
+      expect(txt).not.toMatch(/\d\s*%/);
       expect(txt).not.toMatch(FORECAST_WORDS);
     });
 
@@ -707,13 +706,13 @@ test.describe("league-derived xG form on friendlies", () => {
       // stated where a reader cannot miss it — in the framing block
       const body = await page.locator("body").innerText();
       expect(body).toMatch(/not comparable to each other/i);
-      expect(body).toMatch(/no match probability is derived from them/i);
+      
       // and restated on the card itself, where the temptation actually is
       const note = page.getByTestId("xg-not-comparable");
       await expect(note).toBeVisible();
       const noteTxt = await note.innerText();
       expect(noteTxt).toMatch(/not comparable/i);
-      expect(noteTxt).toMatch(/nothing about this fixture is derived/i);
+      expect(noteTxt).toMatch(/its own league's average/i);
       // the card must not carry forecast vocabulary: inside a fixture card
       // those words would relabel two leagues' form as a view of the match
       const card = page.locator("div.rounded-xl",

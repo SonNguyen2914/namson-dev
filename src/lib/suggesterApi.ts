@@ -933,8 +933,7 @@ export function readMatchStates(raw: unknown,
  *  words of its own. card.STATE_MISSING_IS_NEVER_EVEN's claim, kept
  *  short enough to sit in a card: missing is never an even match. */
 export const STATE_ABSENT_WORDS =
-  "no state — the row carries no possession, and a side with two of "
-  + "the three inputs has none. Missing is never an even match.";
+  "no state sent. Missing is never an even match.";
 
 // --- THE CLOCK, READ ONCE FOR EVERY SURFACE THAT DRAWS ONE -----------
 //
@@ -1112,9 +1111,7 @@ export interface ReadSilence {
 }
 
 const SILENCE_UNSTATED =
-  "This response carries no reason for the absence — neither a "
-  + "registered refusal nor a basis for the read. Nothing here says "
-  + "what the provider sent or did not send.";
+  "No reason was sent.";
 
 /** ONE SIDE's account of its own nulls. */
 export function sideSilence(
@@ -1175,9 +1172,7 @@ export function readSilence(
   }
   return {
     source: "unstated", codes: [], sides: 0,
-    words: "This response carries no live read for this fixture and no "
-      + "words for its absence — neither a persisted read nor a reason "
-      + "there is none. Nothing here says the collector wrote nothing.",
+    words: "No live read was sent, and no reason.",
   };
 }
 
@@ -1492,9 +1487,7 @@ async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
     body = JSON.parse(raw);
   } catch {
     throw new ApiBodyError(res.status,
-      `the read answered ${res.status} with a body that is not JSON `
-      + `(${raw.length} characters) — this is an ANSWER we could not `
-      + "read, not an empty result",
+      `the answer could not be read (${res.status}, ${raw.length} characters)`,
       raw.slice(0, 400));
   }
   if (body === null || body === undefined || typeof body !== "object") {
@@ -1513,10 +1506,8 @@ async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
     // array (`typeof [] === "object"`, so arrays still pass), and none
     // of them may legitimately answer a scalar.
     throw new ApiBodyError(res.status,
-      `the read answered ${res.status} with `
-      + `${body === undefined ? "no body" : JSON.stringify(body)} where a `
-      + "payload was expected — there is nothing here a caller may read "
-      + "as an empty result",
+      `the answer had no data (${res.status}, ${
+        body === undefined ? "no body" : JSON.stringify(body)})`,
       raw.slice(0, 400));
   }
   return body as T;
@@ -1597,8 +1588,8 @@ export class WatchedStripRefusal extends Error {
   constructor(status: number | null, said: string, sentToken: boolean,
               code = "") {
     super(said || (status == null
-      ? "the watched-strip read got no answer at all"
-      : `the watched-strip read answered ${status}`));
+      ? "no answer"
+      : `watched matches not read (${status})`));
     this.name = "WatchedStripRefusal";
     this.status = status;
     this.said = said;
@@ -1627,8 +1618,7 @@ async function fetchWatchedStrip(token: string, signal?: AbortSignal):
     // The proxy ANSWERED and the body stream broke. A status with no
     // body is still a status, so it rides on the refusal.
     throw new WatchedStripRefusal(res.status,
-      `the strip read answered ${res.status} and the body could not be `
-      + `read to the end (${String(err)})`, sent);
+      `the answer was cut off (${res.status}, ${String(err)})`, sent);
   }
   let parsed = false;
   let body: unknown = null;
@@ -1661,17 +1651,13 @@ async function fetchWatchedStrip(token: string, signal?: AbortSignal):
   // which is the census-of-nothing this whole surface exists against.
   if (!parsed) {
     throw new WatchedStripRefusal(res.status,
-      `the strip read answered ${res.status} with a body that is not `
-      + `JSON (${raw.length} characters) — an ANSWER WE COULD NOT `
-      + "READ, which is not an empty watchlist and not a dormant "
-      + `plane: ${raw.trim().slice(0, 200)}`, sent);
+      `the answer could not be read; this is not an empty watchlist `
+      + `(${res.status}, ${raw.length} characters): ${raw.trim().slice(0, 200)}`, sent);
   }
   if (body === null || typeof body !== "object") {
     throw new WatchedStripRefusal(res.status,
-      `the strip read answered ${res.status} with ${JSON.stringify(body)} `
-      + "where an envelope was expected — no version, no matches and no "
-      + "registries, so nothing here can be told apart from nothing "
-      + "being declared", sent);
+      `the answer had no matches in it; this is not an empty watchlist `
+      + `(${res.status}, ${JSON.stringify(body)})`, sent);
   }
   return body as WatchedStripResponse;
 }
@@ -1699,7 +1685,7 @@ export class TapeNowReadFailure extends Error {
   constructor(status: number | null, said: string, sentToken: boolean,
               code = "") {
     super(said || (status == null
-      ? "the press got no answer at all"
+      ? "no answer"
       : `the press answered ${status}`));
     this.name = "TapeNowReadFailure";
     this.status = status;
@@ -1752,9 +1738,8 @@ async function postTapeNow(token: string): Promise<TapeNowResponse> {
     raw = await res.text();
   } catch (err) {
     throw new TapeNowReadFailure(res.status,
-      `the press answered ${res.status} and the body could not be read `
-      + `to the end (${String(err)}) — the request WAS delivered, so `
-      + "whether a row was written is unknown rather than answered",
+      `the answer was cut off (${res.status}, ${String(err)}) — the `
+      + "request WAS delivered; not known whether a row was written",
       sent);
   }
   let parsed = false;
@@ -1777,10 +1762,8 @@ async function postTapeNow(token: string): Promise<TapeNowResponse> {
   }
   if (!parsed) {
     throw new TapeNowReadFailure(res.status,
-      `the press answered ${res.status} with a body that is not JSON `
-      + `(${raw.length} characters) — AN ANSWER WE COULD NOT READ, `
-      + "which is not a sweep that swept nothing: "
-      + `${raw.trim().slice(0, 200)}`, sent);
+      `the answer could not be read; not known whether a row was written `
+      + `(${res.status}, ${raw.length} characters): ${raw.trim().slice(0, 200)}`, sent);
   }
   // A 200 IS NOT A SWEEP REPORT. The hole fetchWatchedStrip fell into on
   // 2026-09-07: an unparseable 200 left `body` at its initialiser and
@@ -1789,10 +1772,8 @@ async function postTapeNow(token: string): Promise<TapeNowResponse> {
   // claim about a WRITE.
   if (body === null || typeof body !== "object") {
     throw new TapeNowReadFailure(res.status,
-      `the press answered ${res.status} with ${JSON.stringify(body)} `
-      + "where a sweep report was expected — no count, no refusals and "
-      + "no stamp, so nothing here can be told apart from a sweep that "
-      + "took no rows", sent);
+      `the answer had no report; not known whether a row was written `
+      + `(${res.status}, ${JSON.stringify(body)})`, sent);
   }
   // AND AN OBJECT IS NOT ONE EITHER. The whole answer is a count, so
   // the count is what proves the shape: without it every line the card
@@ -1800,10 +1781,8 @@ async function postTapeNow(token: string): Promise<TapeNowResponse> {
   // body that never described one.
   if (typeof (body as { swept?: unknown }).swept !== "number") {
     throw new TapeNowReadFailure(res.status,
-      `the press answered ${res.status} with an object carrying no `
-      + "`swept` count, so it is not a sweep report — this is an ANSWER "
-      + "WE COULD NOT READ and not a sweep that took no rows: "
-      + `${raw.trim().slice(0, 200)}`, sent);
+      `the answer had no \`swept\` count; not known whether a row was `
+      + `written (${res.status}): ${raw.trim().slice(0, 200)}`, sent);
   }
   return body as TapeNowResponse;
 }
@@ -2088,16 +2067,14 @@ async function wlJson<T>(res: Response): Promise<T> {
   // own preregistration.
   if (!parsed) {
     throw new Error(
-      `the watchlist read answered ${res.status} with a body that is `
-      + `not JSON (${raw.length} characters) — an answer we could not `
-      + "read, which is not an empty watchlist: "
+      `the answer could not be read; this is not an empty watchlist `
+      + `(${res.status}, ${raw.length} characters): `
       + raw.trim().slice(0, 200));
   }
   if (body === null || typeof body !== "object") {
     throw new Error(
-      `the watchlist read answered ${res.status} with `
-      + `${JSON.stringify(body)} where a payload was expected — `
-      + "nothing here can be told apart from nothing being declared");
+      `the answer had no watchlist in it; this is not an empty watchlist `
+      + `(${res.status}, ${JSON.stringify(body)})`);
   }
   return body as T;
 }

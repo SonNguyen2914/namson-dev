@@ -997,6 +997,31 @@ test("a percentage above zero that rounds to zero reads <1%, never 0%",
       .not.toContainText("0%");
   });
 
+test("a model at 99.9 in a running match reads >99%, never 100% — and the "
+  + "market beside it keeps its own number", async ({ page }) => {
+    await open(page, { ...ENVELOPE, matches: [liveMatch({
+      model_v_market: {
+        model: { home: 0.999, draw: 0.0007, away: 0.0003 },
+        market: { home: 1, draw: 0, away: 0 },
+        side: "home",
+      },
+      model_live: { model_live: { home: 0.999, draw: 0.0007, away: 0.0003 } },
+    })] });
+    const bars = liveCard(page, 101).getByTestId("live-price-bar");
+    await expect(bars).toHaveCount(3);
+    for (const label of ["model", "model · live"]) {
+      const bar = liveCard(page, 101).locator(
+        `[data-testid="live-price-bar"][data-bar="${label}"]`);
+      await expect(bar).toContainText(">99%");
+      await expect(bar).not.toContainText("100%");
+      await expect(bar.getByRole("img")).toHaveAttribute("aria-label",
+        /home >99%/);
+    }
+    await expect(liveCard(page, 101).locator(
+      '[data-testid="live-price-bar"][data-bar="market"]'))
+      .toContainText("100%");
+  });
+
 // ================================================ refusals, not blanks
 
 test("the blocks this payload cannot fill REFUSE BY NAME — and a "
@@ -1145,7 +1170,7 @@ test("an emitter that BROKE says so in its own words — a failed read is "
   await open(page, { ...ENVELOPE, matches: [broke] });
   const line = liveCard(page, 701).getByTestId("live-state-absent");
   await expect(line).toContainText("failed to assemble");
-  await expect(line).not.toContainText("carries no possession");
+  await expect(line).not.toContainText("no state sent");
   await expect(liveCard(page, 701).getByTestId("live-state"))
     .toHaveAttribute("data-state", "unavailable");
 });
@@ -1398,7 +1423,7 @@ test("with nothing held the hazard line says THAT, rather than that a "
       matches: [liveMatch({ fixture_id: 304, positions: [] })] });
     const absent = liveCard(page, 304).getByTestId("live-hazard-absent");
     await expect(absent).toHaveAttribute("data-code", "nothing-held");
-    await expect(absent).toContainText("nothing is held on this match");
+    await expect(absent).toContainText("no position on this match");
   });
 
 // ============================================== the section's own rules
@@ -1407,7 +1432,7 @@ test("the section says nothing in it is ranked, and prints no rank on "
   + "any card", async ({ page }) => {
   await open(page, STRIP);
   await expect(page.getByTestId("live-not-ranked"))
-    .toContainText("nothing here is ranked");
+    .toContainText("not ranked");
   // The ranked board prints 01/02/03 down each column; a live card
   // printing one would be a number a reader is entitled to read as an
   // order, in a section that has just said there is none.
@@ -1514,8 +1539,8 @@ test("nothing is drawn at all when no declared match is under way",
 
 // THE BACKEND OFF IS NOT "NOTHING UNDER WAY" (2026-12-21). The refusal was
 // left to a strip no page renders any more, so the section was just absent.
-for (const [status, words] of [[502, "could not be read (HTTP 502)"],
-  [503, "could not be read (HTTP 503)"], [403, "the operator token was refused"]] as const) {
+for (const [status, words] of [[502, "Live matches not read (HTTP 502)."],
+  [503, "Live matches not read (HTTP 503)."], [403, "the operator token was refused"]] as const) {
   test(`a live read that failed with ${status} is said, never an absent section`,
     async ({ page }) => {
       await page.route("**/api/picker/board**", (r) => r.fulfill(json(BOARD)));
@@ -1526,15 +1551,15 @@ for (const [status, words] of [[502, "could not be read (HTTP 502)"],
       await armToken(page);
       const said = page.getByTestId("live-section-unread");
       await expect(said).toContainText(words);
-      await expect(said).toContainText("Nothing here says whether a match is under way");
+      await expect(said).toContainText("A match may be under way");
     });
 }
 
 for (const [what, status, body, words] of [
   ["offline", 503, { error: "backend_unreachable", reason: "backend_unreachable", detail: "x" }, "the server is offline"],
-  ["its database off", 503, { detail: "the server is offline right now" }, "could not be read (HTTP 503)"],
-  ["never reached", 502, { error: "proxy_unreachable", detail: "x" }, "could not be read (HTTP 502)"],
-  ["too slow", 504, { error: "backend_timeout" }, "could not be read (HTTP 504)"],
+  ["its database off", 503, { detail: "the server is offline right now" }, "Live matches not read (HTTP 503)."],
+  ["never reached", 502, { error: "proxy_unreachable", detail: "x" }, "Live matches not read (HTTP 502)."],
+  ["too slow", 504, { error: "backend_timeout" }, "Live matches not read (HTTP 504)."],
 ] as const) {
   test(`the live read ${what} for ten minutes: said by its code, and the cards come back by themselves`,
     async ({ page }) => {
@@ -1787,10 +1812,10 @@ test("a payload with no exit lines says so rather than drawing nothing",
     // neither of them a blank under a heading that promises lines.
     await expect(liveCard(page, 308)
       .getByTestId("live-exit-lines-absent"))
-      .toHaveText("this read carries no exit lines");
+      .toHaveText("no exit lines sent");
     await expect(liveCard(page, 309)
       .getByTestId("live-exit-lines-absent"))
-      .toContainText("nothing is held on this match");
+      .toContainText("no position on this match");
   });
 
 // ======================================================= spoken changes

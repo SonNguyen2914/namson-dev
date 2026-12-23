@@ -48,7 +48,7 @@ test.describe("the quiet pass keeps every long word one tap away", () => {
     await expect(tip).toHaveAttribute("role", "tooltip");
     await btn.click();   // a tap: no hover needed
     await expect(tip).toBeVisible();
-    await expect(tip).toContainText("The day's loss as the daily halt measures it");
+    await expect(tip).toContainText("As the daily loss halt measures it");
     await page.keyboard.press("Escape");
     await expect(tip).toBeHidden();
     // and keyboard focus alone shows it too
@@ -90,7 +90,7 @@ test.describe("the quiet pass keeps every long word one tap away", () => {
     await expect(prem.getByTestId("careful-signals")).toHaveCount(0);
     // the inspector: the words
     await inplay.click();
-    await expect(page.getByTestId("insp-careful-score")).toContainText("2/3 (the in-play three-point ladder)");
+    await expect(page.getByTestId("insp-careful-score")).toContainText("2/3 (in-play ladder)");
     await expect(page.getByTestId("insp-careful-signals")).toContainText("deep, fresh");
     // (#248) the would-be shadow size, only where the backend sent one
     await expect(page.getByTestId("insp-careful-sizing")).toHaveCount(0);
@@ -112,7 +112,7 @@ test.describe("the quiet pass keeps every long word one tap away", () => {
     await expect(tip).toBeVisible();
     await expect(tip).toContainText("TRADING_KILL=true");
     await expect(tip).toContainText("delete the agent's Kalshi API key");
-    await expect(tip).toContainText("It cannot lift TRADING_KILL on Railway.");
+    await expect(tip).toContainText("Nothing here lifts TRADING_KILL on Railway.");
     await expect(menu).not.toContainText(/resume/i);
   });
 
@@ -133,7 +133,7 @@ test.describe("the quiet pass keeps every long word one tap away", () => {
     const lift = safety.getByTestId("kill-lift-info-btn");
     await lift.click();
     await expect(await tipOf(page, lift)).toContainText(
-      "Re-enables trading only if backend TRADING_KILL is not active");
+      "It cannot lift TRADING_KILL on Railway");
     await expect(page.getByTestId("ops-console")).not.toContainText(/\bresume\b/i);
     // on another view the panel is not drawn, so the rail carries the lift
     await view(page, "#trading");

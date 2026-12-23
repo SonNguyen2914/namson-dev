@@ -45,19 +45,19 @@ export function teamCode(code: string | null | undefined,
 }
 
 const MODEL_WHY: Record<string, string> = {
-  plane_not_ready: "the trader's model store is not reachable from the board right now",
+  plane_not_ready: "the trader's model cannot be reached right now",
   fixture_not_keyed: "the trader has no fixture for this match",
   model_run_absent: "the trader's model has not priced this match yet",
-  model_fixture_not_live: "the trader does not key this match",
+  model_fixture_not_live: "the trader does not follow this match",
   read_failed: "the model read failed",
-  cup_line_warming: "the cup model's read for this tie is still running; the next refresh shows it",
+  cup_line_warming: "the cup model is still running; see the next refresh",
 };
 const MARKET_WHY: Record<string, string> = {
-  no_three_way_book: "Kalshi has not listed all three books (home, draw, away) for this match",
-  a_leg_has_no_ask: "one of the three Kalshi books has no ask",
-  no_kalshi_event: "no Kalshi event matched this fixture's date and both names",
-  listed_no_quote: "listed on Kalshi, but there is no live quote",
-  no_market_read: "this card carries no market read — the board did not say whether Kalshi lists this fixture",
+  no_three_way_book: "Kalshi does not list all of home, draw and away",
+  a_leg_has_no_ask: "home, draw or away has no ask",
+  no_kalshi_event: "no Kalshi market matches the date and both names",
+  listed_no_quote: "listed on Kalshi, no quote",
+  no_market_read: "not known whether Kalshi lists this match",
 };
 const words = (map: Record<string, string>, code: string | null,
                fallback: string) =>
@@ -105,7 +105,7 @@ function marketTitle(mm: ModelVsMarket, codes: Record<MmOutcome, string>,
       ? ` Book on the quoted side: ${legText("", quote).trim()}${
         quote.flags?.length ? ` (${quote.flags.join(", ")})` : ""}.` : "";
     return `No full Kalshi book for this match yet: ${words(MARKET_WHY,
-      mm.market_why, "there is no three-way book to read")}.${book}`;
+      mm.market_why, "no home, draw and away prices")}.${book}`;
   }
   const legs = mm.market_meta.legs;
   const stale = mm.market_meta.stale?.age_seconds != null
@@ -119,13 +119,13 @@ function flagTitle(mm: ModelVsMarket, codes: Record<MmOutcome, string>): string 
   const l = leg ? mm.market_meta?.legs[leg] : null;
   const where = leg ? ` on the ${codes[leg]} book` : "";
   if (mm.book_flag === "WIDE") {
-    return `Spread ${l?.spread_c ?? "over 3"}¢${where}, wider than the 3¢ the `
-      + "trader requires: the market % is less reliable.";
+    return `Spread ${l?.spread_c ?? "over 3"}¢${where}, over the trader's 3¢ limit: `
+      + "the market % is less reliable.";
   }
   const size = l ? Math.min(...[l.ask_size, l.bid_size]
     .filter((v): v is number => v != null)) : null;
   return `${l?.bid_c == null ? "Nothing bid" : `Only ${Number.isFinite(size)
-    ? size : "a few"} contracts`}${where}, under the 10 the trader requires: `
+    ? size : "a few"} contracts`}${where}, under the trader's 10: `
     + "the market % is less reliable.";
 }
 
@@ -137,8 +137,8 @@ function flagTitle(mm: ModelVsMarket, codes: Record<MmOutcome, string>): string 
  *  stays as it is, and the verdict box reads IN PLAY instead of AGREE or
  *  CONFLICT. Full time is the same, until the card leaves the board. */
 export const PRE_KICKOFF_TITLE =
-  "the model's read before kickoff; it does not update during the match";
-export const IN_PLAY_TITLE = "agree/conflict compares pre-match reads only";
+  "the model's read from before kickoff; it does not update";
+export const IN_PLAY_TITLE = "agree/conflict is for pre-match only";
 
 /** The two lines, under the one header. */
 export function ModelMarketLines({ mm, home, away, quote, kickedOff = false,
@@ -256,9 +256,9 @@ const VERDICT = {
   conflict: { word: "MODEL · CONFLICT", cls: "border-neg/45 text-neg",
               why: "Model and market rate different outcomes highest." },
   no_model: { word: "MODEL · NONE", cls: "border-line text-ink-low",
-              why: "Nothing to compare: there is no model read for this match." },
+              why: "No model read to compare." },
   no_market: { word: "MARKET · NONE", cls: "border-line text-ink-low",
-               why: "Nothing to compare: there is no full Kalshi book for this match." },
+               why: "No full Kalshi book to compare." },
 } as const;
 
 /** The box beside WATCH, in the WATCH box's own shape. Dashed when the
@@ -278,12 +278,10 @@ export function VerdictBox({ mm, kickedOff = false, ended = false,
         data-phase={over ? "full_time" : "in_play"} data-untested="0"
         title={`${IN_PLAY_TITLE[0].toUpperCase()}${IN_PLAY_TITLE.slice(1)}: `
           + (over
-            ? "the match is over, and the model line is its read from before "
-              + "kickoff while the market line is the book's last read. "
-              + "Shadow, not advice."
-            : "the match has kicked off, and the model line is its read from "
-              + "before kickoff while the market line is live. Shadow, not "
-              + "advice.")}
+            ? "the model line is from before kickoff, the market line is the "
+              + "last price. Shadow, not advice."
+            : "the model line is from before kickoff, the market line is "
+              + "live. Shadow, not advice.")}
         className={`${WATCH_BOX} inline-flex flex-none items-center gap-1.5 whitespace-nowrap border-solid border-line text-ink-low`}>
         <i aria-hidden className="h-[5px] w-[5px] rounded-full bg-current" />
         {over ? "FULL TIME" : "IN PLAY"}
@@ -297,8 +295,8 @@ export function VerdictBox({ mm, kickedOff = false, ended = false,
       data-phase={frozen ? "at_lock" : "pre_match"}
       data-untested={untested ? "1" : "0"}
       title={`${frozen ? `${frozen} ` : ""}${v.why}${untested
-        ? " Model untested." : ""} A read, never a `
-        + "pick: shadow, not advice, and it never moves a card."}
+        ? " Model untested." : ""} Not a `
+        + "pick: shadow, not advice."}
       className={`${WATCH_BOX} inline-flex flex-none items-center gap-1.5 whitespace-nowrap ${v.cls} ${
         untested ? "border-dashed" : "border-solid"}`}>
       <i aria-hidden className="h-[5px] w-[5px] rounded-full bg-current" />

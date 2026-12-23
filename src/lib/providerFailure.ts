@@ -219,7 +219,7 @@ function classify(status: number | null, raw: string): string {
   /* 403 is not a credential verdict: ESPN takes none and answered 403 on
      2026-11-10. Same words as the backend's `_BY_STATUS`. */
   if (status === 403) return "access was refused";
-  if (status === 404) return "nothing at the address we asked for";
+  if (status === 404) return "nothing at that address";
   if (status === 408 || status === 504) return "no answer in time";
   if (status != null && status >= 500) return "the provider's own service failed";
   if (status != null && status >= 400) return "the request was refused";

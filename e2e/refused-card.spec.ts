@@ -590,9 +590,7 @@ test("numbered by kickoff in KICKOFF sort, unnumbered after the ranked "
     await expect(refused(page).getByTestId("row-rank")).toHaveCount(0);
     await expect(slot.getByTestId("refusal-reason")).toHaveText(FULL.reason);
     const says = (await slot.getAttribute("title")) ?? "";
-    expect(says).toContain("no position in the day's ladder");
-    expect(says).toContain("A number here would be a placement nobody "
-      + "measured");
+        expect(says).toContain("this match is not ranked");
     // the reason itself never carries a ladder position
     expect(FULL.reason).not.toMatch(/\d/);
     expect(await slot.innerText()).not.toMatch(/\d/);
@@ -885,7 +883,7 @@ test("a board that predates the contract names every absence, and renders "
     // the market row says so on its reason's hover — the same table a
     // ranked card draws (AGENTS.md §8.5), never a sentence in its place
     await expect(c.getByTestId("mm-why-market"))
-      .toHaveAttribute("title", /did not say whether Kalshi lists/i);
+      .toHaveAttribute("title", /not known whether Kalshi lists/i);
     // an absent form strip is simply not drawn — a strip of five empty
     // slots would be a club with five unplayed games
     await expect(c.getByTestId("form-strip")).toHaveCount(0);
@@ -1023,7 +1021,7 @@ test("a refusal with no event id keeps the control's slot and says what is "
     await open(page, [{ ...FULL, event_id: undefined }]);
     await expect(refused(page).getByTestId("watch-toggle")).toHaveCount(0);
     await expect(refused(page).getByTestId("refused-no-watch"))
-      .toContainText(/no event id/i);
+      .toContainText(/no match id/i);
   });
 
 test("a null kalshi block is a DIFFERENT silence from an absent one",
@@ -1034,8 +1032,8 @@ test("a null kalshi block is a DIFFERENT silence from an absent one",
        card making a claim on the backend's behalf. */
     await open(page, [{ ...FULL, kalshi: null }]);
     const why = refused(page).getByTestId("mm-why-market");
-    await expect(why).toHaveAttribute("title", /no Kalshi event/);
-    await expect(why).not.toHaveAttribute("title", /did not say whether Kalshi lists/i);
+    await expect(why).toHaveAttribute("title", /no Kalshi market matches/);
+    await expect(why).not.toHaveAttribute("title", /not known whether Kalshi lists/i);
   });
 
 // ──────────────────────────────── 5. the placement does not change ────

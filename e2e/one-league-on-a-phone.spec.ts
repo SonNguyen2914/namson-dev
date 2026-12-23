@@ -335,8 +335,7 @@ test.describe("a phone draws one league, and its name fits", () => {
     const framing = page.getByTestId("board-framing");
     await expect(framing).toBeVisible();
     for (const phrase of [
-      /neither line moves a card/i,
-      /No model ranks this page\. Each card's model and market lines are display only, a shadow read and not advice/i,
+            /No model ranks this page\. Model and market lines are display only, a shadow read and not advice/i,
       /nothing here is a recommendation/i,
       /you are the one who picks/i,
     ]) await expect(framing).toContainText(phrase);

@@ -219,10 +219,11 @@ export function LeagueTabs({ slugs, picked, onPick, counts }: {
           <button key={slug} type="button" role="tab" data-testid="league-tab"
             data-slug={slug} data-on={on ? "yes" : "no"}
             aria-selected={on}
-            /* THE COLUMN THIS TAB DRAWS. The id is the section's own,
+            /* THE COLUMN THIS TAB DRAWS, named only while it is drawn: one
+               league is on the page at a time. The id is the section's own,
                which is also what the jump nav used to point at — the
                anchor went, the address did not. */
-            aria-controls={`picker-col-${slug}`}
+            aria-controls={on ? `picker-col-${slug}` : undefined}
             /* ROVING TABINDEX: one stop for the whole strip. */
             tabIndex={on ? 0 : -1}
             onClick={() => onPick(slug)}

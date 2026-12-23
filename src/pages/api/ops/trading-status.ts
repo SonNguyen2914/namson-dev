@@ -55,8 +55,7 @@ export default async function handler(
   if (!got.reached) {
     return res.status(502).json({
       error: "proxy_unreachable",
-      detail: "the trading status backend was never reached, so there is "
-        + "no answer to relay — this is not a refusal",
+      detail: "the trading app was not reached. This is not a refusal",
       cause: got.detail,
     });
   }
@@ -68,8 +67,7 @@ export default async function handler(
     return res.status(502).json({
       error: "proxy_body_unreadable",
       upstream_status: r.status,
-      detail: `the trading status backend answered ${r.status} and the `
-        + "body could not be read to the end, so there is nothing to relay",
+      detail: `the trading app answered ${r.status}, but the answer was cut off`,
       cause: String(err),
     });
   }

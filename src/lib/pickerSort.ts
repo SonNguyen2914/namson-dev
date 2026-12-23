@@ -142,7 +142,7 @@ export const SORT_MODES: SortMode[] = [
       ? "clean before split before hollow"
       : "hollow before split before clean",
     value: (r) => SHAPE_ORDER[r.shape] ?? null,
-    nullNote: "a shape this board does not recognise sorts last",
+    nullNote: "unknown shapes sort last",
     nullNoteOnlyWhenPresent: true },
   { id: "ask", label: "ask price", defaultDir: "asc",
     value: (r) => r.kalshi?.ask_c ?? null,

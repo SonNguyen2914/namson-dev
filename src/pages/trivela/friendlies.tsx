@@ -17,7 +17,7 @@ export default function FriendliesPage() {
       <main className="mx-auto max-w-5xl px-5 pb-24 pt-10">
         <Eyebrow>club friendlies · viewer</Eyebrow>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-ink-hi">
-          Friendlies, watched not modelled
+          Friendlies, no model
         </h1>
         {/* The full slate goes FIRST. It was appended below the ESPN
             board, which meant the page opened on a surface showing 2
@@ -31,8 +31,7 @@ export default function FriendliesPage() {
         </div>
         <div className="mt-16 border-t border-line pt-10">
           <p className="mb-6 font-mono text-[10px] uppercase tracking-[0.16em] text-ink-faint">
-            below · the original espn board, kept for its live scores and
-            market-implied block
+            espn · live scores and market-implied %
           </p>
           <FriendliesDashboard />
         </div>

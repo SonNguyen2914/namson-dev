@@ -1,6 +1,6 @@
 // ASK THE ANALYST: one question about one match, answered from Trivela's
 // fact sheet for it and verified the same way as the preview. Public and
-// capped on the server (5 per visitor per hour, 300 LLM calls a day); at a
+// capped on the server (lib/analyst/limits.ts); at a
 // cap the server's own sentence is shown as it is (a 429), never an error.
 import { useState } from "react";
 import type { AskOut } from "../../lib/analyst/analyst";
@@ -76,10 +76,17 @@ export default function AskAnalyst({ league, eventId, demo }: {
             {answer.out.answer ? <Verified r={answer.out.answer} />
               : <span className="text-ink-low">No answer this time ({answer.out.fallbackReason ?? "try again"}).</span>}
           </p>
+          {answer.out.asOf && (
+            <p data-testid="ask-age" className="mt-1.5 text-[12px] text-ink-low">Numbers from: {answer.out.asOf}.</p>
+          )}
         </div>
       )}
-      <p className="mt-4 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
-        questions are capped per hour · answers use only Trivela&apos;s numbers · not betting advice
+      <p data-testid="ask-honesty" className="mt-4 text-[12px] leading-relaxed text-ink-low">
+        An AI answers and can be wrong; only the numbers are checked. Your question goes to
+        the AI&apos;s provider: leave out personal details.
+      </p>
+      <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
+        limited questions per hour · not betting advice
       </p>
     </section>
   );

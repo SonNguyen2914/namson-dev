@@ -236,6 +236,19 @@ test("all three-axis tabs are offered and switching redraws the table",
     await expect(page.getByTestId("axis-row").first()).toContainText("2.40");
   });
 
+test("the axis tabs are one Tab stop, moved through with the arrows; the wide "
+  + "table under them can be reached and scrolled by keyboard", async ({ page }) => {
+    await open(page);
+    const tabs = page.getByTestId("axis-tab");
+    await tabs.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("tabpanel").getByRole("region", { name: /table$/ }))
+      .toBeFocused();
+  });
+
 test("the eleven kind are RANKED among everyone, not sorted to the bottom",
   async ({ page }) => {
     await open(page);
@@ -331,7 +344,7 @@ test("the count drawn is the DECLARED one, and the licence is drawn beside "
     const licence = page.getByTestId("band-licence");
     await expect(licence).toHaveCount(1);
     await expect(licence).toHaveAttribute("data-bands-licensed", "3");
-    await expect(licence).toContainText(/licensed by the measurement/i);
+    await expect(licence).toContainText(/supported by the data/i);
 
     // AND THE LEVELS BELONG TO THE LICENCE, NOT TO THE COUNT. This is
     // the whole defect the recut exposed: "5 bands · 2.41
@@ -476,7 +489,7 @@ test("a failed ratings read is NAMED, never drawn as an absent field",
        pinning the exact old sentence made this test a guard on which
        function did the fetching. */
     await expect(page.getByTestId("field-axes-error"))
-      .toContainText(/did not answer|answered \d+|never reached the server|not JSON|no payload/i);
+      .toContainText(/did not answer|not read \(\d+|could not reach the server|could not be read/i);
     // and it does NOT claim the competition has no rating — that is the
     // other surface's sentence and they are different facts
     await expect(page.getByTestId("field-axes-absent")).toHaveCount(0);

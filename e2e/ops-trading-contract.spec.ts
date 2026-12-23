@@ -83,7 +83,7 @@ test.describe("the console reads the integrated backend's payloads", () => {
         { outside_window: 120, market_not_trading: 40 }));
       const summary = page.getByTestId("cand-summary");
       await expect(page.getByTestId("cand-truncated")).toHaveCount(0);
-      await expect(summary).not.toContainText("cut to its bound");
+      await expect(summary).not.toContainText("snapshot cut");
       // said short ("160 hidden"), the breakdown one ⓘ away (quiet pass)
       await expect(page.getByTestId("cand-not-shown")).toContainText("160 hidden");
       await expect(page.getByTestId("cand-not-shown")).toContainText(
@@ -94,7 +94,7 @@ test.describe("the console reads the integrated backend's payloads", () => {
     await openConsole(page, withOmitted(
       { row_bound: 5, outside_window: 120 }));
     await expect(page.getByTestId("cand-truncated")).toContainText(
-      "snapshot cut to its bound — 5 left out (row_bound 5)");
+      "snapshot cut — 5 left out (row_bound 5)");
     await expect(page.getByTestId("cand-not-shown")).toContainText(
       "120 not shown by design (outside_window 120)");
   });
@@ -127,10 +127,10 @@ test.describe("the console reads the integrated backend's payloads", () => {
       await expect(arms).toContainText("0.5 (ratings_club)");
       await expect(arms).toContainText("entry · Bundesliga");
       await expect(page.getByTestId("inplay-v2"))
-        .toContainText("mean anchor reward");
+        .toContainText("anchor reward");
       await view(page, "#model");
       const learning = page.getByTestId("ops-learning");
-      await expect(learning).toContainText("ratings model · unvalidated");
+      await expect(learning).toContainText("unvalidated · fixtures");
       await expect(learning).toContainText("ratings-poisson-v1");
     });
 

@@ -52,10 +52,8 @@ async function passThrough(res: NextApiResponse, r: Response) {
       error: "Backend unreachable",
       reason: "backend_body_unreadable",
       upstream_status: r.status,
-      detail: `the backend answered ${r.status} and the body could not `
-        + `be read to the end (${String(err)}) — the backend was `
-        + "reached, and this is not a refusal and not an empty "
-        + "watchlist",
+      detail: `the backend answered ${r.status}, but the answer was cut off `
+        + `(${String(err)}); this is not an empty watchlist`,
     });
   }
   res.status(r.status);
@@ -109,8 +107,7 @@ export default async function handler(
   if (!/^\d{1,12}$/.test(eventId)) {
     return res.status(400).json({
       error: `event_id ${JSON.stringify(eventId)} is not an ESPN event `
-        + "reference — nothing is declared about an id this route cannot "
-        + "read",
+        + "reference — nothing was saved",
     });
   }
   if (action !== "add" && action !== "remove") {
@@ -130,17 +127,16 @@ export default async function handler(
       return res.status(502).json({
         error: "Backend unreachable",
         reason: "backend_unreachable",
-        detail: `the resolver was never reached (${rg.detail}), so this `
-          + "route cannot name the fixture and declares nothing",
+        detail: `the match could not be looked up (${rg.detail}) — nothing `
+          + "was saved",
       });
     }
     const rr = rg.res;
     if (relayOffline(res, rr)) return;
     if (!rr.ok) {
       return res.status(rr.status === 404 ? 404 : 502).json({
-        error: `event ${eventId} did not resolve to a live-plane fixture `
-          + `(resolver returned ${rr.status}) — refusing to declare a `
-          + "fixture this route cannot name",
+        error: `match ${eventId} could not be looked up (${rr.status}) — `
+          + "nothing was saved",
       });
     }
     const rp = await readJson(rr);
@@ -156,9 +152,8 @@ export default async function handler(
         error: "resolver_response_not_json",
         reason: "backend_response_not_json",
         upstream_status: rr.status,
-        detail: `${rp.why} — whether event ${eventId} has a live-plane `
-          + "fixture is UNKNOWN, and nothing is declared on an id this "
-          + "route could not read",
+        detail: `${rp.why} — UNKNOWN whether match ${eventId} can be `
+          + "watched; nothing was saved",
         body: rp.raw === null ? null : rp.raw.slice(0, 2000),
       });
     }
@@ -168,8 +163,7 @@ export default async function handler(
       ?.resolved_fixture;
     if (!resolved?.fixture_id) {
       return res.status(404).json({
-        error: `event ${eventId} resolves to no live-plane fixture, so `
-          + "there is nothing to declare",
+        error: `match ${eventId} cannot be watched`,
         resolver_note: resolved?.note ?? null,
       });
     }
@@ -189,8 +183,7 @@ export default async function handler(
       return res.status(502).json({
         error: "Backend unreachable",
         reason: "backend_unreachable",
-        detail: `the declaration was never delivered (${wg.detail}) — `
-          + "nothing was recorded",
+        detail: `not delivered (${wg.detail}) — nothing was saved`,
       });
     }
     const wr = wg.res;
@@ -231,9 +224,7 @@ export default async function handler(
     return res.status(500).json({
       error: "proxy_route_failed",
       reason: "proxy_route_failed",
-      detail: `this route threw while assembling the answer `
-        + `(${String(err)}). The backend is NOT known to be `
-        + "unreachable.",
+      detail: `this page's own server failed (${String(err)})`,
     });
   }
 }

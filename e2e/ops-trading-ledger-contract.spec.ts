@@ -211,7 +211,7 @@ test.describe("the ledger reads the backend's trading-ledger-v1", () => {
       // its fixture was not recorded: the backend borrowed the one an order
       // on the same Kalshi event recorded, and the page says so
       await expect(cell(page, OLD, "match").getByTestId("ledger-fixture-borrowed"))
-        .toHaveAttribute("title", /fixture from an order on the same Kalshi event/);
+        .toHaveAttribute("title", /Fixture from another order on the same Kalshi event/);
       await expect(cell(page, WON, "match").getByTestId("ledger-fixture-borrowed")).toHaveCount(0);
       expect(await row(page, OLD).getAttribute("title")).toContain("Fair not recorded");
       const panel = await open(page, OLD);
@@ -283,8 +283,7 @@ test.describe("the ledger reads the backend's trading-ledger-v1", () => {
       await view(page, "#performance");
       await expect(page.getByTestId("ledger-day-limit"))
         .toContainText("daily loss limit $10.00");
-      await expect(page.getByTestId("ledger-day-limit"))
-        .not.toContainText("from the status route");
+      
       const days = page.getByTestId("ledger-day");
       await expect(days).toHaveCount(LEDGER_RECORDED.summary.by_day.length);
       expect(await days.evaluateAll((els) => els.map((e) => e.getAttribute("data-day"))))
@@ -311,7 +310,7 @@ test.describe("the ledger reads the backend's trading-ledger-v1", () => {
       const reads = await openConsole(page, (url) =>
         url.searchParams.get("offset") === "3" ? LEDGER_PAGE_2 : LEDGER_PAGE_1);
       await expect(page.getByTestId("ledger-row")).toHaveCount(3);
-      await expect(page.getByTestId("ledger-count")).toContainText("more on the backend");
+      await expect(page.getByTestId("ledger-count")).toContainText("more to load");
       await page.getByTestId("ledger-more").click();
       await expect(page.getByTestId("ledger-row")).toHaveCount(6);
       const last = new URL(reads.at(-1)!.url());

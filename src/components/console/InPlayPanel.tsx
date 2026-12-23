@@ -86,7 +86,7 @@ function ByComp({ v }: { v: unknown }) {
     : r.counts === null ? null : (r.counts[k as "legs" | "skipped" | "refused" | "placed"] ?? null)));
   return (
     <>
-      {b.failed && <p className="mb-1 text-[12px] text-warn">◆ the per-competition in-play counts failed on the backend: {b.failed}</p>}
+      {b.failed && <p className="mb-1 text-[12px] text-warn">◆ counts failed: {b.failed}</p>}
       <div className="tc-scroll overflow-x-auto">
         <table data-testid="inplay-by-comp" data-served={b.served} className="w-full border-collapse text-[12.5px]">
           <thead>
@@ -159,7 +159,7 @@ export function ArmsInUse({ v, testid, title }: { v: unknown; testid: string; ti
   return (
     <div className="mt-3">
       <SubHead>{title}</SubHead>
-      {error && <p className="mb-1 text-[12px] text-warn">◆ the arms read failed on the backend: {error}</p>}
+      {error && <p className="mb-1 text-[12px] text-warn">◆ arms read failed: {error}</p>}
       <SimpleTable testid={testid} head={["context", "arm (w/t)", "markets"]} sortId={`arms-${testid}`}
         values={rows.map((r) => [String(r[0]), String(r[1]), numOf(r[2])])}
         rows={rows.map((r) => [r[0], <Tech key="a" tone="text-ink-hi">{String(r[1])}</Tech>, r[2]])}
@@ -170,10 +170,10 @@ export function ArmsInUse({ v, testid, title }: { v: unknown; testid: string; ti
 
 function V2({ v, now }: { v: Obj | null; now: number }) {
   void now;
-  if (!v) return <p data-testid="inplay-v2-absent" className="text-[12px] text-ink-low">in-play v2 is not on this backend</p>;
+  if (!v) return <p data-testid="inplay-v2-absent" className="text-[12px] text-ink-low">not available</p>;
   return (
     <div data-testid="inplay-v2">
-      {typeof v.error === "string" && <p className="mb-2 text-[12px] text-warn">◆ the in-play v2 summary failed on the backend: {v.error}</p>}
+      {typeof v.error === "string" && <p className="mb-2 text-[12px] text-warn">◆ summary failed: {v.error}</p>}
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 2xl:grid-cols-5">
         <Metric size="sm" label="v2 enabled" value={flag(v.enabled)} sub={<>strategy <Tech>{typeof v.strategy === "string" ? v.strategy : DASH}</Tech></>} />
         <Metric size="sm" label="v2 active" value={flag(v.active)} sub={`as of ${when(v.at, true)}`} />
@@ -186,12 +186,12 @@ function V2({ v, now }: { v: Obj | null; now: number }) {
           sub={`Today · ${count(v.protective_exits_refused_today)} refused · ${count(v.protective_exits_cancelled_today)} cancelled`} />
         <Metric size="sm" label="+5-min marks" value={count(v.marks_today)} sub="Today · journal only" />
         <Metric size="sm" label="in-play CLV" cls="learning" value={cents(v.mean_inplay_clv_c)} inline={<span className="text-ink-low">n {count(v.inplay_clv_rewards)}</span>}
-          sub={`mean in-play CLV over ${nOf(v.inplay_clv_rewards, "reward")}`} />
+          sub={`mean over ${nOf(v.inplay_clv_rewards, "reward")}`} />
         <Metric size="sm" label="exit reward" cls="learning" value={cents(v.mean_exit_reward_c)} inline={<span className="text-ink-low">n {count(v.exit_rewards)}</span>}
-          sub={`mean exit reward over ${nOf(v.exit_rewards, "reward")} · P&L rewards ${count(v.pnl_rewards)}`} />
+          sub={`mean over ${nOf(v.exit_rewards, "reward")} · P&L rewards ${count(v.pnl_rewards)}`} />
         {"anchor_rewards" in v && (
           <Metric size="sm" label="anchor reward" cls="learning" value={cents(v.mean_anchor_reward_c)} inline={<span className="text-ink-low">n {count(v.anchor_rewards)}</span>}
-            sub={`mean anchor reward over ${nOf(v.anchor_rewards, "reward")} · w on our forecast, learned`} />
+            sub={`mean over ${nOf(v.anchor_rewards, "reward")} · w on our forecast, learned`} />
         )}
       </div>
       <ArmsInUse v={v.arms_in_use} testid="inplay-v2-arms" title="Arms in use" />
@@ -227,7 +227,7 @@ export function InPlayPanel({ d, now, candidates }: { d: Obj; now: number; candi
     plain(`settled ${usd(tp.settled, true)}`),
     strat.lag ? warn("label lags") : null,
   );
-  const v2Sum = !v2 ? [plain("not on this backend")] : sum(
+  const v2Sum = !v2 ? [plain("not available")] : sum(
     plain(v2.enabled === true ? "enabled" : v2.enabled === false ? "off" : "not stated"),
     plain(`${count(v2.entries_placed_today)} entries`), plain(`${count(v2.exits_placed_today)} exits`),
     typeof v2.error === "string" ? warn("summary failed") : null,
@@ -241,7 +241,7 @@ export function InPlayPanel({ d, now, candidates }: { d: Obj; now: number; candi
             {" · "}{when(t.at, true)}</>}>
           {strat.lag && (
             <p data-testid="inplay-strategy-note" className="mb-2 text-[12px] text-warn"
-              title={`this backend's status labels in-play trading "${strat.sent ?? "nothing"}", but its in-play v2 block says the newest in-play tick ran ${strat.label}`}>
+              title={`status says "${strat.sent ?? "nothing"}", the newest in-play tick ran ${strat.label}`}>
               ◆ label lags: status says &ldquo;{strat.sent ?? "nothing"}&rdquo;, ran {strat.label}
             </p>
           )}
@@ -251,7 +251,7 @@ export function InPlayPanel({ d, now, candidates }: { d: Obj; now: number; candi
             <Metric size="md" label="live feed" value={t.feed_healthy === true ? "healthy" : t.feed_healthy === false ? "◆ unhealthy" : DASH}
               tone={t.feed_healthy === false ? "text-warn" : "text-ink-hi"}
               sub={`available ${flag(t.feed_available)} · ${count(t.feed_subscriptions)} subscriptions`} />
-            <Metric size="md" label="legs" value={count(t.legs_in_play)} sub={`legs in play · ${count(t.candidates)} candidates · ${count(t.order_failed)} failed`} />
+            <Metric size="md" label="legs" value={count(t.legs_in_play)} sub={`${count(t.candidates)} candidates · ${count(t.order_failed)} failed`} />
             <Metric size="md" label="cool-downs" value={(numOf(t.cooldowns_active) ?? 0) > 0 ? `◆ ${count(t.cooldowns_active)}` : count(t.cooldowns_active)}
               tone={(numOf(t.cooldowns_active) ?? 0) > 0 ? "text-warn" : "text-ink-hi"}
               sub={`global ${flag(t.global_cooldown)} · ${count(t.fixtures_cooling)} fixtures cooling`} />
@@ -260,13 +260,13 @@ export function InPlayPanel({ d, now, candidates }: { d: Obj; now: number; candi
               sub={`cost ${usd(tp.cost)} · share ${tp.share_of_agent_pnl ?? DASH}`} />
             <Metric size="md" label="in-play CLV" cls="learning" value={cents(v2?.mean_inplay_clv_c)}
               inline={v2 ? <span className="text-ink-low">n {count(v2.inplay_clv_rewards)}</span> : undefined}
-              sub={v2 ? `mean in-play CLV over ${nOf(v2.inplay_clv_rewards, "reward")}` : "in-play v2 not served"} />
+              sub={v2 ? `mean over ${nOf(v2.inplay_clv_rewards, "reward")}` : "not sent"} />
           </div>
           <div className="mt-2.5 grid grid-cols-2 gap-x-6 gap-y-2.5 border-t border-tc-line pt-2.5 md:grid-cols-4">
-            <Metric size="sm" label="positions" cls="agent" value={count(p.positions)} sub={`positions in play · marked ${count(p.marked)} · unmarked ${count(p.unmarked)}`} />
-            <Metric size="sm" label="cost" value={usd(p.cost)} sub="their cost — the halts count them at cost until they settle." />
-            <Metric size="sm" label="live mark" value={usd(p.live_mark_total)} sub="live mark total · display only" />
-            <Metric size="sm" label="last update" value={when(p.last_live_update_at, true)} sub="last live update" />
+            <Metric size="sm" label="positions" cls="agent" value={count(p.positions)} sub={`marked ${count(p.marked)} · unmarked ${count(p.unmarked)}`} />
+            <Metric size="sm" label="cost" value={usd(p.cost)} sub="The halts count positions at cost until they settle." />
+            <Metric size="sm" label="live mark" value={usd(p.live_mark_total)} sub="display only" />
+            <Metric size="sm" label="last update" value={when(p.last_live_update_at, true)} />
           </div>
           {gaps && (
             <p className="mt-2 text-[12px] text-ink-low" title="feed gaps since the tick before">
@@ -277,13 +277,13 @@ export function InPlayPanel({ d, now, candidates }: { d: Obj; now: number; candi
         </Panel>
       </div>
       <div className="col-span-12 lg:col-span-6">
-        <Panel title="Skipped today" cid="inplay-skips" summary={reasonSum(skips)} info="Why in-play legs were skipped today — journal episodes, not ticks. Hover a reason for its full words and code.">
+        <Panel title="Skipped today" cid="inplay-skips" summary={reasonSum(skips)} info="Counted per episode, not per tick. Hover a reason for details.">
           <Reasons testid="inplay-skips" block={skips}
             empty="none today" />
         </Panel>
       </div>
       <div className="col-span-12 lg:col-span-6">
-        <Panel title="Refused today" cid="inplay-refusals" summary={reasonSum(refusals)} info="Refused by the risk engine in play today. Hover a reason for its full words and code.">
+        <Panel title="Refused today" cid="inplay-refusals" summary={reasonSum(refusals)} info="Refused by the risk checks. Hover a reason for details.">
           <Reasons testid="inplay-refusals" block={refusals}
             empty="none today" />
         </Panel>
@@ -293,12 +293,12 @@ export function InPlayPanel({ d, now, candidates }: { d: Obj; now: number; candi
           summary={sum(plain(`${byComp.rows.length} competitions`),
             plain(`${byComp.rows.reduce((n, r) => n + (r.counts?.legs ?? 0), 0)} legs`),
             byComp.failed ? warn("counts failed") : null)}
-          info={`In play, every competition${typeof t.by_competition_basis === "string" ? " — the newest tick" : ""}.`}>
+          info={`In play${typeof t.by_competition_basis === "string" ? " — the newest tick" : ""}.`}>
           <ByComp v={t.by_competition} />
         </Panel>
       </div>
       <div className="col-span-12 lg:col-span-6">
-        <Panel title="Live legs" cid="live-legs" info="In-play rows in the newest candidate snapshot."
+        <Panel title="Live legs" cid="live-legs" info="From the newest snapshot."
           summary={sum(plain(`${liveRows.length} legs`), ...badgeItems(liveBadges), plain(`${shocks.reduce((n, [, k]) => n + k, 0)} shocks`))}
           meta={candidates ? `${liveRows.length} of ${candidates.rows.length}` : undefined}>
           {liveRows.length === 0 ? <InfoNote>{candidates ? "None in the snapshot" : "Not read yet"}</InfoNote> : (
@@ -310,7 +310,7 @@ export function InPlayPanel({ d, now, candidates }: { d: Obj; now: number; candi
                 <span key="c" title={r.decision.reason ?? undefined}>{r.decision.action === "placed" ? DASH : rowTag(r.decision)}</span>])}
               empty="none" />
           )}
-          <SubHead info="The status route serves shocks as counts by kind; per-event times are not served.">Shocks today</SubHead>
+          <SubHead>Shocks today</SubHead>
           <SimpleTable testid="shocks" head={["kind", "count"]} right={[1]} sortId="inplay-shocks"
             rows={shocks.map(([k, n]) => [k, n])} empty="none today" />
         </Panel>

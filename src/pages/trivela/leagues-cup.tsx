@@ -37,6 +37,7 @@ import { RouteProgress, TopBar } from "../../components/chrome";
 import CupBracket, { Season } from "../../components/CupBracket";
 import { Eyebrow } from "../../components/ui";
 import raw from "../../data/leagues-cup-brackets.json";
+import { tabKeys } from "../../lib/tabKeys";
 
 type Doc = {
   display: string;
@@ -78,9 +79,8 @@ export default function LeaguesCupArchive() {
             Leagues Cup
           </h1>
           <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-ink-mid">
-            Three seasons, reconstructed from the fixture archive. Nothing on
-            this page is a model output, a price or a recommendation — the
-            competition is over and the only honest content is what happened.
+            Three seasons, rebuilt from the fixture archive. No model, no
+            prices.
           </p>
         </header>
 
@@ -88,6 +88,8 @@ export default function LeaguesCupArchive() {
             page's bundle, so a route change per season would be a
             navigation that fetches nothing. */}
         <div role="tablist" aria-label="season"
+          onKeyDown={tabKeys(SEASONS.indexOf(current), SEASONS.length,
+            (i) => setSeason(SEASONS[i].season))}
           className="mb-8 flex flex-wrap gap-2">
           {SEASONS.map((s) => {
             const on = s.season === season;
@@ -96,7 +98,10 @@ export default function LeaguesCupArchive() {
                 key={s.season}
                 type="button"
                 role="tab"
+                id={`lc-tab-${s.season}`}
                 aria-selected={on}
+                aria-controls="lc-season"
+                tabIndex={on ? 0 : -1}
                 data-testid="lc-season-tab"
                 onClick={() => setSeason(s.season)}
                 className={`rounded-md border px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] transition-colors ${
@@ -147,21 +152,21 @@ export default function LeaguesCupArchive() {
               {DOC.won_is_not_advanced}
             </p>
             <p className="mt-3 text-[11px] leading-snug text-ink-low">
-              A level tie leaves both names on the middle ink — nobody was
-              ahead — and marks the club that went through{" "}
+              After a level tie, the club that went through is marked{" "}
               <span className="rounded border border-line-strong px-1 py-px font-mono text-[8px] uppercase leading-none tracking-[0.14em] text-ink-hi">
                 through
               </span>{" "}
-              with an amber{" "}
+              and{" "}
               <span className="rounded border border-warn/40 bg-warn/10 px-1 py-px font-mono text-[8px] uppercase leading-none tracking-[0.16em] text-warn">
                 pens
-              </span>{" "}
-              chip on the card.
+              </span>.
             </p>
           </div>
         </section>
 
-        <CupBracket s={current} />
+        <div role="tabpanel" id="lc-season" aria-labelledby={`lc-tab-${current.season}`}>
+          <CupBracket s={current} />
+        </div>
       </main>
     </div>
   );

@@ -432,7 +432,7 @@ for (const slug of HUBS) {
       await expect(tn.getByTestId("absences")).toHaveAttribute(
         "data-resolved-by", "archive_bridge");
       await expect(tn.getByTestId("absences-joined")).toContainText(
-        "match archive's bridge");
+        "by both clubs and kickoff");
       // the XI release minute, per provider, as an upper bound
       await expect(tn.getByTestId("xi-release").first()).toContainText("58");
       // no count is folded onto the fixture (backend: no aggregate)
@@ -501,9 +501,9 @@ for (const slug of HUBS) {
       await expect(ab).toHaveAttribute("data-state", "never_captured");
       await expect(ab).toHaveAttribute("data-resolved-by", "none");
       await expect(page.getByTestId("absences-never"))
-        .toContainText("not joined to any API-Football fixture yet");
+        .toContainText("not matched to API-Football yet");
       await expect(page.getByTestId("absences-never"))
-        .toContainText("NOT a statement that nobody is missing");
+        .toContainText("Players may be missing");
       // the backend sent no gap for this match, so none is drawn — no
       // competition's words are supplied by the frontend
       await expect(page.getByTestId("absences-gap")).toHaveCount(0);
@@ -524,10 +524,9 @@ test("a join never attempted (the backend's archive sweep is off) is said so, no
   await expect(ab).toHaveAttribute("data-resolved-by", "none");
   await expect(ab).toHaveAttribute("data-archive-sweep", "false");
   const never = page.getByTestId("absences-never");
-  await expect(never).toContainText("no join was attempted");
-  await expect(never).toContainText("switched off on this deployment");
-  await expect(never).not.toContainText("Joins are made only when");
-  await expect(never).toContainText("NOT a statement that nobody is missing");
+  await expect(never).toContainText("that check is switched off");
+    await expect(never).not.toContainText("yet");
+  await expect(never).toContainText("Players may be missing");
   expect(await bodyText(page)).not.toMatch(CODES);
 });
 
@@ -536,7 +535,7 @@ test("with the archive sweep on, an unjoined match keeps the join words", async 
     body: news({ ...NEVER, competition: "bundesliga", archive_sweep: true }) } });
   await expect(page.getByTestId("absences")).toHaveAttribute("data-archive-sweep", "true");
   await expect(page.getByTestId("absences-never")).toContainText(
-    "Joins are made only when both clubs and the kickoff match exactly");
+    "not matched to API-Football yet");
 });
 
 test("an empty provider list says the provider lists none, with the backend's own Liga MX wall", async ({ page }) => {
@@ -544,8 +543,8 @@ test("an empty provider list says the provider lists none, with the backend's ow
     body: news({ ...EMPTY, competition: "ligamx", provider_gap: LIGAMX_GAP,
       resolved_by: "live_plane" }) } });
   await expect(page.getByTestId("absences")).toHaveAttribute("data-state", "empty");
-  await expect(page.getByTestId("absences-empty")).toContainText("the provider lists none");
-  await expect(page.getByTestId("absences-empty")).toContainText("NOT a statement that nobody is missing");
+  await expect(page.getByTestId("absences-empty")).toContainText("lists none");
+  await expect(page.getByTestId("absences-empty")).toContainText("Players may be missing");
   const gap = page.getByTestId("absences-gap");
   // the backend's sentence, verbatim — less its evidence file path
   await expect(gap).toContainText("API-Football returns NO injuries for Liga MX");
@@ -560,7 +559,7 @@ test("the backend's gap is drawn for whichever competition it names — never on
     body: news({ ...NEVER, competition: "unl", provider_gap: words,
       resolved_by: "archive_bridge" }) } });
   await expect(page.getByTestId("absences-never")).toContainText(
-    "joined to API-Football's fixture (by the match archive's bridge), but no absence read is recorded under it yet");
+    "matched to API-Football, but no absences recorded yet");
   await expect(page.getByTestId("absences-gap")).toHaveText(`${words}.`);
 });
 
@@ -576,7 +575,7 @@ test("a payload from before the join says it did not say whether the two ids are
   await open(page, "seriea", { hub: hub("seriea"), news: { status: 200, body: news(legacy) } });
   await expect(page.getByTestId("absences")).toHaveAttribute("data-resolved-by", "not_sent");
   await expect(page.getByTestId("absences-never")).toContainText(
-    "the payload did not say whether the two are joined");
+    "not known whether this match is matched to API-Football");
 });
 
 test("a stale absence read is drawn HELD, dimmed, with its clock", async ({ page }) => {
@@ -636,7 +635,7 @@ test("a dormant live plane is 'we did not look', not an empty feed", async ({ pa
     body: { fixture_ref: EVENT, availability: { state: "plane_dormant", feed: "all",
       stored: 0, means: "the live plane is not ready" } } } });
   await expect(page.getByTestId("team-news")).toHaveAttribute("data-state", "dormant");
-  await expect(page.getByTestId("team-news-dormant")).toContainText("not an empty result");
+  await expect(page.getByTestId("team-news-dormant")).toContainText("switched off here");
   await expect(page.getByTestId("absence")).toHaveCount(0);
 });
 
@@ -645,13 +644,13 @@ test("a failed team-news read is named with its status, never drawn as no news",
     news: { status: 503, body: { detail: "team news unavailable" } } });
   await expect(page.getByTestId("team-news")).toHaveAttribute("data-state", "failed");
   await expect(page.getByTestId("team-news-failed")).toContainText("HTTP 503");
-  await expect(page.getByTestId("team-news-failed")).toContainText("NOT a statement that nobody is missing");
+  await expect(page.getByTestId("team-news-failed")).toContainText("Players may be missing");
 });
 
 test("an absence block the payload never carried is named, not blank", async ({ page }) => {
   await open(page, "eredivisie", { hub: hub("eredivisie"), news: { status: 200, body: news(null) } });
   await expect(page.getByTestId("absences")).toHaveAttribute("data-state", "not_sent");
-  await expect(page.getByTestId("absences-not-sent")).toContainText("NOT a statement that nobody is missing");
+  await expect(page.getByTestId("absences-not-sent")).toContainText("Players may be missing");
 });
 
 test("the news proxy forwards a fixture read and refuses what it does not serve", async ({ request }) => {
@@ -720,7 +719,7 @@ for (const slug of ["unl", "cnl", "afcon"]) {
       const br = page.getByTestId("board-read");
       await expect(br, code).toHaveAttribute("data-origin", "unavailable");
       await expect(br, code).toHaveAttribute("data-reason", code);
-      await expect(br, code).toContainText("no board read on record");
+      await expect(br, code).toContainText("no board read");
       await expect(br, code).toContainText(note.slice(0, 40));
       // the first cut's "not served on this page yet" is retired: the
       // archive's read IS served now, and its absence has a reason
@@ -734,8 +733,8 @@ for (const slug of ["unl", "cnl", "afcon"]) {
 
 test("a league's not_frozen carries the archive's own answer beside it, in words", async ({ page }) => {
   for (const [code, words] of [
-    ["archive_not_reached", "T-60 and T-10 rungs are not reached yet"],
-    ["not_archived", "holds no row for this fixture either"],
+    ["archive_not_reached", "60 and 10 minutes before kickoff"],
+    ["not_archived", "has none either"],
     ["a_code_from_later", ARCHIVE_READ_UNKNOWN]] as const) {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await open(page, "ligue1", { hub: hub("ligue1", { board_read: {
@@ -766,7 +765,7 @@ test("a frozen refusal is a read: the board refused and named no favourite", asy
   await open(page, "cnl", { hub: hub("cnl", { board_read: read }),
     news: { status: 200, body: news() } });
   await expect(page.getByTestId("board-read-refused")).toContainText(
-    "refused this pairing and named no favourite");
+    "refused this pairing: no favourite");
   await expect(page.getByTestId("board-read-favourite")).toHaveCount(0);
   expect(await bodyText(page)).not.toMatch(CODES);
 });
@@ -792,7 +791,7 @@ test("the route's own class wins over the frozen read's, and says where it came 
   await expect(v).toHaveAttribute("data-class", "NEUTRAL");
   await expect(v).toHaveAttribute("data-source", "hub_route");
   await expect(v).toContainText("neutral ground");
-  await expect(v).toContainText("listing order");
+  await expect(v).toContainText("only ESPN's order");
   await expect(v).toContainText("placed by the finals' declared hosts");
   await expect(v).toContainText("Stade Synthetique, Thirdland");
   await expect(v).not.toContainText("Northtown hosts");
@@ -838,18 +837,18 @@ test("an unresolved venue gives no side the host and says which link failed", as
     news: { status: 200, body: news() } });
   const v = page.getByTestId("venue-class");
   await expect(v).toHaveAttribute("data-class", "UNKNOWN");
-  await expect(v).toContainText("no side is treated as host");
-  await expect(v).toContainText("a host nation is playing");
+  await expect(v).toContainText("no side is host");
+  await expect(v).toContainText("the venue's country is not recorded");
 });
 
 test("every refusal the venue classifiers name has words, and an unknown one says so", async ({ page }) => {
   for (const [code, words] of [
-    ["city_conflict", "belongs to more than one country"],
-    ["no_venue_in_summary", "ESPN's match summary names no venue"],
-    ["country_not_in_league_registry", "not one the league registry knows"],
-    ["classifier_failed: KeyError", "the venue classifier failed"],
+    ["city_conflict", "in more than one country"],
+    ["no_venue_in_summary", "ESPN names no venue"],
+    ["country_not_in_league_registry", "its country is not in our list"],
+    ["classifier_failed: KeyError", "the check failed"],
     ["not_classified_here: this competition is a Viewer outside the eleven",
-      "no venue rule registered"],
+      "no venue rule"],
     ["some_new_refusal", VENUE_UNRESOLVED_UNKNOWN]] as const) {
     await page.unrouteAll({ behavior: "ignoreErrors" });
     await open(page, "eredivisie", { hub: hub("eredivisie", {
@@ -875,7 +874,7 @@ test("a nation hub with no derived class does not read ESPN's flag as a fact", a
   await open(page, "afcon", { hub: hub("afcon", NO_ROUTE_VENUE), news: { status: 200, body: news() } });
   const v = page.getByTestId("venue-class");
   await expect(v).toHaveAttribute("data-class", "absent");
-  await expect(v).toContainText("not read as a measurement");
+  await expect(v).toContainText("“home” is only ESPN's order");
 });
 
 test("ESPN's own neutral flag is quoted as the provider's flag, never as a class", async ({ page }) => {
@@ -884,7 +883,7 @@ test("ESPN's own neutral flag is quoted as the provider's flag, never as a class
   await open(page, "unl", { hub: h, news: { status: 200, body: news() } });
   const v = page.getByTestId("venue-class");
   await expect(v).toHaveAttribute("data-class", "absent");
-  await expect(v).toContainText("the provider's flag, not a derived class");
+  await expect(v).toContainText("ESPN calls this ground neutral");
 });
 
 test("a league snapshot's DOMESTIC class names the listed home side as host, by the board's rule", async ({ page }) => {
@@ -903,7 +902,7 @@ test("a league snapshot's DOMESTIC class names the listed home side as host, by 
   const v = page.getByTestId("venue-class");
   await expect(v).toHaveAttribute("data-class", "DOMESTIC");
   await expect(v).toHaveAttribute("data-source", "frozen_read");
-  await expect(v).toContainText("Northtown hosts — both clubs' league plays in the venue's country");
+  await expect(v).toContainText("Northtown hosts — listed home side; the ground itself is not checked");
   expect(await bodyText(page)).not.toMatch(CODES);
 });
 
@@ -913,7 +912,7 @@ test("a venue class this page does not know is refused, not read as home", async
     news: { status: 200, body: news() } });
   const v = page.getByTestId("venue-class");
   await expect(v).toHaveAttribute("data-class", "unrecognised");
-  await expect(v).toContainText("not read as home or as neutral");
+  await expect(v).toContainText("not read as home or neutral");
 });
 
 // ── W1.11: the families, by the backend's own status ────────────────
@@ -1044,7 +1043,7 @@ test("no book: the backend's own reasons are shown, every family UNREAD, and no 
       families: {}, other_series: OTHER_SERIES,
       families_not_read_because: FAMILIES_NOT_READ } }),
     news: { status: 200, body: news() } });
-  await expect(page.getByText(/no open kalshi book for this fixture/i)).toBeVisible();
+  await expect(page.getByText(/no open kalshi book right now/i)).toBeVisible();
   await expect(page.getByTestId("book-meta")).toContainText(means);
   await expect(page.getByTestId("families-none")).toContainText(
     "every family is UNREAD here, which is not a finding that none is listed");
@@ -1183,7 +1182,7 @@ test("an AFCON qualifier row names the play-by-play wall by the backend's code",
   await openChampionships(page, withShots());
   const row = rowOf(await openTail(page, "afcon"), "Northland");
   await expect(row.getByTestId("shot-gap")).toHaveAttribute("data-gap", "no_play_by_play_published");
-  await expect(row.getByTestId("shot-gap")).toContainText("A data wall, not a pending build");
+  await expect(row.getByTestId("shot-gap")).toContainText("ESPN publishes no play-by-play");
   await expect(row.getByTestId("shot-error")).toHaveCount(0);
   expect(await row.innerText()).not.toMatch(CODES);
 });

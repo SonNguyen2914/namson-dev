@@ -150,7 +150,7 @@ test.describe("the careful strategy on the console", () => {
       await view(page, "#model");
       const t = page.getByTestId("careful-tick");
       await expect(t).toContainText("2 / 5");
-      await expect(t).toContainText("probable data errors");
+      await expect(t).toContainText("Probable data errors, never bet.");
       await expect(t).toContainText("3");
     });
 

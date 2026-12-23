@@ -193,7 +193,7 @@ test("no block at all: named, and the card still draws", async ({ page }) => {
   await expect(page.getByTestId("review-card-error")).toHaveCount(0);
   const m = market(page);
   await expect(m).toHaveAttribute("data-status", "missing");
-  await expect(m).toContainText(/not in this payload/);
+  await expect(m).toContainText(/not sent/);
   // the rest of the card is untouched
   await expect(page.getByTestId("review-row").first()
     .getByTestId("review-score")).toContainText("1–1");

@@ -15,7 +15,7 @@ import { LIVE, STANDIN_URL } from "./backend";
 //     says what happened, and reads the book again;
 //   - each backend refusal code is said in plain words;
 //   - "Take back" is the same flow the other way;
-//   - a backend without the route reads "Book not available yet" and the
+//   - a backend without the route reads "Not available yet" and the
 //     rest of the console stands;
 //   - orders have no buttons; empty lists say so; 400 px has no sideways
 //     page scroll.
@@ -159,12 +159,11 @@ test.describe("the trader's book on the console", () => {
       await expect(page.locator('[data-testid="book-order"][data-ticker="'
         + TRADER + '"]').getByTestId("chip-trader")).toHaveText("AGENT");
       await expect(page.getByTestId("book-orders-line")).toHaveText(
-        "Resting orders can't be handed over yet — positions only.");
+        "Only positions can be handed over.");
       await expect(page.getByTestId("book-note")).toContainText(
         "The trader never touches positions marked Yours (MANUAL).");
       await expect(page.getByTestId("book-note")).toContainText(
-        "a close that lowers risk may go over a cap, but the halts and the "
-        + "kill switch still stop it.");
+        "A close that lowers risk may go over a cap, never past a halt or kill.");
       // the totals sentence moved behind the line's hover (quiet pass)
       expect(await page.getByTestId("book-totals").getAttribute("title")).toContain("3 positions");
     });
@@ -196,7 +195,7 @@ test.describe("the trader's book on the console", () => {
       const outcome = page.getByTestId("book-outcome");
       await expect(outcome).toHaveAttribute("data-ok", "true");
       await expect(outcome).toContainText("Handed 3 YES contracts on Arsenal vs West Ham");
-      await expect(outcome).toContainText("It now manages 3 here; 1 stays yours.");
+      await expect(outcome).toContainText("It manages 3; 1 stays yours.");
       expect(posted).toEqual([{ method: "POST", token: TOKEN,
         body: { action: "handover", ticker: MANUAL, side: "yes", contracts: 3 } }]);
       await expect(page.getByTestId("book-edit")).toHaveCount(0);
@@ -208,10 +207,10 @@ test.describe("the trader's book on the console", () => {
   test("each refusal code is said in plain words", async ({ page }) => {
     const cases: [string, string][] = [
       ["account_unreadable",
-        "the trader hasn't read the account recently — try again in a minute"],
+        "the account was not read recently; try again in a minute"],
       ["not_held", "you no longer hold this"],
       ["market_not_trading", "market closed"],
-      ["more_than_yours", "that is more contracts than are yours to hand over"],
+      ["more_than_yours", "more contracts than are yours"],
     ];
     const posted = await serveHandover(page, cases.map(([code]) => ({
       status: 409, body: { ok: false, error: code, detail: `backend says ${code}` },
@@ -248,7 +247,7 @@ test.describe("the trader's book on the console", () => {
       const outcome = page.getByTestId("book-outcome");
       await expect(outcome).toHaveAttribute("data-ok", "true");
       await expect(outcome).toContainText("Took back 2 NO contracts on Real Madrid vs Barcelona");
-      await expect(outcome).toContainText("3 are yours; the trader manages 3 here.");
+      await expect(outcome).toContainText("3 are yours; the trader manages 3.");
       expect(posted).toEqual([{ method: "POST", token: TOKEN,
         body: { action: "takeback", ticker: MIXED, side: "no", contracts: 2 } }]);
       expect(dialogs).toEqual([]);
@@ -258,7 +257,7 @@ test.describe("the trader's book on the console", () => {
     + "console stands", async ({ page }) => {
       await openConsole(page, { status: 404, body: { available: false } });
       await expect(page.getByTestId("book-unavailable"))
-        .toContainText("Book not available yet");
+        .toContainText("Not available yet");
       await expect(page.getByTestId("book-positions")).toHaveCount(0);
       await expect(page.getByTestId("ops-strip")).toBeVisible();
       await view(page, "#overview");
@@ -273,12 +272,11 @@ test.describe("the trader's book on the console", () => {
           manual_contracts: 0, not_listed_positions: 2, not_listed_orders: 1 },
       } });
       await expect(page.getByTestId("book-not-listed")).toHaveText(
-        "◆ 2 more positions and 1 more resting order on markets the trader "
-        + "does not track are not shown.");
+        "◆ 2 more positions and 1 more resting order on untracked markets not shown.");
       await expect(page.getByTestId("book-positions-empty"))
-        .toHaveText("No open positions on markets the trader tracks.");
+        .toHaveText("No open positions on tracked markets.");
       await expect(page.getByTestId("book-orders-empty"))
-        .toHaveText("No resting orders on markets the trader tracks.");
+        .toHaveText("No resting orders on tracked markets.");
     });
 
   test("a repeat says nothing new was sent; more_than_yours names its "
@@ -304,7 +302,7 @@ test.describe("the trader's book on the console", () => {
       const outcome = page.getByTestId("book-outcome");
       await expect(outcome).toHaveAttribute("data-ok", "true");
       await expect(outcome).toContainText(
-        "Already done a moment ago — nothing new was sent.");
+        "Already done, nothing new sent.");
       await row(page, MANUAL).getByTestId("hand-over").click();
       await page.getByTestId("book-count").fill("4");
       await page.getByTestId("book-confirm").click();
@@ -318,9 +316,9 @@ test.describe("the trader's book on the console", () => {
       totals: { positions: 0, orders: 0, managed_contracts: 0, manual_contracts: 0 },
     } });
     await expect(page.getByTestId("book-positions-empty"))
-      .toHaveText("No open positions on the account.");
+      .toHaveText("No open positions.");
     await expect(page.getByTestId("book-orders-empty"))
-      .toHaveText("No resting orders on the account.");
+      .toHaveText("No resting orders.");
     // no hand-over control (the ⓘ disclosures and the section's own fold
     // toggle are not controls on a position)
     await expect(page.locator('[data-testid="ops-book"] button:not([data-info]):not([data-testid="panel-toggle"])')).toHaveCount(0);

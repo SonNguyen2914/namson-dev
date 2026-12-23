@@ -298,8 +298,8 @@ test("a `branches` that is not a list refuses by name and draws no rows",
       { "0": "not a list" }, "also not a list")])] }));
     await boardSurvives(page);
     await expect(strip(page).getByTestId("watched-branch")).toHaveCount(0);
-    await expect(strip(page)).toContainText("no branch view on this payload");
-    await expect(strip(page)).toContainText("no sell branch on this payload");
+    await expect(strip(page)).toContainText("no hold view sent");
+    await expect(strip(page)).toContainText("no sell view sent");
   });
 
 // -------------------------------------------------- the partial exit
@@ -323,7 +323,7 @@ test("a partial exit with no `fractions` says the list is missing, not "
     const pe = strip(page).getByTestId("watched-partial-exit");
     await expect(pe).toBeVisible();
     await expect(pe).toHaveAttribute("data-fractions", "unreadable");
-    await expect(pe).toContainText("a fraction list this payload did not carry");
+    await expect(pe).toContainText("sizes not sent");
     expect(await pe.innerText()).not.toContain("0 sizes");
   });
 
@@ -346,7 +346,7 @@ test("an entry in `matches` that is not a match block is COUNTED and "
     const said = page.getByTestId("watched-undrawable");
     await expect(said).toBeVisible();
     await expect(said).toHaveAttribute("data-count", "2");
-    await expect(said).toContainText("not a match block");
+    await expect(said).toContainText("could not be read");
   });
 
 // ------------------------------------------------- the source counts
@@ -362,7 +362,7 @@ test("a `monitored_by_source` value that is not a list is named where "
     await boardSurvives(page);
     const sources = page.getByTestId("watched-sources");
     await expect(sources).toContainText("manual 1");
-    await expect(sources).toContainText("open position (not a list)");
+    await expect(sources).toContainText("open position (unreadable)");
   });
 
 test("a `monitored_by_source` that is not a map at all says so, and does "
@@ -374,7 +374,7 @@ test("a `monitored_by_source` that is not a map at all says so, and does "
     await open(page, envelope({ monitored_by_source: "manual:101" }));
     await boardSurvives(page);
     const sources = page.getByTestId("watched-sources");
-    await expect(sources).toContainText("not a map on this payload");
+    await expect(sources).toContainText("counts unreadable");
     expect(await sources.innerText())
-      .not.toContain("no source counts on this payload");
+      .not.toContain("no counts sent");
   });
