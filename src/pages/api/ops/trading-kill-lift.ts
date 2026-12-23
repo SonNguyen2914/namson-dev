@@ -22,8 +22,8 @@ import {
   OPERATOR_WRITE_PATHS, relayLift,
 } from "../../../lib/operatorRelay";
 
-// room for a hundred ids, and little more
-export const config = { api: { bodyParser: { sizeLimit: "4kb" } } };
+// the body is read by the relay itself (readLiftBody, 4 kB), as it was sent
+export const config = { api: { bodyParser: false } };
 
 export const KILL_LIFT_BACKEND_PATH = OPERATOR_WRITE_PATHS.killLift;
 

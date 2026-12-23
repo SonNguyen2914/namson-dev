@@ -195,18 +195,39 @@ export function parseMinutesBody(body: unknown):
 
 /** at most this many ids: the backend's own limit */
 export const LIFT_NAMES_MAX = 100;
+/** The most a lift's body may measure: room for a hundred ids. */
+export const LIFT_BODY_MAX = 4 * 1024;
+/** The body as it was sent, byte for byte; null when it is over the limit or
+ *  broke off. The lift routes read it here, with Next's own parser OFF: that
+ *  one hands over `{}` both for a `{}` that was sent and for no body at all
+ *  under a JSON content type, and only the second is a lift without names. */
+export async function readLiftBody(req: AsyncIterable<unknown>): Promise<string | null> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  try {
+    for await (const c of req) {
+      const b = Buffer.isBuffer(c) ? c : Buffer.from(String(c));
+      size += b.length;
+      if (size > LIFT_BODY_MAX) return null;
+      parts.push(b);
+    }
+  } catch {
+    return null;
+  }
+  return Buffer.concat(parts).toString("utf8");
+}
+
 /** A LIFT'S BODY: the ids of the stops the operator was shown, `{stop_ids}`,
  *  checked and REBUILT; or nothing at all, for a backend that sends no ids.
  *  Nothing is dropped and passed on: a lift that lost its ids would end every
  *  stop, so `{}` (a list that was undefined), an unknown field or a bad id is
- *  a 400 and no request. */
-export function parseLiftBody(body: unknown):
+ *  a 400 and no request. `raw`: the body as sent (readLiftBody). */
+export function parseLiftBody(raw: string | null):
   { ok: true; payload: { stop_ids: string[] } | null } | { ok: false; detail: string } {
-  if (body === undefined || body === "") return { ok: true, payload: null };
-  let b = body;
-  if (typeof b === "string") {
-    try { b = JSON.parse(b); } catch { return { ok: false, detail: "the body is not JSON" }; }
-  }
+  if (raw === null) return { ok: false, detail: "the body is too long or could not be read" };
+  if (raw === "") return { ok: true, payload: null };
+  let b: unknown;
+  try { b = JSON.parse(raw); } catch { return { ok: false, detail: "the body is not JSON" }; }
   if (typeof b !== "object" || b === null || Array.isArray(b)) {
     return { ok: false, detail: "the body must be a JSON object, or absent" };
   }
@@ -225,7 +246,7 @@ export function parseLiftBody(body: unknown):
  *  it: ending a stop raises risk (writeHeaders). */
 export async function relayLift(req: NextApiRequest, res: NextApiResponse,
   path: string, what: string): Promise<void> {
-  const p = parseLiftBody(req.body);
+  const p = parseLiftBody(await readLiftBody(req));
   if (!p.ok) {
     res.status(400).json({ ok: false, error: "bad_request", detail: `${p.detail}. Nothing was lifted` });
     return;

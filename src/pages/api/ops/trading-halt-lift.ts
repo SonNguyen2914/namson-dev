@@ -9,7 +9,8 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { OPERATOR_WRITE_PATHS, emergencyRoute } from "../../../lib/operatorRelay";
 
-export const config = { api: { bodyParser: { sizeLimit: "4kb" } } };
+// the body is read by the relay itself (readLiftBody, 4 kB), as it was sent
+export const config = { api: { bodyParser: false } };
 
 export const BACKEND_PATH = OPERATOR_WRITE_PATHS.haltLift;
 

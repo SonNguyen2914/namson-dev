@@ -1,11 +1,14 @@
+import { createServer, request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
-import killLift from "../src/pages/api/ops/trading-kill-lift";
-import haltLift from "../src/pages/api/ops/trading-halt-lift";
+import killLift, { config as killConfig } from "../src/pages/api/ops/trading-kill-lift";
+import haltLift, { config as haltConfig } from "../src/pages/api/ops/trading-halt-lift";
+import { LIVE } from "./backend";
 import { describeHaltLift } from "../src/components/console/Emergency";
 import { describeLift } from "../src/components/TradingKillLift";
 import { liftBody } from "../src/lib/consoleSend";
 import { stopIds } from "../src/lib/consoleModel";
-import { LIFT_NAMES_MAX, parseLiftBody } from "../src/lib/operatorRelay";
+import { LIFT_BODY_MAX, LIFT_NAMES_MAX, parseLiftBody } from "../src/lib/operatorRelay";
 import { at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
 import { hydrated } from "./operator-console";
 
@@ -22,7 +25,7 @@ const id = (n: number) => `operator:${n.toString(16).padStart(16, "0")}`;
 const KINDS = ["kill", "halt"] as const;
 const CHANGED = (kind: string) => ({ ok: false, error: "stop_changed", kind, until: at(30), detail: "another one is in force" });
 
-test.describe("the relay", () => {
+test.describe("the relay, asked with real requests", () => {
   const real = globalThis.fetch;
   let sent: { url: string; type: string | null; body: unknown }[] = [];
   test.beforeEach(() => {
@@ -33,42 +36,87 @@ test.describe("the relay", () => {
     }) as typeof fetch;
   });
   test.afterEach(() => { globalThis.fetch = real; });
-  const call = async (h: unknown, body: unknown) => {
-    const res = { code: 200, body: undefined as unknown, status(c: number) { res.code = c; return res; },
-      json(b: unknown) { res.body = b; return res; }, send(b: unknown) { res.body = b; return res; }, setHeader() {} };
-    await (h as (a: unknown, b: unknown) => Promise<unknown>)({ method: "POST", query: {}, socket: {}, body,
-      headers: { "x-admin-token": TOKEN } }, res);
-    return res;
-  };
-  for (const [kind, h] of [["kill", killLift], ["halt", haltLift]] as const) {
-    test(`${kind}: the ids cross, rebuilt; the refusal comes back; no body stays no body`, async () => {
-      const res = await call(h, { stop_ids: [id(1), id(2)] });
-      expect(new URL(sent[0].url).pathname).toBe(`/api/admin/trading/${kind}/lift`);
+  /** the handler behind a real HTTP server, so what it reads is what a socket
+   *  carried. `chunks` undefined: no body at all */
+  async function call(h: unknown, headers: Record<string, string>, chunks?: string[]): Promise<{ code: number; body: string }> {
+    const server = createServer((req, raw) => {
+      const res = Object.assign(raw, {
+        status(c: number) { raw.statusCode = c; return res; },
+        json(b: unknown) { raw.setHeader("content-type", "application/json"); raw.end(JSON.stringify(b)); return res; },
+        send(b: unknown) { raw.end(String(b)); return res; },
+      });
+      void (h as (a: unknown, b: unknown) => Promise<unknown>)(req, res);
+    });
+    await new Promise<void>((ok) => { server.listen(0, "127.0.0.1", ok); });
+    try {
+      return await new Promise((ok, fail) => {
+        const req = httpRequest({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, method: "POST",
+          headers: { "x-admin-token": TOKEN, ...headers } }, (r) => {
+          let body = "";
+          r.on("data", (c) => { body += String(c); });
+          r.on("end", () => ok({ code: r.statusCode!, body }));
+        });
+        req.on("error", fail);
+        for (const c of chunks ?? []) req.write(c);
+        req.end();
+      });
+    } finally {
+      server.close();
+    }
+  }
+  const JSON_TYPE = { "content-type": "application/json" };
+  for (const [kind, h, config] of [["kill", killLift, killConfig], ["halt", haltLift, haltConfig]] as const) {
+    test(`${kind}: no body is forwarded as no body, whatever the headers say of it`, async () => {
+      // Next's parser would hand over {} for the JSON ones
+      expect(config.api.bodyParser).toBe(false);
+      for (const headers of [{}, { "content-length": "0" }, JSON_TYPE, { ...JSON_TYPE, "content-length": "0" },
+        { ...JSON_TYPE, "transfer-encoding": "chunked" }] as Record<string, string>[]) {
+        sent = [];
+        expect((await call(h, headers)).code, JSON.stringify(headers)).toBe(409);
+        expect(sent).toHaveLength(1);
+        expect(new URL(sent[0].url).pathname).toBe(`/api/admin/trading/${kind}/lift`);
+        expect(sent[0]).toMatchObject({ type: null, body: undefined });
+      }
+    });
+    test(`${kind}: the ids cross, rebuilt, and the refusal comes back`, async () => {
+      const res = await call(h, JSON_TYPE, ['{ "stop_ids": ["', `${id(1)}", "${id(2)}"] }`]);
+      expect(sent).toHaveLength(1);
       expect(sent[0]).toMatchObject({ type: "application/json", body: JSON.stringify({ stop_ids: [id(1), id(2)] }) });
       expect(res.code).toBe(409);
-      expect(String(res.body)).toContain("stop_changed");
-      await call(h, { stop_ids: [] });
+      expect(res.body).toContain("stop_changed");
+      await call(h, JSON_TYPE, ['{"stop_ids":[]}']);
       expect(sent[1].body).toBe('{"stop_ids":[]}');
-      for (const none of [undefined, ""]) await call(h, none);
-      for (const s of sent.slice(2)) expect(s).toMatchObject({ type: null, body: undefined });
-      expect(sent).toHaveLength(4);
     });
-    test(`${kind}: what cannot be read is refused here, never dropped`, async () => {
-      for (const bad of [{}, null, [], "{", "null", 7, { stop_ids: null }, { stop_ids: id(1) }, { stop_ids: [1] },
+    test(`${kind}: a {} that was sent, and what cannot be read, is refused here`, async () => {
+      for (const bad of ["{}", " ", "null", "[]", "{", "7", '""', ...[{ stop_ids: null }, { stop_ids: id(1) }, { stop_ids: [1] },
         { stop_ids: ["operator:0123"] }, { stop_ids: [`${id(1)}\n`] }, { stop_ids: [id(1).toUpperCase()] },
         { stop_id: [id(1)] }, { stop_ids: [id(1)], minutes: 5 },
-        { stop_ids: Array.from({ length: LIFT_NAMES_MAX + 1 }, (_, i) => id(i)) }]) {
-        const res = await call(h, bad);
-        expect(res.code, JSON.stringify(bad)).toBe(400);
-        expect(res.body).toMatchObject({ ok: false, error: "bad_request" });
+        { stop_ids: Array.from({ length: LIFT_NAMES_MAX + 1 }, (_, i) => id(i)) }].map((b) => JSON.stringify(b)),
+      `{"stop_ids":[]${" ".repeat(LIFT_BODY_MAX)}}`]) {
+        for (const headers of [JSON_TYPE, {}]) {
+          const res = await call(h, headers, [bad]);
+          expect(res.code, bad.slice(0, 60)).toBe(400);
+          expect(JSON.parse(res.body)).toMatchObject({ ok: false, error: "bad_request" });
+        }
       }
       expect(sent).toEqual([]);
     });
   }
   test("a hundred ids fit", () => {
     const stop_ids = Array.from({ length: LIFT_NAMES_MAX }, (_, i) => id(i));
-    expect(parseLiftBody({ stop_ids })).toEqual({ ok: true, payload: { stop_ids } });
-    expect(JSON.stringify({ stop_ids }).length).toBeLessThan(4 * 1024);
+    expect(parseLiftBody(JSON.stringify({ stop_ids }))).toEqual({ ok: true, payload: { stop_ids } });
+    expect(JSON.stringify({ stop_ids }).length).toBeLessThan(LIFT_BODY_MAX);
+  });
+  test("through the app itself: no body reaches the stand-in, a sent {} does not", async ({ request }) => {
+    test.skip(LIVE, "posts to the lift routes: hermetic runs only");
+    for (const kind of KINDS) {
+      for (const headers of [{}, JSON_TYPE]) {
+        const url = `/api/ops/trading-${kind}-lift`;
+        const to = { headers: { "x-admin-token": TOKEN, ...headers } };
+        expect((await request.post(url, to)).status(), kind).toBe(503);   // the stand-in's named 503, relayed
+        expect((await request.post(url, { ...to, data: "{}" })).status(), kind).toBe(400);
+      }
+    }
   });
 });
 
@@ -147,7 +195,8 @@ test.describe("on a phone", () => {
       await expect(page.getByTestId(`rail-${kind}`)).toContainText("ACTIVE ×2");
       expect(seen.sent).toEqual([]);
       await ask(page, kind);
-      await expect(page.getByText(new RegExp(`Lift all 2 operator ${NAME}s\\? The longest holds until .* PT\\.`)).first()).toBeVisible();
+      // in the panel he pressed it in; the menu holds a hidden copy
+      await expect(page.getByTestId("ops-safety").getByText(new RegExp(`Lift all 2 operator ${NAME}s\\? The longest holds until .* PT\\.`))).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
       await page.getByTestId(`${kind}-lift-confirm`).click();
       await expect.poll(() => seen.sent).toEqual([{ kind, body: JSON.stringify({ stop_ids: [id(1), id(2)] }) }]);

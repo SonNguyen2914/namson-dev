@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { expect, test, type Page } from "@playwright/test";
 import { hydrated, view } from "./operator-console";
 import { qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
@@ -60,7 +61,8 @@ function mockRes(): Res {
   return r;
 }
 const req = (method: string, body?: unknown, query: Record<string, string> = {}) =>
-  ({ method, query, body, socket: {},
+  // a readable request, because the lift routes read the body themselves
+  Object.assign(Readable.from(body === undefined ? [] : [JSON.stringify(body)]), { method, query, body, socket: {},
     headers: { "x-admin-token": TOKEN, [SECOND_FACTOR_HEADER]: SECRET } }) as never;
 
 type Handler = (req: never, res: never) => Promise<unknown>;
@@ -129,8 +131,8 @@ test.describe("the proxy forwards the second factor only to its allowlist", () =
 
   test("no second factor sent: none is invented", async () => {
     const res = mockRes();
-    await (killLift as Handler)({ method: "POST", query: {}, socket: {},
-      headers: { "x-admin-token": TOKEN } } as never, res as never);
+    await (killLift as Handler)(Object.assign(Readable.from([]), { method: "POST", query: {}, socket: {},
+      headers: { "x-admin-token": TOKEN } }) as never, res as never);
     expect(sent).toHaveLength(1);
     expect(Object.keys(sent[0].headers)).not.toContain(SECOND_FACTOR_HEADER);
   });

@@ -159,10 +159,12 @@ test.describe("the kill-lift proxy", () => {
   test("a POST reaches exactly its allowlisted backend path; GET is 405",
     async ({ request }) => {
       const started = new Date().toISOString();
-      const r = await request.post("/api/ops/trading-kill-lift", {
-        data: { minutes: 9999, path: "../halt" },
-        headers: { "x-admin-token": "proxy-test-token" },
-      });
+      const headers = { "x-admin-token": "proxy-test-token" };
+      // a body it does not know is refused here, and never forwarded
+      const odd = await request.post("/api/ops/trading-kill-lift", {
+        data: { minutes: 9999, path: "../halt" }, headers });
+      expect(odd.status()).toBe(400);
+      const r = await request.post("/api/ops/trading-kill-lift", { headers });
       expect(r.status()).toBe(503);   // the stand-in's named 503, relayed
       expect(r.headers()["cache-control"]).toBe("private, no-store");
       const get = await request.get("/api/ops/trading-kill-lift");
