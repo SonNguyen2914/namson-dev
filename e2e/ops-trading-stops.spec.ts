@@ -187,9 +187,9 @@ test.describe("what a lift answers", () => {
   test("TRADING_KILL is blamed only when the backend says so", () => {
     const newer = describeLift(200, { ok: true, lifted: true, kill_until: at(30), env_kill: false }, true);
     expect(newer).toMatchObject({ ok: false, mayHaveLifted: true });
-    expect(newer.text).toMatch(/^Lifted, but a newer operator kill is still in force until .* PT\. Lift again to end it\.$/);
+    expect(newer.text).toMatch(/^Lifted, but another operator kill is still in force until .* PT\. Lift again to end it\.$/);
     expect(describeLift(200, { ok: true, lifted: false, kill_until: at(30), env_kill: false }, true).text)
-      .toMatch(/^A newer operator kill is still in force until/);
+      .toMatch(/^Another operator kill is still in force until/);
     const env = describeLift(200, { ok: true, lifted: true, kill_until: at(5), env_kill: true }, true);
     expect(env.ok).toBe(false);
     expect(env.text).toMatch(/^Operator kill lifted, but a kill is still in force until .* PT: TRADING_KILL on Railway\. Only unsetting it there ends it, within 5 minutes\.$/);
@@ -205,12 +205,12 @@ test.describe("what a lift answers", () => {
     expect(describeHaltLift(200, h).text).toBe("Nothing to lift — no operator halt was in force.");
   });
 
-  test("a newer halt outlives the lift", () => {
+  test("another halt outlives the lift", () => {
     const halt = { until: at(30), set_at: at(0) };
     const o = describeHaltLift(200, { ok: true, lifted: true, operator_halt: halt }, true);
     expect(o.ok).toBe(false);
-    expect(o.text).toMatch(/^Lifted, but a newer operator halt holds until .* PT\. Lift again to end it\.$/);
-    expect(describeHaltLift(200, { ok: true, lifted: false, operator_halt: halt }, true).text).toMatch(/^A newer operator halt holds until/);
+    expect(o.text).toMatch(/^Lifted, but another operator halt holds until .* PT\. Lift again to end it\.$/);
+    expect(describeHaltLift(200, { ok: true, lifted: false, operator_halt: halt }, true).text).toMatch(/^Another operator halt holds until/);
     expect(describeHaltLift(200, { ok: true, lifted: true, operator_halt: null }, true)).toMatchObject({ ok: true });
   });
 
