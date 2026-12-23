@@ -495,7 +495,7 @@ function NoReadBanner({ pre }: { pre: PreKickoff }) {
           className="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
           looked in {considered.length === 1 ? "the season archive"
             : `${considered.length} season archives`}
-          {latest ? <> , latest match {fmtDate(latest, "short")}</>
+          {latest ? <>, latest match {fmtDate(latest, "short")}</>
             : ""}
         </p>
       )}
@@ -986,7 +986,7 @@ function FitChips({ fit }: { fit: ReviewRow["fit"] }) {
       )}
       <span data-testid="exploratory-chip"
         title={"EXPLORATORY — NOT VALIDATED, NOT PREREGISTERED. "
-          + "Written after seeing three matches; it forecasts nothing."
+          + "This rule was written after seeing three matches; it forecasts nothing."
           + (fit.confirm_note ? ` ${fit.confirm_note}` : "")}
         className={`${CHIP} border-warn/40 text-warn`}>
         exploratory
@@ -1384,7 +1384,7 @@ export function ReviewCard({ row, rank }: { row: ReviewRow; rank: number }) {
         <p data-testid="confirm-note" title={fit.confirm_note}
           className="mt-1.5 font-mono text-[9px] leading-relaxed text-warn">
           EXPLORATORY — NOT VALIDATED, NOT PREREGISTERED.
-          Written after seeing three matches; it forecasts nothing.
+          This rule was written after seeing three matches; it forecasts nothing.
         </p>
       </section>
       </details>

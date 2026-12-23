@@ -241,7 +241,7 @@ test.describe("trades & grounds on the console", () => {
         expect(old[c], c).toBe("");
       }
       await expect(page.getByTestId("ops-ledger"))
-        .toContainText("blank cell = not recorded");
+        .toContainText("Blank cell = not recorded");
     });
 
   test("an empty window says so; filtered to nothing says that",

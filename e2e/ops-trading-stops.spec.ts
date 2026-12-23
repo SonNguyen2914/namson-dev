@@ -72,6 +72,7 @@ test.describe("a stop that is not saved yet", () => {
     expect(rail(d).halt.value).toMatch(/^ACTIVE · until .* PT · not saved$/);
     expect(alarm(d, "operator-halt").title).toMatch(/^Operator halt active until .* PT, not saved yet: no new buys$/);
     for (const words of [rail(d).trading.title, rail(d).halt.title, alarm(d, "operator-halt").detail!]) {
+      expect(words).toContain("Positions stay open.");
       expect(words).toContain(`${NOT_SAVED} ${WITHDRAWN}`);
       expect(words).not.toMatch(/sells continue/);
     }
@@ -97,7 +98,9 @@ test.describe("a stop that is not saved yet", () => {
       const d = base({ kill: true, kill_until: at(60), ...halt });
       expect(pendingWords(d, "kill")).toBeNull();
       expect(rail(d).trading.value).toBe("KILL SET, WAITING");
-      expect(rail(base({ kill: true, kill_until: at(60), ...KILLED })).trading.value).toBe("KILLED");
+      const done = rail(base({ kill: true, kill_until: at(60), ...KILLED })).trading;
+      expect(done.value).toBe("KILLED");
+      expect(done.title).toContain("Open positions stay open, with no protective sells.");
       expect(rail(d).kill.value).toMatch(/^ACTIVE · until .* PT$/);
       expect(alarm(d, "kill").title).toBe("Kill switch active");
       expect(rail(base(halt)).trading.value).toBe("HALTED");

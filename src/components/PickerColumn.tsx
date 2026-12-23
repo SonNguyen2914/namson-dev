@@ -1276,7 +1276,7 @@ function RowCard({ row, rank, modeId, clubCount, colSrc, dense = false,
     ...(row.column && row.column !== row.league
       ? [`${leagueLabel(row.league)} fixture, shown in the ${leagueLabel(row.column)} column`] : []),
     ...(cross && row.rated_in
-      ? [`rated on ${leagueLabel(row.rated_in.home)} v ${leagueLabel(row.rated_in.away)} , each on its own table`] : []),
+      ? [`rated on ${leagueLabel(row.rated_in.home)} v ${leagueLabel(row.rated_in.away)}, each on its own table`] : []),
     ...(row.national?.group ? [`group · ${row.national.group}`] : []),
     ...(row.national?.lineups?.announced ? ["both starting XIs are named"] : []),
     ...((blk || row.field_rank) && asOfLabel(asOf)
@@ -3465,7 +3465,8 @@ export function LeagueColumn({
               {leagueLabel(slug)} could not be read — {failureSentence(colFailure)}.
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-ink-low">
-              No matches from this league for now. The other columns are fine.
+              This league could not be rated, so its matches are not shown. The
+              other columns are fine.
             </p>
           </div>
         )}

@@ -247,7 +247,7 @@ test.describe("the trader's book on the console", () => {
       const outcome = page.getByTestId("book-outcome");
       await expect(outcome).toHaveAttribute("data-ok", "true");
       await expect(outcome).toContainText("Took back 2 NO contracts on Real Madrid vs Barcelona");
-      await expect(outcome).toContainText("3 are yours; the trader manages 3 here.");
+      await expect(outcome).toContainText("3 are yours; the trader manages 3.");
       expect(posted).toEqual([{ method: "POST", token: TOKEN,
         body: { action: "takeback", ticker: MIXED, side: "no", contracts: 2 } }]);
       expect(dialogs).toEqual([]);

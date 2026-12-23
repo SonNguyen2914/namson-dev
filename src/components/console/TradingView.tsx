@@ -264,7 +264,7 @@ function InPlayDetail({ r }: { r: Candidate }) {
       <KV k="last-15 xG">{pair(ip.xg15)}</KV>
       <KV k="danger">{danger}</KV>
       {(ip.p_engine !== null || ip.p_informed !== null) && (
-        <KV k="engine · live-stat">{pct(ip.p_engine)} · {pct(ip.p_informed)}</KV>
+        <KV k="engine · live-stat">engine {pct(ip.p_engine)} · live-stat {pct(ip.p_informed)}</KV>
       )}
       {ip.anchor && (
         <KV k="anchor"><span data-testid="cand-anchor">{anchorWords(ip.anchor)}{ip.anchor.why ? ` (${ip.anchor.why})` : ""}</span>

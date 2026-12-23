@@ -582,8 +582,8 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-low">
           Emergency
           <Info label="the emergency buttons" testid={`${idp}emergency-info`}>
-            <span id={`${idp}emergency-kill-what`} className="block"><b className="text-ink-hi">KILL — stop everything.</b> Cancels every resting trader order and places nothing until it ends or is lifted.</span>
-            <span id={`${idp}emergency-halt-what`} className="mt-1 block"><b className="text-ink-hi">HALT — stop buying, keep protecting.</b> No new buys, resting buys cancelled, positions held, protective sells continue (withdrawn too if the halt cannot be saved).</span>
+            <span id={`${idp}emergency-kill-what`} className="block"><b className="text-ink-hi">KILL — stop everything.</b> Cancels every resting trader order and places nothing until it ends or is lifted. Open positions stay open, with no protective sells.</span>
+            <span id={`${idp}emergency-halt-what`} className="mt-1 block"><b className="text-ink-hi">HALT — stop buying, keep protecting.</b> No new buys, resting buys cancelled. Positions stay open; protective sells continue (withdrawn too if the halt cannot be saved).</span>
             <span className="mt-1 block">Press to arm, again within 5 s to send. Neither lifts TRADING_KILL on Railway.</span>
           </Info>
         </span>

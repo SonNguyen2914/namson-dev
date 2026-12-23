@@ -399,7 +399,7 @@ test("the operator's name rides as actor, and the token as one header",
     await expect(rec).toHaveAttribute("data-code", "declared");
     await expect(rec).toContainText("declared: the declaration was recorded");
     await expect(rec).toContainText("saved as event 92 by son");
-    await expect(rec).toContainText("fixture 4102 (epl-2026)");
+    await expect(rec).toContainText("match 4102 (epl-2026)");
   });
 
 test("a token with no name cannot declare anything, and the control says which sentence says why",

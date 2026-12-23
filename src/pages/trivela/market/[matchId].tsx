@@ -260,7 +260,6 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
           </div>
           <p className="mx-auto mt-4 max-w-md font-mono text-[11px] leading-relaxed text-ink-faint"
              data-testid="match-frozen">
-            
             Archived {manifest.frozen_on}. Nothing here updates.
           </p>
           {pred.archive_note && (
@@ -566,18 +565,24 @@ function ModelPrediction({ summary, scorelines, xg, home, away }: {
   const topScores = scorelines.slice(0, 8);
 
   // --- Plain-language "why" notes, derived from the model's own numbers ---
-  // Halves: 45 minutes rarely separates two sides, and goals skew after the
-  // break. If the second half's lean tips to a team, name it.
+  // Halves: each part is said only where these numbers show it. If the
+  // second half's lean tips to a team, name it.
+  const fh = halves?.first_half;
   const sh = halves?.second_half;
   const shLean =
     sh == null ? null
     : sh.home_win > sh.draw && sh.home_win > sh.away_win ? home
     : sh.away_win > sh.draw && sh.away_win > sh.home_win ? away
     : null;
-  const halfNote = halves && (
-    `Most halves end level. More goals come after the break` +
-    (shLean ? ` and tilts toward ${shLean}` : "") + `.`
-  );
+  const shSays = [
+    fh && sh && sh.exp_goals > fh.exp_goals ? "has more goals" : null,
+    shLean ? `leans toward ${shLean}` : null,
+  ].filter(Boolean).join(" and ");
+  const halfNote = [
+    fh && fh.draw > fh.home_win && fh.draw > fh.away_win
+      ? "Level is the most likely half-time result." : null,
+    shSays ? `The second half ${shSays}.` : null,
+  ].filter(Boolean).join(" ");
 
   // ET/pens: reaching ET *is* the 90-min draw; pens follow when ET stays
   // level too. The xG gap says whether a level 90 is likely in this matchup.
@@ -613,9 +618,11 @@ function ModelPrediction({ summary, scorelines, xg, home, away }: {
             <HalfCard title="First half" d={halves.first_half} home={home} away={away} />
             <HalfCard title="Second half" d={halves.second_half} home={home} away={away} />
           </div>
-          <p className="mt-2.5 text-[11px] leading-relaxed text-ink-faint">
-            {halfNote}
-          </p>
+          {halfNote && (
+            <p className="mt-2.5 text-[11px] leading-relaxed text-ink-faint">
+              {halfNote}
+            </p>
+          )}
         </div>
       )}
 
@@ -1467,7 +1474,7 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
                     </li>
                   )}
                   {selLossAll.length === 0 && (
-                    <li className="text-sm text-ink-mid">✓ nothing — every scenario nets positive </li>
+                    <li className="text-sm text-ink-mid">✓ nothing — every scenario nets positive</li>
                   )}
                 </ul>
                 <button onClick={() => setSel(new Set())}
@@ -1555,7 +1562,7 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
               </li>
             ))}
             {lossAtoms.length === 0 && (
-              <li className="text-sm text-ink-mid">✓ nothing — every scenario is covered </li>
+              <li className="text-sm text-ink-mid">✓ nothing — every scenario is covered</li>
             )}
           </ul>
           <p className="mt-4 text-xs leading-relaxed text-ink-faint">

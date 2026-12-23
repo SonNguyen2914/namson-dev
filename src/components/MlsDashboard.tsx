@@ -168,7 +168,7 @@ export default function MlsDashboard() {
           </h2>
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
             Raw exchange prices. Model numbers come from mls-2026-v0 in{" "}
-            <em>shadow mode</em>: never a recommendation. Real-money signals are disabled.
+            <em>shadow mode</em>: never a recommendation. This page places no orders.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>

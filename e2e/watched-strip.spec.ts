@@ -5772,7 +5772,7 @@ test("an empty positions list with NO note is an answer that was not "
                        monitored_by_source: { manual: [none.fixture_id] } });
     const row = match(page, none.fixture_id).getByTestId("watched-no-position");
     await expect(row).toHaveAttribute("data-note", "unstated");
-        await expect(row).not.toContainText("nothing is held");
+    await expect(row).not.toContainText(/nothing is held|no position (is held|on this match)/i);
     await expect(row).toContainText("not known whether a position is held");
   });
 

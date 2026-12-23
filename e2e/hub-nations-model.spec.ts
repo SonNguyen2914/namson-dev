@@ -236,7 +236,7 @@ for (const key of NATIONS) {
     const refusal = page.getByTestId("model-refusal");
     await expect(refusal).toContainText("no shadow model for this competition");
     await expect(refusal).toContainText("trader's model line above, when served");
-    await expect(refusal).not.toContainText("no model number appears");
+    await expect(refusal).not.toContainText(/no model (for this match|to compare)/i);
     await expect(refusal).not.toContainText("`");
     // 3. the chart: Kalshi is the market, the solid line is the ENGINE
     const src = page.getByTestId("mvm-source");

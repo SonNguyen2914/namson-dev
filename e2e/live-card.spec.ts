@@ -1539,8 +1539,8 @@ test("nothing is drawn at all when no declared match is under way",
 
 // THE BACKEND OFF IS NOT "NOTHING UNDER WAY" (2026-12-21). The refusal was
 // left to a strip no page renders any more, so the section was just absent.
-for (const [status, words] of [[502, "could not be read (HTTP 502)"],
-  [503, "could not be read (HTTP 503)"], [403, "the operator token was refused"]] as const) {
+for (const [status, words] of [[502, "Live matches not read (HTTP 502)."],
+  [503, "Live matches not read (HTTP 503)."], [403, "the operator token was refused"]] as const) {
   test(`a live read that failed with ${status} is said, never an absent section`,
     async ({ page }) => {
       await page.route("**/api/picker/board**", (r) => r.fulfill(json(BOARD)));
@@ -1557,9 +1557,9 @@ for (const [status, words] of [[502, "could not be read (HTTP 502)"],
 
 for (const [what, status, body, words] of [
   ["offline", 503, { error: "backend_unreachable", reason: "backend_unreachable", detail: "x" }, "the server is offline"],
-  ["its database off", 503, { detail: "the server is offline right now" }, "could not be read (HTTP 503)"],
-  ["never reached", 502, { error: "proxy_unreachable", detail: "x" }, "could not be read (HTTP 502)"],
-  ["too slow", 504, { error: "backend_timeout" }, "could not be read (HTTP 504)"],
+  ["its database off", 503, { detail: "the server is offline right now" }, "Live matches not read (HTTP 503)."],
+  ["never reached", 502, { error: "proxy_unreachable", detail: "x" }, "Live matches not read (HTTP 502)."],
+  ["too slow", 504, { error: "backend_timeout" }, "Live matches not read (HTTP 504)."],
 ] as const) {
   test(`the live read ${what} for ten minutes: said by its code, and the cards come back by themselves`,
     async ({ page }) => {

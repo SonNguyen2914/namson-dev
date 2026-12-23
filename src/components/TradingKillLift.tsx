@@ -51,8 +51,8 @@ export function stopChanged(NAME: "KILL" | "HALT", status: number, body: unknown
   if (status !== 409 || b.error !== "stop_changed") return null;
   const until = typeof b.until === "string" && b.until !== "" ? ` until ${whenShort(b.until)}` : "";
   return { ok: false, mayHaveLifted: false, text: names?.length
-    ? `Nothing was lifted. Another ${NAME} is in force${until} that this page had not shown. Check it, then press Lift again.`
-    : `Nothing was lifted. A ${NAME} is in force${until}, but the status did not name it. Press Lift again after the next status.` };
+    ? `Nothing was lifted. Another ${NAME} is in force${until} that this page had not shown. Check it. Lift it only if you still want to.`
+    : `Nothing was lifted. A ${NAME} is in force${until}, but the status did not name it. Wait for the next status. Lift it only if you still want to.` };
 }
 /** why a lift is not offered just now */
 export const NO_LIFT_NOW = "No lift until the status is read again.";

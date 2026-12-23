@@ -26,8 +26,8 @@ const CFG: HubCfg = {
     run ? "shadow · not advice" : "model dark · not advice",
   temporal: true,
   marketFootnote:
-    "where the lines differ, model and market disagree · model dark, not " +
-    "approved",
+    "where the lines differ, model and market disagree · no " +
+    "probabilities until liga-mx-2026-v0 is approved",
   modelEmptyText:
     "liga-mx-2026-v0 is dark — not approved",
   likelihoodTooltip:
@@ -50,7 +50,7 @@ const CFG: HubCfg = {
       "xi from espn · no player xg · the model does not use lineups",
   },
   footer:
-    "live data + real market prices · model dark · not betting advice",
+    "live data + real market prices · model dark until approved · not betting advice",
 };
 
 export default function LigamxMatchPage() {

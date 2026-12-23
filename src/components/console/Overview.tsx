@@ -72,7 +72,7 @@ export function StopHowTo({ idp = "" }: { idp?: string }) {
           Set <code className="font-mono text-ink-hi">TRADING_KILL=true</code> on Railway (the next tick places nothing), or delete the agent&apos;s Kalshi API key.
         </span>
         <span className="mt-1.5 block text-ink-low">
-          This console places nothing. KILL cancels every resting trader order and places nothing. HALT stops new buys; protective sells continue (withdrawn too if the halt cannot be saved). Each has its own lift. A take-back also cancels the trader&apos;s resting orders on that market. The careful strategy&apos;s switches do NOT stop Picker or signal bets: use HALT or KILL. Nothing here lifts TRADING_KILL on Railway.
+          This console places nothing. KILL cancels every resting trader order and places nothing, no protective sells either. HALT stops new buys; protective sells continue (withdrawn too if the halt cannot be saved). Each has its own lift. A take-back also cancels the trader&apos;s resting orders on that market. The careful strategy&apos;s switches do NOT stop Picker or signal bets: use HALT or KILL. Nothing here lifts TRADING_KILL on Railway.
         </span>
       </Info>
     </span>

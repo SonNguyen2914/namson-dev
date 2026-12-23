@@ -170,7 +170,7 @@ function MarketVsStrength({ books, strength }: {
           )}
           {books?.means
             || (books?.status === "no_event_bridged"
-              ? "no open kalshi market for this match"
+              ? "no open kalshi market matched to this match"
               : "the book was not read; it may exist")}
         </p>
       )}
@@ -544,7 +544,7 @@ export default function FriendlyMatchPage() {
                   probability.
                 </p>
                 <p>
-                  The difference shown first puts the prices on the SAME scale:
+                  The difference in the second block uses the SAME scale:
                   P(win) plus half P(draw), margin removed.
                 </p>
                 <p>

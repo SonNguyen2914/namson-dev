@@ -272,7 +272,7 @@ export default function TradingConsole() {
               className="mt-3 rounded-md border border-neg/40 bg-neg/[0.06] px-3 py-2 text-[12.5px] text-neg">
               token rejected ({read.detail})
               <span className="mt-1 block text-ink-mid">
-                KILL and HALT need an accepted token. Without one, set TRADING_KILL = true on Railway.
+                KILL and HALT need an accepted token. To stop the trader without one, set TRADING_KILL = true on Railway.
               </span>
               <button type="button" data-testid="ops-try-again" onClick={() => { status.clear(); status.bump(); }}
                 className="mt-2 block min-h-11 min-w-11 touch-manipulation rounded-md border border-tc-line-strong px-3 text-[12.5px] text-ink-hi outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">

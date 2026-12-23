@@ -285,9 +285,9 @@ export const NEVER_CAPTURED_WORDS: Record<AbsenceResolvedBy | "not_sent"
   own: (who) => `no absences recorded from ${who}`,
   archive_bridge: (who) => `matched to ${who}, but no absences recorded yet`,
   live_plane: (who) => `matched to ${who}, but no absences recorded yet`,
-  none: (who) => `not matched to ${who} yet, so no absences`,
+  none: (who) => `not matched to ${who} yet, so absences are not known`,
   sweep_off: (who) => `not matched to ${who}: that check is switched off here, so `
-    + `no absences`,
+    + `absences are not known`,
   not_sent: (who) => `no absences recorded; not known whether this match is `
     + `matched to ${who}`,
   unrecognised: (who) => `no absences recorded; matched to ${who} in an unknown way`,

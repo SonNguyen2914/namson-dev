@@ -286,7 +286,7 @@ test.describe("in-play v2, learning, hand-over and settlement reads", () => {
     await view(page, "#portfolio");
     const ho = page.getByTestId("ops-handover");
     for (const s of ["handed-over contracts", "in 1 markets", "managed contracts",
-      "in 2 markets", "yours (manual) contracts", "risk-lowering closes today",
+      "in 2 markets", "your contracts", "Closes today that went over a cap",
       "clips", "reconcile ok"]) {
       await expect(ho, s).toContainText(s);
     }

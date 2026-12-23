@@ -346,7 +346,7 @@ export function killObeyed(d: Obj): boolean {
   return str(obj(d.last_tick)?.outcome) === "killed";
 }
 export const KILL_WAIT_WORDS = "The kill is set, but no tick has carried it out yet:"
-  + " an order may still rest or go out. The first pill then turns to KILLED.";
+  + " an order may still rest or go out. The first pill turns to KILLED once a tick has.";
 export const KILL_OFF_WORDS = "A kill is set and trading is off: nothing is placed."
   + " The pill does not turn to KILLED while trading is off.";
 
@@ -436,7 +436,7 @@ const HOLD: Record<string, Omit<TickHold, "code">> = {
       + " several mean Kalshi's limits or the API key." },
   journal_unwritable: { value: "CAN'T SAVE", severity: "critical",
     title: "Not trading: the trader cannot write to its database",
-    detail: "It cancels its own orders and places nothing. Not normal after a restart." },
+    detail: "It cancels its own orders and places nothing. This is not normal after a restart." },
   locked_by_another_process: { value: "OTHER COPY", severity: "warning",
     title: "The other copy may be trading: another copy of the app holds the trader's lock",
     detail: "This copy places nothing, but the other may be placing real orders right now."
@@ -609,8 +609,8 @@ export function attention(i: AttentionInput): AttentionItem[] {
       push({ id: "operator-halt", severity: "critical", subsystem: "safety",
         title: `Operator halt active${ohUntil ? ` until ${whenShort(ohUntil, i.now)}` : ""}${
           waits && !pendingStop(d, "halt")!.outlasted ? ", not saved yet" : ""}: no new buys${old}`,
-        detail: waits ? `${waits} Positions are held.`
-          : "Resting buys are cancelled, protective sells continue.",
+        detail: waits ? `${waits} Positions stay open.`
+          : "Resting buys are cancelled. Positions stay open; protective sells continue.",
         link: { view: "overview", params: { focus: "safety" } } });
     }
     const halt = obj(d.halt);
@@ -642,7 +642,7 @@ export function attention(i: AttentionInput): AttentionItem[] {
         push({ id: "tick-old", severity: "warning", subsystem: "agent",
           title: `Last tick ${span(age)} ago`,
           detail: d.enabled === false ? "Normal while trading is disabled."
-            : "Normal: at least one a minute.",
+            : "Too old: it should tick at least once a minute.",
           at: lastAt, link: { view: "system" } });
       }
       // the outcome, whatever the tick's age; under a kill, a halt or the

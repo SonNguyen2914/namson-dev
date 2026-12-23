@@ -22,6 +22,8 @@ export interface RailItem {
   key: string; label: string; value: string; state: State; title: string; href?: string;
 }
 
+const KILLED_WORDS = "A kill is in force: nothing is placed. Open positions stay open, with no protective sells.";
+
 /** The rail's items, from the status read alone. `now` is the backend's
  *  clock (lib/consoleTime.ts serverNow). `unread`: the last good read is over
  *  45 s old — then no pill says what it said as if it were so now. */
@@ -56,13 +58,13 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
       + (said ? ` Last read: ${said}.` : "")];
   } else if (killNotRead) trading = ["STOPPED", "bad", `The kill switch could not be read. ${KILL_UNREAD_WORDS}`];
   else if (killed && unsaved("kill")) trading = [killObeyed(d) ? "KILLED, NOT SAVED" : "KILL SET, NOT SAVED", "bad",
-    `${killWaits} ${killObeyed(d) ? "A kill is in force: nothing is placed." : d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS}`];
-  else if (killed) trading = killObeyed(d) ? ["KILLED", "bad", "A kill is in force: nothing is placed."]
+    `${killWaits} ${killObeyed(d) ? KILLED_WORDS : d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS}`];
+  else if (killed) trading = killObeyed(d) ? ["KILLED", "bad", KILLED_WORDS]
     : d.enabled === false ? ["KILL SET, TRADING OFF", "bad", KILL_OFF_WORDS]
       : ["KILL SET, WAITING", "bad", KILL_WAIT_WORDS];
   else if (rereads) trading = ["KILL SET, BEING READ", "bad", KILL_REREAD_WORDS];
-  else if (oh.active) trading = [unsaved("halt") ? "HALTED, NOT SAVED" : "HALTED", "bad", haltWaits ? `An operator halt holds: no new buys. ${haltWaits}`
-    : "An operator halt holds: no new buys; protective sells continue."];
+  else if (oh.active) trading = [unsaved("halt") ? "HALTED, NOT SAVED" : "HALTED", "bad", haltWaits ? `No new buys. Positions stay open. ${haltWaits}`
+    : "No new buys. Positions stay open; protective sells continue."];
   else if (halted) trading = ["HALTED", "bad", `A loss halt holds (${str(halt?.reason) ?? "reason not sent"}).`];
   else if (d.enabled === false) trading = ["DISABLED", "warn", "TRADING_ENABLED is not true: it only cancels orders."];
   else if (d.paper_only === true) trading = ["PAPER ONLY", "warn", "TRADING_PAPER_ONLY: no real orders."];
@@ -119,7 +121,7 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
       : oh.active ? `ACTIVE${times("halt")}${hm(oh.until)}${unsaved("halt")}` : halt?.active === false ? "NONE" : "—",
     state: halted || oh.active ? "bad" : halt?.active === false ? "info" : "warn",
     title: halted ? `${str(halt?.rearm) ?? ""}${haltWaits ? ` An operator halt holds too. ${haltWaits}` : ""}`
-      : oh.active ? haltWaits ? `An operator halt holds: no new buys. ${haltWaits}` : "An operator halt holds: no new buys, resting buys cancelled, protective sells continue."
+      : oh.active ? haltWaits ? `No new buys. Positions stay open. ${haltWaits}` : "No new buys, resting buys cancelled. Positions stay open; protective sells continue."
       : "No halt holds.", href: hrefOf("overview", { focus: "safety" }) });
   return !unread ? items : items.map((it) => it.key === "trading" ? it
     : { ...it, value: `${it.value} (old)`, state: it.state === "bad" ? "warn" : it.state,

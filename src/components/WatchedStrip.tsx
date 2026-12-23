@@ -1432,7 +1432,7 @@ function MatchBlock({ m, registry, policyCodes, inPlayStates, stateTaped,
         <span data-testid="watched-scoreline"
           className="ml-auto font-mono text-sm tabular-nums text-ink-hi">
           {score ?? (
-            <span className="text-warn">no score</span>
+            <span className="text-warn">score not sent</span>
           )}
           <span className="sr-only"> home–away</span>
           {" "}

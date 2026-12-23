@@ -608,8 +608,7 @@ test("an axis stays live while ANY selected cup carries it; a cup without "
     await page.locator(`[data-testid="cup-pill"][data-key="${c.key}"]`).click();
   }
   await expect(axisBtn("attack")).toHaveAttribute("title",
-    new RegExp(`attack is not measured for ${one.display.replace(/[·]/g, ".")} `
-      ));
+    new RegExp(`attack is not measured for ${one.display.replace(/[·]/g, ".")}$`));
 });
 
 test("the Leagues/Cups choice is remembered, and ?comp= opens a cup",

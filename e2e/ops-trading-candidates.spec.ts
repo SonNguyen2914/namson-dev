@@ -333,10 +333,10 @@ test.describe("the trader's candidates on the console", () => {
         .toHaveAttribute("title", /protective exit: HOT against the held YES/);
       insp = await inspect(page, INPLAY_MLS);
       await expect(insp.getByTestId("cand-hot")).toHaveText(["HOT against YES"]);
-      await expect(insp).toContainText("mode protective_exit");
-      await expect(insp).toContainText("momentum home +0.12 · away +0.39");
-      await expect(insp).toContainText("xG15 home +0.21 · away +0.64");
-      await expect(insp).toContainText("danger YES 22.0% · NO 8.0%");
+      await expect(insp).toContainText("protective_exit");
+      await expect(insp).toContainText("home +0.12 · away +0.39");
+      await expect(insp).toContainText("home +0.21 · away +0.64");
+      await expect(insp).toContainText("YES 22.0% · NO 8.0%");
       await expect(insp).toContainText("engine 40.0% · live-stat 38.0%");
       await page.keyboard.press("Escape");
 

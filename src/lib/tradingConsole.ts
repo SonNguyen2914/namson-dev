@@ -416,7 +416,7 @@ export function parseCandidates(b: Obj): Candidates {
 export function emptyWhy(c: Candidates): { code: string; text: string } {
   if (c.stale === true) {
     return { code: "stale", text: `The newest snapshot is ${c.age_s === null
-      ? "too old" : `${Math.round(c.age_s / 60)} minutes old`} , so its rows are withheld. The trader may not have ticked recently.` };
+      ? "too old" : `${Math.round(c.age_s / 60)} minutes old`}, so its rows are withheld. The trader may not have ticked recently.` };
   }
   if (c.tick_at === null) {
     // no tick named at all: the route's answer before any snapshot

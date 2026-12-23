@@ -722,7 +722,7 @@ export function CupsView({ data, initial, modeSwitch, active }: {
               <button key={x} type="button" data-testid="cup-axis-button"
                 data-axis={x} aria-pressed={ax === x} disabled={!has}
                 title={has ? undefined : `${x} is not measured for ${
-                  picked.length ? either(picked) : "the selected cups"} `}
+                  picked.length ? either(picked) : "the selected cups"}`}
                 onClick={() => setAxis(x)} className={btn(ax === x)}>{x}</button>
             );
           })}

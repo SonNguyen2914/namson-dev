@@ -85,11 +85,11 @@ function Activity({ d }: { d: Obj }) {
 /** WHAT EACH SETTLEMENT-READ OUTCOME MEANS (src/trading/agent.py
  *  journal_settlements). An unsettled market is valued at 0 by the halts:
  *  a win is never assumed. */
-const SETTLEMENT_WORDS: [string, string][] = [
-  ["settled", "settled with a yes/no result"],
-  ["not_listed", "not listed at Kalshi yet; asked again later"],
-  ["unknown_result", "unclear result; left unsettled"],
-  ["refused", "read refused; asked again later"],
+const SETTLEMENT_WORDS: [code: string, label: string, words: string][] = [
+  ["settled", "settled", "settled with a yes/no result"],
+  ["not_listed", "not listed yet", "not listed at Kalshi yet; asked again later"],
+  ["unknown_result", "unclear result", "unclear result; left unsettled"],
+  ["refused", "read refused", "read refused; asked again later"],
 ];
 const SETTLEMENT_META = new Set(["outcome", "at", "due", "asked", "today",
   "label", "basis", "version", "window_ticks", "window_since", "passes",
@@ -147,9 +147,9 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
             </p>
           )}
           <div className="mt-2.5">
-            <SubHead info={<>{SETTLEMENT_WORDS.map(([k, w]) => <span key={k} className="block">{w}</span>)}</>}>Outcomes</SubHead>
+            <SubHead info={<>{SETTLEMENT_WORDS.map(([k, , w]) => <span key={k} className="block">{w}</span>)}</>}>Outcomes</SubHead>
             <SimpleTable testid="settlement-outcomes" head={head} right={head.map((_, i) => i).slice(1)}
-              rows={[...SETTLEMENT_WORDS.map(([k, w]) => [<span key="w" title={w}>{w.split(" — ")[0]}</span>, ...cells(k)]), ...extra.map((k) => [k, ...cells(k)])]}
+              rows={[...SETTLEMENT_WORDS.map(([k, label, w]) => [<span key="w" title={w}>{label}</span>, ...cells(k)]), ...extra.map((k) => [k, ...cells(k)])]}
               empty="none recorded" />
           </div>
         </>

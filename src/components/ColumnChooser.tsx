@@ -240,7 +240,7 @@ export function ColumnChooser({ slugs, drawn, counts, view, onChange,
               <span className="sr-only">
                 {` — ${fixturePhrase(n)}`}
                 {rest
-                  ? " — no matches in this window"
+                  ? " — nothing to show in this window"
                   : held
                   ? " — the last column; it cannot be hidden"
                   : drawing ? " — shown; press to hide"

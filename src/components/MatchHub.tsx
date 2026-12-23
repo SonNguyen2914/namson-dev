@@ -2193,7 +2193,7 @@ function ScoutingSection({ m, note }: { m: Match; note: string }) {
                           {g.result ?? "?"}
                         </span>
                         <span className="min-w-0 flex-1 leading-relaxed text-ink-faint">
-                          {g.home_score}–{g.away_score} vs {g.opponent} {" "}(home and away not known)
+                          {g.home_score}–{g.away_score} vs {g.opponent} (home and away not known)
                         </span>
                         <span className="shrink-0 text-ink-faint">
                           {fmtShortDate(g.date)}

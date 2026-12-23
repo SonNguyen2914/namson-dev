@@ -128,12 +128,12 @@ test("words, and what is sent", () => {
   for (const [NAME, o] of [["KILL", describeLift(409, CHANGED("kill"), true, [id(1)])], ["HALT", describeHaltLift(409, CHANGED("halt"), true, [id(1)])]] as const) {
     expect(o).toMatchObject({ ok: false, mayHaveLifted: false });
     expect(o.text).toMatch(new RegExp(`^Nothing was lifted\\. Another ${NAME} is in force until .* PT that this page had not shown\\. `
-      + "Check it, then press Lift again\\.$"));
+      + "Check it\\. Lift it only if you still want to\\.$"));
     expect(o.text.length).toBeLessThanOrEqual(170);
   }
   // the status named none, or its list could not be read
   for (const o of [describeLift(409, CHANGED("kill"), true, []), describeHaltLift(409, CHANGED("halt"), true, [])]) {
-    expect(o.text).toMatch(/^Nothing was lifted\. A (KILL|HALT) is in force until .* PT, but the status did not name it\./);
+    expect(o.text).toMatch(/^Nothing was lifted\. A (KILL|HALT) is in force until .* PT, but the status did not name it\. Wait for the next status\. Lift it only if you still want to\.$/);
     expect(o.text).not.toContain("had not shown");
     expect(o.text.length).toBeLessThanOrEqual(170);
   }

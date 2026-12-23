@@ -25,7 +25,7 @@ const CFG: HubCfg = {
   // one the day its model lights up — flip this then
   temporal: false,
   marketFootnote:
-    "epl-2026-v0 is not approved, so no probabilities",
+    "No probabilities until epl-2026-v0 is approved",
   modelEmptyText: "model dark — not approved",
   likelihoodTooltip:
     "epl-2026-v0 shadow probability — empty while dark",
@@ -45,7 +45,7 @@ const CFG: HubCfg = {
       "xi from espn · the model does not use lineups",
   },
   footer:
-    "live data + real market prices · model dark · not betting advice",
+    "live data + real market prices · model dark until approved · not betting advice",
 };
 
 export default function EplMatchPage() {

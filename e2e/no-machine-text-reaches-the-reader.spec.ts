@@ -218,7 +218,7 @@ test("a whole league that failed is named without its endpoint",
     const box = column(page).getByTestId("col-error");
     await expect(box).toBeVisible();
     await expect(box).toContainText("404");
-    await expect(box).toContainText("No matches from this league");
+    await expect(box).toContainText("its matches are not shown");
     assertNoMachineText("the failed-league box",
                         (await box.textContent()) ?? "");
     assertNoMachineText("the failed column", await columnText(page));
