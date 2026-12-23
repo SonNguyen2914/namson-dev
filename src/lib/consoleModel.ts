@@ -339,6 +339,15 @@ export const KILL_WAIT_WORDS = "The kill is set, but the newest tick has not car
 export const KILL_OFF_WORDS = "A kill is set and trading is switched off, so nothing is placed."
   + " No tick reports KILLED while trading is off.";
 
+/** THE IDS OF EVERY OPERATOR STOP IN FORCE (backend `stop_ids`), saved or
+ *  not; null on a backend that sends none. A list that cannot be read is an
+ *  empty one: a lift that names nothing it saw is refused, never widened. */
+export function stopIds(d: Obj, kind: "kill" | "halt"): string[] | null {
+  if (!("stop_ids" in d)) return null;
+  const ids = obj(d.stop_ids)?.[kind];
+  return Array.isArray(ids) && ids.every((i) => typeof i === "string") ? ids : [];
+}
+
 /** A STOP THAT IS NOT SAVED YET (backend `pending_stops`, 2026-12-22): the
  *  pill has turned, but a restart of the app loses it.
  *  `outlasted`: a longer, saved one holds as well, so a restart loses

@@ -8,7 +8,7 @@
 // where it is looked into.
 import { type ReactNode, useEffect, useRef } from "react";
 import {
-  type AttentionItem, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, holdInForce, killObeyed, killUnread, pendingStop, pendingWords,
+  type AttentionItem, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, holdInForce, killObeyed, killUnread, pendingStop, pendingWords, stopIds,
 } from "../../lib/consoleModel";
 import { isObj, num, str } from "../../lib/tradingConsole";
 import { Dot, StatusPill, type State, agoIso, whenShort } from "./primitives";
@@ -39,6 +39,8 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
   // phone it is the one that is read
   const killWaits = pendingWords(d, "kill"), haltWaits = pendingWords(d, "halt");
   const unsaved = (kind: "kill" | "halt") => (pendingStop(d, kind)?.outlasted === false ? " · not saved" : "");
+  // more than one of a kind: a shorter new one would change nothing else here
+  const times = (kind: "kill" | "halt") => { const n = stopIds(d, kind)?.length ?? 0; return n > 1 ? ` ×${n}` : ""; };
   const hm = (iso: string | null) => (iso ? ` · until ${whenShort(iso, now)}` : "");
   // switched on, and the newest tick did not get as far as trading
   const hold = holdInForce(d, now);
@@ -106,13 +108,13 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
     title: lastAt ? `${lastAt}${num(last?.elapsed_s) !== null ? ` · took ${num(last?.elapsed_s)!.toFixed(1)} s` : ""} · outcome ${str(last?.outcome) ?? "not sent"}` : "no tick",
     href: hrefOf("system") });
   const killUntil = typeof d.kill_until === "string" && d.kill_until !== "" ? d.kill_until : null;
-  items.push({ key: "kill", label: "Kill", value: killNotRead ? "NOT READ" : killed ? `ACTIVE${hm(killUntil)}${unsaved("kill")}` : d.kill === false ? "OFF" : "—",
+  items.push({ key: "kill", label: "Kill", value: killNotRead ? "NOT READ" : killed ? `ACTIVE${times("kill")}${hm(killUntil)}${unsaved("kill")}` : d.kill === false ? "OFF" : "—",
     state: killed ? "bad" : d.kill === false ? "info" : "warn",
     title: killNotRead ? KILL_UNREAD_WORDS : killed ? `A kill is in force (TRADING_KILL or an operator kill — the status route does not say which).${killWaits ? ` ${killWaits}` : ""}` : "No kill in force.",
     href: hrefOf("overview", { focus: "safety" }) });
   items.push({ key: "halt", label: "Halt",
     value: halted ? (str(halt?.reason) ?? "ACTIVE").replace(/_/g, " ").toUpperCase()
-      : oh.active ? `ACTIVE${hm(oh.until)}${unsaved("halt")}` : halt?.active === false ? "NONE" : "—",
+      : oh.active ? `ACTIVE${times("halt")}${hm(oh.until)}${unsaved("halt")}` : halt?.active === false ? "NONE" : "—",
     state: halted || oh.active ? "bad" : halt?.active === false ? "info" : "warn",
     title: halted ? `${str(halt?.rearm) ?? ""}${haltWaits ? ` An operator halt holds too. ${haltWaits}` : ""}`
       : oh.active ? haltWaits ? `An operator halt holds: no new buys, positions held. ${haltWaits}` : "An operator halt holds: no new buys, resting buys cancelled, positions held, protective sells continue."
