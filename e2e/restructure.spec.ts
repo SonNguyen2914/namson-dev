@@ -129,7 +129,7 @@ test("a dead network renders a sentence, not the browser's raw string",
     const err = page.getByTestId("board-error");
     await runOutRetries(page, err);
     await expect(err).toBeVisible();
-    await expect(err).toContainText("the request never reached the server");
+    await expect(err).toContainText("could not reach the server");
     await expect(err).not.toContainText("Failed to fetch");
   });
 

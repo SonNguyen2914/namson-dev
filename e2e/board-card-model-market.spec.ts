@@ -349,7 +349,7 @@ test.describe("once the match has kicked off", () => {
         expect((await lab.textContent())?.replace(/\s+/g, " ").trim())
           .toBe("model · pre-kickoff");
         expect(await title(lab)).toContain(
-          "read before kickoff; it does not update during the match");
+          "read from before kickoff; it does not update");
         // the market line is unchanged: its top outcome is still bright
         const mk = await c.locator('[data-testid^="mm-market-"][data-top="1"]')
           .evaluateAll((els) => els.map((e) => getComputedStyle(e).color));
@@ -365,7 +365,7 @@ test.describe("once the match has kicked off", () => {
         });
         expect(bs).toEqual({ color: low, style: "solid" });
         expect(await title(box))
-          .toMatch(/agree\/conflict compares pre-match reads only/i);
+          .toMatch(/agree\/conflict is for pre-match only/i);
         // and no verdict word anywhere on the card
         expect(await c.innerText()).not.toMatch(/\b(AGREE|CONFLICT)\b/);
       });

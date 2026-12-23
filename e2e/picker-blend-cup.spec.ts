@@ -611,7 +611,7 @@ test("the season share is a number on the row, not a binary badge",
     // the fact survives the ink: the departing EPL row still says so
     await expect(col(page, "epl").getByTestId("picker-row").first())
       .toHaveAttribute("data-season-departure",
-        /no prior-season row and is rated on this season alone/);
+        /a side is rated on this season alone/);
     // and an ordinary row carries no departure at all — non-vacuity,
     // because an attribute present on every row would prove nothing
     await expect(col(page, "ligamx").getByTestId("picker-row").first())
@@ -638,7 +638,7 @@ test("a late-season fixture reads as this season's, and a promoted side as its o
     const solo = col(page, "epl").getByTestId("picker-row").first();
     await expect(solo.getByTestId("season-weight")).toHaveCount(0);
     await expect(solo).toHaveAttribute("data-season-departure",
-      /no prior-season row and is rated on this season alone/);
+      /a side is rated on this season alone/);
   });
 
 test("the season basis is a chip on its own column, and the blend rather "
@@ -706,7 +706,7 @@ test("the season basis is a chip on its own column, and the blend rather "
   await page.getByRole("button", { name: /how to read a row/i }).click();
   const legend = page.getByTestId("legend");
   await expect(legend)
-    .toContainText("weighted average of this season and last");
+    .toContainText("the rest is last season");
   await expect(legend).toContainText("GP / (GP + 10)");
   await expect(legend).toBeVisible();
 });
@@ -894,8 +894,7 @@ test("the legend defines the share, the withheld gap and regulation time",
     await expect(legend.getByText("38% this szn", { exact: true }).first())
       .toBeVisible();
     await expect(legend.getByText(/GP \/ \(GP \+ 10\)/).first()).toBeVisible();
-    await expect(legend.getByText(/mean of two league positions is not a position/i))
-      .toBeVisible();
+    
     await expect(legend.getByText(/— · cross-league/)).toBeVisible();
     await expect(legend.getByText(/regulation time/i).first()).toBeVisible();
   });

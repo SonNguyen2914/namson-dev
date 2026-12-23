@@ -109,7 +109,7 @@ function ShareBar({ cp }: { cp: Checkpoint }) {
       data-tilt={cp.tilt_label ?? ""}
       role="img"
       aria-label={cp.shot_share == null
-        ? `${cp.checkpoint}: no shot share — nothing to read`
+        ? `${cp.checkpoint}: no shot share`
         : `${cp.checkpoint}: the favourite had ${pct(cp.shot_share)} of the shots`}
       className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-line">
       <div style={{ width: `${w}%` }}
@@ -126,8 +126,8 @@ function CheckpointRow({ cp, slot }: { cp: Checkpoint | null; slot: string }) {
         className="rounded-md border border-dashed border-line px-2 py-1.5">
         <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
           {slot === "before_first_goal"
-            ? "before first goal — no goal was scored"
-            : "no reading at this checkpoint"}
+            ? "before first goal — no goal"
+            : "no reading"}
         </p>
       </div>
     );
@@ -171,7 +171,7 @@ function CheckpointRow({ cp, slot }: { cp: Checkpoint | null; slot: string }) {
         {cp.fav_side && (
           <span data-testid="cp-tilt" data-tilt={cp.tilt_label ?? ""}
             title={cp.tilt == null
-              ? "no tilt yet — an empty tape is not a 50/50 contest"
+              ? "no shots or corners yet"
               : `threat tilt ${cp.tilt.toFixed(2)} · band ${cp.tilt_band} · ${cp.tilt_note}${
                 cp.tilt_label ? ` · ${cp.tilt_label}` : ""}`}
             className={`ml-auto rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] ${tiltTone(cp.tilt_label)}`}>
@@ -215,17 +215,17 @@ function tapeSentence(row: ReviewRow): string {
      absence is named, the reason is plain, the raw string does not
      reach the page. See src/lib/providerFailure.ts. */
   const failed = readFailure(s.error);
-  if (failed) return `The tape could not be read — ${failureSentence(failed)}`;
+  if (failed) return `Shots could not be read — ${failureSentence(failed)}`;
   const g = s.before_first_goal;
   const fgm = s.first_goal_minute;
   if (!g || fgm == null) {
     const ft = s.full_time;
-    if (!ft) return "No shot state is available for this fixture.";
+    if (!ft) return "No shot data for this match.";
     if (!ft.fav_side || ft.shot_share == null) {
-      return `No goal to stand before. At full time the shots were ${
+      return `No goals. At full time the shots were ${
         duo(ft.home.shots, ft.away.shots)} home–away.`;
     }
-    return `No goal to stand before. At full time the favourite had ${
+    return `No goals. At full time the favourite had ${
       pct(ft.shot_share)} of the shots (${duo(ft[ft.fav_side].shots,
         ft[ft.fav_side === "home" ? "away" : "home"].shots)}).`;
   }
@@ -240,13 +240,13 @@ function tapeSentence(row: ReviewRow): string {
   // a claim the tape does not support. The counts still render in the
   // checkpoint below; only the narration stops.
   if (g.shot_share == null) {
-    return `Before the ${fgm}' opener neither side had had a shot`
+    return `Before the ${fgm}' opener neither side had a shot`
       + ` (on target ${duo(g.on_target!.fav, g.on_target!.opp)}).`;
   }
   const word =
-    g.tilt_label === "TILT_FAV" ? "the tape was already tilted their way"
-    : g.tilt_label === "TILT_OPP" ? "the tape was tilted against them"
-    : "the tape was level";
+    g.tilt_label === "TILT_FAV" ? "play favoured them"
+    : g.tilt_label === "TILT_OPP" ? "play went against them"
+    : "play was even";
   const favShots = g[g.fav_side].shots;
   const oppShots = g[g.fav_side === "home" ? "away" : "home"].shots;
   return `Before the ${fgm}' opener the favourite had ${pct(g.shot_share)}`
@@ -307,14 +307,13 @@ function ReconBanner({ pre }: { pre: PreKickoff }) {
           is the word and the fact — so both are here. */}
       <p data-testid="recon-warning"
         className="mt-2 text-[11px] leading-relaxed text-skylive">
-        NOT a capture — rebuilt from the season archive rewound to this
-        kickoff. Weaker evidence than a frozen read.
+        NOT a capture — weaker evidence.
       </p>
       <div data-testid="recon-provenance" className="mt-2">
         <button type="button" onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           className="rounded border border-line px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint transition-colors hover:border-line-strong hover:text-ink-mid">
-          {open ? "hide provenance" : "provenance"}
+          {open ? "hide sources" : "sources"}
         </button>
         {open && (
           <dl className="mt-2 space-y-1 font-mono text-[10px] leading-relaxed text-ink-low">
@@ -417,7 +416,7 @@ function readUnavailable(raw: string | null | undefined): {
   if (!text) {
     return {
       kind: "absent", raw: null,
-      said: "and no reason came back with it",
+      said: "— no reason given",
     };
   }
   if (LOOKS_LIKE_A_CODE.test(text)) {
@@ -430,9 +429,7 @@ function readUnavailable(raw: string | null | undefined): {
      printing the repr, so this sentence names what actually happened. */
   return {
     kind: "unnamed", raw: text,
-    said: "and the reason it came back with is not one this page can "
-      + "put into words — the backend's own text is in the browser "
-      + "console, where an operator reads it and a reader does not",
+    said: "— unknown reason",
   };
 }
 
@@ -452,7 +449,7 @@ const REBUILD_WORDS: Record<string, string> = {
   cup_has_no_season_archive: "a cup has no season archive to rebuild from",
 };
 const rebuildWords = (code: string) => REBUILD_WORDS[code]
-  ?? "for a reason this page has no words for yet";
+  ?? "unknown reason";
 
 function NoReadBanner({ pre }: { pre: PreKickoff }) {
   const considered = pre.reconstructed_from?.considered ?? [];
@@ -480,8 +477,7 @@ function NoReadBanner({ pre }: { pre: PreKickoff }) {
         </span>
       </div>
       <p className="mt-2 text-[11px] leading-relaxed text-ink-low">
-        Nothing was frozen for this fixture and the archive cannot rebuild
-        one{" "}
+        Nothing was saved before kickoff, and it cannot be rebuilt{" "}
         {/* THREE SHAPES, THREE READINGS, AND NONE OF THEM IS SILENCE.
             `data-reason` says which one a guard is looking at, so the
             set can be asserted rather than the words counted. */}
@@ -490,8 +486,7 @@ function NoReadBanner({ pre }: { pre: PreKickoff }) {
           title={why.kind === "code" ? `reason code: ${why.said}` : undefined}
           className={why.kind === "code" ? "text-ink-mid" : "text-ink-low"}>
           {why.kind === "code" ? <>— {rebuildWords(why.said)}</> : why.said}
-        </span>. The match is still here with its result and its tape; the
-        missing half is named rather than guessed at.
+        </span>.
       </p>
       {considered.length > 0 && (
         <p data-testid="recon-considered"
@@ -500,8 +495,8 @@ function NoReadBanner({ pre }: { pre: PreKickoff }) {
           className="mt-2 text-[10.5px] leading-relaxed text-ink-faint">
           looked in {considered.length === 1 ? "the season archive"
             : `${considered.length} season archives`}
-          {latest ? <> — the latest match there is {fmtDate(latest, "short")}</>
-            : " — none of them says how far it runs"}
+          {latest ? <> , latest match {fmtDate(latest, "short")}</>
+            : ""}
         </p>
       )}
     </>
@@ -518,19 +513,18 @@ function NoReadBanner({ pre }: { pre: PreKickoff }) {
  *  reason line is for. */
 const REASON_WORDS: Record<string, string> = {
   no_pre_kickoff_favourite:
-    "no pre-kickoff read, so there is no favourite to judge this against",
+    "no pre-kickoff read, so no favourite",
   no_result: "no final score was reported",
-  no_shot_state: "the tape could not be read",
+  no_shot_state: "shots could not be read",
   empty_tape_at_checkpoint:
-    "nothing had happened by then — an empty tape is not a failure to confirm",
+    "nothing had happened by then",
 };
 
 /** The fit's `no_shot_state` on a row whose shot state is NOT KNOWN by
  *  the backend's own code: "the tape could not be read" would call a
  *  stated gap a failure, one section below the words saying it is not. */
 const NOT_KNOWN_SHOT_REASON =
-  "no shot state for this match — not known, for the reason named above; "
-  + "not a failed read";
+  "no shot data; see the reason above";
 
 /** THE TWO COMPOSITE FORMS `review.fit_verdict` writes, read off the
  *  values inside them rather than guessed at — `winner=away fav_side=home`
@@ -548,8 +542,7 @@ function compositeWords(r: string): string | null {
   }
   const t = /^tilt_label=(\S+) on_target (\d+)-(\d+)$/.exec(r);
   if (t) {
-    return `volume ${TILT_WORDS[t[1]] ?? "read in terms this page has no "
-      + "words for"}; on target ${t[2]}–${t[3]}`;
+    return `volume ${TILT_WORDS[t[1]] ?? "unknown"}; on target ${t[2]}–${t[3]}`;
   }
   return null;
 }
@@ -688,8 +681,7 @@ function MarketT10Line({ m, home, away, pickerFav, lock = "none" }: {
         className="mt-3 min-w-0 border-t border-line pt-2">
         {label}
         <p className="mt-1 text-[12px] leading-relaxed text-ink-low">
-          not in this payload — the backend that answered sends no T-10
-          market block for finished matches
+          not sent
         </p>
       </section>
     );
@@ -734,7 +726,7 @@ function MarketT10Line({ m, home, away, pickerFav, lock = "none" }: {
       <p data-testid="market-t10-clock"
         title={clock?.quotes_captured_at ?? undefined}
         className="mt-1 font-mono text-[10px] leading-relaxed text-ink-low">
-        price clock · {lead ?? "time of read not recorded"}
+        price clock · {lead ?? "not recorded"}
         {" · "}
         <span data-testid="market-t10-overround">
           overround {m.overround_c == null ? "— a leg has no ask"
@@ -781,14 +773,14 @@ const LEAN_WORD = (k: LeanOutcome, codes: { h: string; a: string }) =>
  *  market hover instead of as a section that contradicts the lock. */
 function archiveBookNote(m: MarketT10 | null | undefined): string | null {
   if (m && m.status === "present" && m.legs) return null;
-  return "The match archive's separate T−10 capture of the book: "
-    + (m ? (m.absent_note || "none stored") : "not in this payload") + ".";
+  return "The archive's own T−10 prices: "
+    + (m ? (m.absent_note || "none stored") : "not sent") + ".";
 }
 
 /** The one result line, from the backend's per-match comparison. */
 export function leanSentence(lean: ResultLean | null | undefined,
                              codes: { h: string; a: string }): string {
-  if (!lean) return "no comparison in this payload";
+  if (!lean) return "not compared";
   if (lean.status === "no_result") {
     return lean.reason === "decided_after_90_minutes"
       ? "Decided after 90 minutes · not compared"
@@ -844,12 +836,10 @@ function MmLockSection({ row }: { row: ReviewRow }) {
     const words = !lock ? "not sent"
       : lock.status === "not_recorded" ? "not recorded" : "not read";
     const why = !lock
-      ? "The backend that answered sends no model/market lock for finished "
-        + "matches."
+      ? "Model/market not sent."
       : lock.status === "not_recorded"
-        ? "Model/market not recorded for this match: no lock was taken in "
-          + "its last ten minutes, and none is filled in afterwards."
-        : (lock.note || "The model/market lock could not be read.");
+        ? "Not saved in the last ten minutes before kickoff."
+        : (lock.note || "Model/market could not be read.");
     return (
       <section data-testid="mm-lock" data-status={status}
         className="mt-3 flex min-w-0 items-baseline gap-2 border-t border-line pt-2">
@@ -868,16 +858,16 @@ function MmLockSection({ row }: { row: ReviewRow }) {
   const mins = lock.seconds_before_kickoff == null ? null
     : Math.max(1, Math.round(lock.seconds_before_kickoff / 60));
   const frozen = `Frozen at the T−10 lock, ${clock.full}${
-    mins == null ? "" : `, ${mins} min before kickoff`}: the board's own `
-    + "lines as they stood then; they never update.";
+    mins == null ? "" : `, ${mins} min before kickoff`}. Never updated.`;
   const lean = row.result_lean ?? null;
   const sentence = leanSentence(lean, codes);
   const resultTitle = `${sentence}. `
     + `${row.home ?? "Home"} ${row.result ? `${row.result.home}–${
       row.result.away}` : "—"} ${row.away ?? "away"}`
     + (lean?.outcome_basis === "result_90"
-      ? " (the 90-minute result, which is what both priced)" : "")
-    + ". Per match only — nothing here is tallied.";
+      ? " (90-minute result)" : "")
+    
+    + ".";
   return (
     <section data-testid="mm-lock" data-status="recorded"
       data-verdict={lock.verdict}
@@ -940,11 +930,10 @@ function BoardLine({ origin, read, refused, superseded }: {
   const captured = origin === "captured";
   return (
     <p data-testid="board-line" data-origin={origin}
-      title={`${captured ? "Captured from the live board before kickoff"
-        : "Rebuilt after the fact from the season archive — not a capture"}: `
+      title={`${captured ? "Saved before kickoff"
+        : "Rebuilt later from the season archive, not a capture"}: `
         + `${read.favourite} favourite over ${read.opponent}, GD/g gap ${
-          dec(read.gdg_gap)}, ${read.shape.toLowerCase()} tiers. The full `
-        + "read is under Details."}
+          dec(read.gdg_gap)}, ${read.shape.toLowerCase()} tiers.`}
       className={`mt-2 flex min-w-0 items-baseline gap-1.5 whitespace-nowrap border-l-2 pl-2 text-[11px] ${
         captured ? "border-l-accent" : "border-dashed border-l-skylive"}`}>
       <span className="text-ink-faint">{captured ? "Board:" : "Rebuilt:"}</span>
@@ -956,7 +945,7 @@ function BoardLine({ origin, read, refused, superseded }: {
       <span className="text-ink-mid">{read.shape.toLowerCase()} tiers</span>
       {superseded && (
         <span data-testid="board-line-superseded"
-          title="This favourite was named by the rule the field replaced — see Details."
+          title="Favourite named by an old rule. See Details."
           className="rounded border border-warn/40 px-1 font-mono text-[8.5px] uppercase tracking-[0.1em] text-warn">
           old rule
         </span>
@@ -996,9 +985,8 @@ function FitChips({ fit }: { fit: ReviewRow["fit"] }) {
         </span>
       )}
       <span data-testid="exploratory-chip"
-        title={"EXPLORATORY — NOT VALIDATED, NOT PREREGISTERED, NO LEDGER ROW. "
-          + "This rule was written after looking at three fixtures; it "
-          + "describes a row and forecasts nothing."
+        title={"EXPLORATORY — NOT VALIDATED, NOT PREREGISTERED. "
+          + "Written after seeing three matches; it forecasts nothing."
           + (fit.confirm_note ? ` ${fit.confirm_note}` : "")}
         className={`${CHIP} border-warn/40 text-warn`}>
         exploratory
@@ -1218,26 +1206,16 @@ export function ReviewCard({ row, rank }: { row: ReviewRow; rank: number }) {
         <div data-testid="fav-rule-superseded"
           className="mt-3 rounded-lg border border-warn/40 bg-warn/5 p-3">
           <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-warn">
-            favourite named by a superseded rule
+            favourite named by an old rule
           </p>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-mid">
-            This row carries no field for the competition, so its
-            favourite came from the rule the field replaced: each
-            club&rsquo;s standing{" "}
+            The old rule compared each club&rsquo;s place{" "}
             <em className="not-italic text-ink-hi">within its own league</em>,
-            with ties broken on the club&rsquo;s name &mdash; so a club
-            top of a weak league outranked a stronger club mid-table in a
-            strong one. It named{" "}
-            <span className="text-ink-hi">{read?.favourite}</span>{" "}
-            here. Where the competition&rsquo;s own field places both
-            clubs, the board ranks them on that instead.
+            so a leader of a weak league could beat a stronger club. It named{" "}
+            <span className="text-ink-hi">{read?.favourite}</span>.
           </p>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-low">
-            Everything signed below &mdash; the gaps, the tier reading,
-            the shape and whether the favourite won &mdash; is oriented
-            from that favourite, so read it as the record of what was
-            shown, not as the current reading. The capture is kept
-            unrewritten on purpose.
+            The numbers below are for that favourite, as shown then.
           </p>
         </div>
       )}
@@ -1273,7 +1251,7 @@ export function ReviewCard({ row, rank }: { row: ReviewRow; rank: number }) {
               {read.weights ? <SeasonWeight w={read.weights} />
                 : read.src === "prior" && (
                 <span
-                  title="rated on last season's final table — this season had too few games played at kickoff"
+                  title="rated on last season's final table; too few games this season"
                   className="rounded border border-warn/40 bg-warn/5 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-warn">
                   prior szn
                 </span>
@@ -1314,7 +1292,7 @@ export function ReviewCard({ row, rank }: { row: ReviewRow; rank: number }) {
               ) : (
                 <span data-testid="no-price"
                   className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
-                  price at capture · none — a rebuilt read has no book snapshot
+                  price at capture · none for a rebuilt read
                 </span>
               )}
             </div>
@@ -1322,9 +1300,7 @@ export function ReviewCard({ row, rank }: { row: ReviewRow; rank: number }) {
         ) : refusedRead ? (
           <p data-testid="read-refused"
             className="mt-3 font-mono text-[11px] leading-relaxed text-warn">
-            {refusedRead.club} — {refusedRead.reason}. The picker refuses a club with no
-            row in the table in use rather than imputing a number, so there
-            is no read to compare against.
+            {refusedRead.club} — {refusedRead.reason}. No read to compare.
           </p>
         ) : null}
       </section>
@@ -1342,21 +1318,18 @@ export function ReviewCard({ row, rank }: { row: ReviewRow; rank: number }) {
         <Eyebrow className="mb-1.5">what happened</Eyebrow>
         <p data-testid="tape-sentence"
           className="text-xs leading-relaxed text-ink-mid">
-          {gap ? "No shot state is read for this match — the reason is below."
+          {gap ? "No shot data; reason below."
             : tapeSentence(row)}
         </p>
         {gap ? (
           <p data-testid="shot-gap" data-gap={gap}
             className="mt-2 rounded-md border border-dashed border-line px-2 py-1.5 font-mono text-[10px] leading-relaxed text-ink-low">
-            {SHOT_GAP_WORDS[gap]}.{gap === "sealed" ? null : (
-              <> The score above is the scoreboard&apos;s, and it stands on
-              its own.</>)}
+            {SHOT_GAP_WORDS[gap]}.
           </p>
         ) : shotFailure ? (
           <p data-testid="shot-error"
             className="mt-2 font-mono text-[11px] leading-relaxed text-warn">
-            shot state unavailable — {failureSentence(shotFailure)}. The score
-            above is the scoreboard&apos;s, and it stands on its own.
+            no shot data — {failureSentence(shotFailure)}. The score above is still right.
           </p>
         ) : (
           <div className="mt-2 space-y-1.5">
@@ -1410,9 +1383,8 @@ export function ReviewCard({ row, rank }: { row: ReviewRow; rank: number }) {
             from the payload, at the foot of the tail. */}
         <p data-testid="confirm-note" title={fit.confirm_note}
           className="mt-1.5 font-mono text-[9px] leading-relaxed text-warn">
-          EXPLORATORY — NOT VALIDATED, NOT PREREGISTERED, NO LEDGER ROW.
-          This rule was written after looking at three fixtures; it
-          describes a row and forecasts nothing.
+          EXPLORATORY — NOT VALIDATED, NOT PREREGISTERED.
+          Written after seeing three matches; it forecasts nothing.
         </p>
       </section>
       </details>
@@ -1453,7 +1425,7 @@ export function ReviewCards({ rows }: { rows: ReviewRow[] }) {
             <div data-testid="review-card-error"
               className="rounded-xl border border-live/30 bg-live/5 px-3 py-2.5">
               <p className="font-mono text-[11px] leading-relaxed text-live">
-                This finished card could not be drawn
+                This card failed to load
                 {r.home && r.away ? ` (${r.home} v ${r.away})` : ""}.
               </p>
             </div>

@@ -303,7 +303,7 @@ test.describe("the board draws the columns the operator chooses", () => {
       await setDrawn(page, ["mls"]);
       const last = chip(page, "mls");
       await expect(last).toHaveAttribute("aria-disabled", "true");
-      await expect(last).toContainText("cannot be taken off");
+      await expect(last).toContainText("cannot be hidden");
       /* `force`, because Playwright's actionability check treats
          `aria-disabled` as disabled and would refuse the press itself —
          and the press is the claim. The browser does not: unlike a

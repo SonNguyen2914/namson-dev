@@ -972,11 +972,11 @@ test("how to read a tier set is said ONCE for the whole column, and on no "
     await page.getByTestId("col-notes-open").click();
     const note = page.getByTestId("field-note");
     await expect(note).toHaveCount(1);
-    await expect(note).toContainText(/a tier is a set/i);
+    await expect(note).toContainText(/could be in tier 2 or 3/i);
     // and it describes the marks the card actually draws
-    await expect(note).toContainText(/ranks pair and the dumbbell/i);
+    await expect(note).toContainText(/ranks, tiers and shape/i);
     await expect(note).toContainText(`1–${AXES.ovr.rows.length}`);
-    await expect(note).toContainText(/circled i opens/i);
+    await expect(note).toContainText(/not the domestic tables/i);
     // the dagger's meaning travels with it, in the backend's own words
     await expect(note).toContainText(RATINGS.below_floor_note.slice(0, 60));
     // and NOT on the cards: eighteen copies of this is the ink the
@@ -1143,7 +1143,7 @@ test("the Champions League card is the board's own card — every element "
     // the market row — this fixture has no event, which is one of its
     // named states and never a blank: "—" with the reason chip, and the
     // state in the chip's own words (AGENTS.md §8.5)
-    await expect(c.getByTestId("mm-why-market")).toHaveAttribute("title", /no Kalshi event/);
+    await expect(c.getByTestId("mm-why-market")).toHaveAttribute("title", /no Kalshi market matches/);
   });
 
 test("and a card with NO field keeps the `i` — the landing board is not "
@@ -1671,7 +1671,7 @@ test("the axes nobody measured are NAMED, in the backend's own words, "
     await expect(trigger)
       .toHaveAttribute("data-axes-absent", P_ABSENT.join(","));
     await expect(trigger).toHaveAccessibleName(
-      new RegExp(`no ${P_ABSENT.join(" or ")} axis`));
+      new RegExp(`no ${P_ABSENT.join(" or ")} measured`));
 
     await trigger.click();
     const panel = c.getByTestId("field-ranks");
@@ -1685,7 +1685,7 @@ test("the axes nobody measured are NAMED, in the backend's own words, "
 
     // the hover on the numbers says there is one, and points at it
     await expect(trioBox(c)).toHaveAttribute(
-      "title", new RegExp(`no ${P_ABSENT.join(" or ")} axis`));
+      "title", new RegExp(`no ${P_ABSENT.join(" or ")} measured`));
   });
 
 test("a whole field says none of that — the control", async ({ page }) => {

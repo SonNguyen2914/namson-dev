@@ -147,7 +147,7 @@ test("a capture from the superseded rule says so, above everything signed "
     // and says what the old rule actually did, not just that it changed
     await expect(note).toContainText(/within its own league/i);
     // the whole card is qualified, not one figure
-    await expect(note).toContainText(/whether the favourite won/i);
+    await expect(note).toContainText(/the numbers below are for that favourite/i);
   });
 
 test("a capture from the CURRENT rule says nothing — the mark is not "
@@ -230,9 +230,8 @@ test("the mark names the RULE, never the deploy that replaced it",
     await openDetails(card(page));
     const note = card(page).getByTestId("fav-rule-superseded");
     await expect(note).toBeVisible();
-    // the reason is the row's own missing field, not a date
-    await expect(note).toContainText(/carries no field/i);
-    await expect(note).toContainText(/the rule the field replaced/i);
+        // the reason is the rule itself, not a date
+    await expect(note).toContainText(/the old rule compared/i);
     // and nothing in it dates the capture
     await expect(note).not.toContainText(/frozen|deploy|fixed|before/i);
   });

@@ -330,7 +330,7 @@ test("the landing page IS the picker board", async ({ page }) => {
   // its own rule (ranks, never cuts) in the H1 itself.
   await expect(page.getByRole("heading", { name: "Every fixture, ranked" }))
     .toBeVisible();
-  await expect(page.getByText(/ranked by how far apart the two clubs sit/i))
+  await expect(page.getByText(/ranked by the gap between the two clubs/i))
     .toBeVisible();
 });
 
@@ -355,10 +355,9 @@ test("the header is centred, and centring changed not one word of the framing",
     // THE FOUR PHRASES, in the paragraph itself and not merely somewhere
     // on the page
     await expect(intro)
-      .toContainText(/ranked by how far apart the two clubs sit in their own league's table/i);
-    await expect(intro).toContainText(/neither line moves a card/i);
-    await expect(intro)
-      .toContainText(/No model ranks this page\. Each card's model and market lines are display only, a shadow read and not advice/i);
+      .toContainText(/ranked by the gap between the two clubs in their league table/i);
+        await expect(intro)
+      .toContainText(/No model ranks this page\. Model and market lines are display only, a shadow read and not advice/i);
     await expect(intro).toContainText(/nothing here is a recommendation/i);
     await expect(intro).toContainText(/you are the one who picks/i);
 
@@ -721,7 +720,7 @@ test("a refused fixture is drawn on its OWN kickoff date, not swept to the foot"
     await expect(why.getByTestId("refused-rule"))
       .toContainText("REFUSED, not missing");
     await expect(why.getByTestId("refused-rule"))
-      .toContainText(/declines it rather than imputing/i);
+      .toContainText(/cannot be compared/i);
   });
 
 test("a refusal with NO kickoff keeps a named place, and says why it is there",
@@ -735,7 +734,7 @@ test("a refusal with NO kickoff keeps a named place, and says why it is there",
     await expect(epl.getByTestId("refusals")).toBeVisible();
     await expect(epl.getByTestId("refusals")).toContainText("no date");
     await expect(epl.getByTestId("refusals"))
-      .toContainText(/no kickoff on the payload/i);
+      .toContainText(/no kickoff time/i);
     const card = epl.getByTestId("picker-refusal");
     await expect(card).toHaveCount(1);
     await expect(card).toHaveAttribute("data-dated", "0");
@@ -767,9 +766,9 @@ test("a book with no live quote is a real state, and keeps its row",
        collapsed into another. */
     const why = (club: string) => page.getByTestId("picker-row")
       .filter({ hasText: club }).getByTestId("mm-why-market");
-    await expect(why("Barcelona")).toHaveAttribute("title", /listed on Kalshi, but there is no live quote/);
+    await expect(why("Barcelona")).toHaveAttribute("title", /listed on Kalshi, no quote/);
     // an unmatched event is a DIFFERENT fact and says so
-    await expect(why("Hollow FC")).toHaveAttribute("title", /no Kalshi event/);
+    await expect(why("Hollow FC")).toHaveAttribute("title", /no Kalshi market matches/);
     // a priced row keeps ask / bid / spread / size and both flags
     const t = await why("Arsenal").getAttribute("title");
     expect(t).toMatch(/ask 64¢/);
@@ -814,7 +813,7 @@ test("nothing on the board reads as advice", async ({ page }) => {
   expect(body).toMatch(/nothing here is a recommendation/i);
   // and the framing states plainly who decides
   expect(body).toMatch(/you are the one who picks/i);
-  expect(body).toMatch(/neither line moves a card/i);
+  expect(body).toMatch(/No model ranks this page/i);
 });
 
 test("an empty window says so in every column that IS empty, and keeps the refusal",
@@ -1968,7 +1967,7 @@ test("a captured read and a reconstructed read are not drawn the same",
     expect(b.style, "the weaker evidence is the dashed one").toBe("dashed");
 
     // and the provenance actually discloses something auditable
-    await rebuilt.getByRole("button", { name: "provenance" }).click();
+    await rebuilt.getByRole("button", { name: "sources" }).click();
     // the file and the instant are words on the page and exact on the
     // hover (a path is machine text, even one click deep)
     await expect(rebuilt.getByTestId("recon-season-file"))
@@ -1989,7 +1988,7 @@ test("only a captured read can carry a price, and a rebuild says why it has none
     // the rebuild has NO BOOK — a property of rebuilding, named rather
     // than left as an empty cell that reads like a missing quote
     await expect(card(page, "761762").getByTestId("no-price"))
-      .toContainText("a rebuilt read has no book snapshot");
+      .toContainText("none for a rebuilt read");
   });
 
 test("no read at all is a third state, not an empty version of the other two",
@@ -2013,7 +2012,7 @@ test("no read at all is a third state, not an empty version of the other two",
     await expect(none.getByTestId("recon-considered"))
       .toHaveAttribute("title", /states-la-liga-2026\.json/);
     await expect(none.getByTestId("recon-considered"))
-      .toContainText("the latest match there is");
+      .toContainText("latest match");
     // the match is still here, with its score and its tape
     await expect(none.getByTestId("review-score")).toContainText("5–2");
     await expect(none.getByTestId("checkpoint")).toHaveCount(3);
@@ -2069,9 +2068,9 @@ test("a win on a penalty from a low share reads nothing like a win from dominanc
     await expect(vancouver.getByTestId("tape-sentence"))
       .toContainText("Before the 40' opener");
     await expect(vancouver.getByTestId("tape-sentence"))
-      .toContainText("the tape was level");
+      .toContainText("play was even");
     await expect(nashville.getByTestId("tape-sentence"))
-      .toContainText("the tape was already tilted their way");
+      .toContainText("play favoured them");
 
     // which is exactly where the two verdicts part company
     await expect(vancouver.getByTestId("fit-read"))
@@ -2136,7 +2135,7 @@ test("the fit method is said once in the tail's header, never on a card",
     const tail = page.locator('[data-testid="review-tail"][data-league="mls"]');
 
     // not on any card, and not anywhere until asked for
-    await expect(page.getByText(/Two answers, never one/)).toHaveCount(0);
+    await expect(page.getByText(/The score and the shots can disagree/)).toHaveCount(0);
     await expect(tail.getByTestId("fit-method-note")).toHaveCount(0);
 
     // exactly one affordance for the whole tail
@@ -2149,8 +2148,8 @@ test("the fit method is said once in the tail's header, never on a card",
     await open_.hover();
     const note = tail.getByTestId("fit-method-note");
     await expect(note).toBeVisible();
-    await expect(note).toContainText("Two answers, never one");
-    await expect(page.getByText(/Two answers, never one/)).toHaveCount(1);
+    await expect(note).toContainText("The score and the shots can disagree");
+    await expect(page.getByText(/The score and the shots can disagree/)).toHaveCount(1);
   });
 
 test("the method note answers the keyboard and Escape shuts it",
@@ -2241,7 +2240,7 @@ test("the finished direction toggle flips the measured rows; a row with nothing 
     const mls = tail(page, "mls");
     await mls.getByTestId("review-sort").selectOption("share_ft");
     await expect(mls.getByTestId("review-null-note"))
-      .toHaveText("no shot state sorts last");
+      .toHaveText("no shots sorts last");
     await expect.poll(() => tailOrder(mls)).toEqual(REVIEW_EXPECTED.share_ft);
     await mls.getByTestId("review-dir").click();
     await expect(mls.getByTestId("review-dir"))
@@ -2253,7 +2252,7 @@ test("the finished direction toggle flips the measured rows; a row with nothing 
     // the same rule under a VERDICT key, where "not known" is the absence
     await mls.getByTestId("review-sort").selectOption("fav_won");
     await expect(mls.getByTestId("review-null-note"))
-      .toContainText("a missing verdict is not");
+      .toContainText("not known sorts last");
     await expect.poll(() => tailOrder(mls)).toEqual(REVIEW_EXPECTED.fav_won);
     await mls.getByTestId("review-dir").click();
     await expect.poll(() => tailOrder(mls))
@@ -2314,7 +2313,7 @@ test("an empty finished tail says so, and a fixture that was never played stays 
     await expect(mx.getByTestId("review-refusals"))
       .toContainText("Postponed");
     await expect(mx.getByTestId("review-refusals"))
-      .toContainText("invent a match nobody played");
+      .toContainText("no result");
   });
 
 test("an empty tail in every column when nothing at all finished",
@@ -2330,7 +2329,7 @@ test("an empty tail in every column when nothing at all finished",
     await expect(page.getByTestId("review-row")).toHaveCount(0);
     // an empty tail still carries the reason there is no score on it
     await expect(page.getByTestId("no-tally-note").first())
-      .toContainText("No tally is kept here");
+      .toContainText("No tally");
   });
 
 test("a failed review names itself under every column and shows no stale tail",
@@ -2376,7 +2375,7 @@ test("a deployment that freezes nothing says so, rather than letting every card 
     });
     const note = page.getByTestId("review-store-note").first();
     await expect(note).toBeVisible();
-    await expect(note).toContainText("No pre-kickoff read is being frozen");
+    await expect(note).toContainText("No pre-kickoff reads are saved here");
     await expect(note).toContainText("RECONSTRUCTION");
     // a writable store shows no such note
     await open(page);
@@ -2473,8 +2472,8 @@ test("the finished tail keeps no score of its own", async ({ page }) => {
   expect(body).not.toMatch(/\b(streak|accuracy|scorecard)\b/i);
   expect(body).not.toMatch(/\b\d+\s*\/\s*\d+\s+(right|correct|hits?)\b/i);
   // and the absence is EXPLAINED, so nobody later "fixes" it
-  expect(body).toMatch(/No tally is kept here, and none will be/);
-  expect(body).toMatch(/cannot tell a real read apart from luck/);
+  expect(body).toMatch(/No tally/);
+  expect(body).toMatch(/cannot tell a good read from luck/);
 });
 
 test("the finished tail on a phone: no horizontal overflow", async ({ page }) => {
@@ -2491,7 +2490,7 @@ test("the finished tail on a phone: no horizontal overflow", async ({ page }) =>
   // open the widest thing on a card — Details, then its provenance
   // block — before measuring
   await openDetails(page);
-  await card(page, "f-bravo").getByRole("button", { name: "provenance" }).click();
+  await card(page, "f-bravo").getByRole("button", { name: "sources" }).click();
   await expect(card(page, "f-bravo").getByTestId("recon-season-file"))
     .toHaveAttribute("title", /states-mls-2026\.json/);
   const overflow = await page.evaluate(() =>

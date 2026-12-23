@@ -485,7 +485,7 @@ test("a straddling club still composes its own sentence, per side",
     for (let i = 0; i < n; i++) {
       const title = await all.nth(i).getAttribute("title");
       expect(title).not.toEqual(FLOOR_NOTE);
-      expect(title).toContain("the 95% interval touches bands");
+      expect(title).toContain("could be any of");
       // THE BANDS NAMED ARE ONES THIS FIXTURE ACTUALLY PUBLISHES, and
       // the expectation is derived from it rather than typed: the three
       // axes straddle DIFFERENT bands here (2·3 on the overall, 4·5 on

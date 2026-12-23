@@ -77,8 +77,8 @@ export function asOfSentence(a: RatingsAsOf | null | undefined): string | null {
   const head = d ? `Ratings as of ${d}, the last finished match they include`
     : "Ratings date not stated";
   if (a.source === "live")
-    return `${head}${last ? ` (${last})` : ""} — rebuilt after finished matches by the same estimators as the frozen measurement.`;
+    return `${head}${last ? ` (${last})` : ""} — updated after finished matches.`;
   if (a.source === "frozen")
-    return `${head} — the frozen measurement${why ? ` (${why})` : ""}.`;
-  return `${head} — partly rebuilt live, partly the frozen measurement${why ? ` (${why})` : ""}; the date is the older part's.`;
+    return `${head} — not updated live${why ? ` (${why})` : ""}.`;
+  return `${head} — partly updated live${why ? ` (${why})` : ""}; the date is the older part's.`;
 }

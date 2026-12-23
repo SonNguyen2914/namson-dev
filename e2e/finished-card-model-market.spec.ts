@@ -324,7 +324,7 @@ test.describe("a finished card without a lock", () => {
     const words = s.getByTestId("mm-lock-absent");
     await expect(words).toHaveText("not recorded");
     await expect(s.getByTestId("mm-lock-label")).toHaveText("model · market");
-    expect(await title(words)).toContain("Model/market not recorded for this match");
+    expect(await title(words)).toContain("Not saved in the last ten minutes before kickoff");
     expect(await words.evaluate((e) => getComputedStyle(e).color))
       .toBe(await ink(page, "text-ink-faint"));
     await expect(s.getByTestId("mm-lines")).toHaveCount(0);
@@ -347,7 +347,7 @@ test.describe("a finished card without a lock", () => {
       await expect(s).toHaveAttribute("data-status", "missing");
       await expect(s.getByTestId("mm-lock-absent")).toHaveText("not sent");
       expect(await title(s.getByTestId("mm-lock-absent")))
-        .toContain("sends no model/market lock");
+        .toContain("not sent");
       await expect(card(page, NO_KEY).getByTestId("review-score")).toBeVisible();
     });
 });
@@ -360,7 +360,7 @@ test.describe("a finished card without a lock", () => {
  * lock's market hover; when it has one it stays, labelled as the
  * archive's capture so the two cannot be read as one claim. */
 test.describe("the archive's T−10 book beside a lock", () => {
-  const ABSENCE = /not in this payload|no T-10 book|no T-10 capture|none stored|sends no T-10/i;
+  const ABSENCE = /not sent|no T-10 book|no T-10 capture|none stored|sends no T-10/i;
   const archiveBook = (status: "present" | "absent") => status === "absent"
     ? { status: "absent", absent_reason: "no_t10_rung", absent_detail: null,
         absent_note: "no T-10 capture stored for this fixture",
@@ -417,7 +417,7 @@ test.describe("the archive's T−10 book beside a lock", () => {
     // CONTROL: with no lock, the archive section still names its absence
     const nr = card(page, NOT_RECORDED);
     await openDetails(nr);
-    await expect(nr.getByTestId("market-t10")).toContainText(/not in this payload/);
+    await expect(nr.getByTestId("market-t10")).toContainText(/not sent/);
   });
 
   test("an archive book beside a lock stays, labelled as the archive's "
@@ -431,7 +431,7 @@ test.describe("the archive's T−10 book beside a lock", () => {
       .toHaveText(/book in cents · archive capture/i);
     await expect(m.getByTestId("market-t10-leg")).toHaveCount(3);
     expect(await title(section(page, CONFLICT).getByTestId("mm-market-label")))
-      .not.toContain("separate T−10 capture");
+      .not.toContain("archive's own T−10 prices");
   });
 });
 
@@ -681,7 +681,7 @@ test.describe("the board card at full time", () => {
         return { color: cs.color, style: cs.borderTopStyle };
       });
       expect(bs).toEqual({ color: low, style: "solid" });
-      expect(await title(box)).toMatch(/agree\/conflict compares pre-match reads only/i);
+      expect(await title(box)).toMatch(/agree\/conflict is for pre-match only/i);
       expect(await c.innerText()).not.toMatch(/\b(AGREE|CONFLICT)\b/);
       // the model line stays pre-kickoff grey
       await expect(c.getByTestId("mm-pre-kickoff")).toBeVisible();
