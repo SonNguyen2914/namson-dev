@@ -239,7 +239,7 @@ test.describe("the kill control", () => {
     async ({ page }) => {
       await open(page, { status: qaStatusWarning() });
       const safety = page.getByTestId("ops-safety");
-      await expect(safety).toContainText("Re-enables trading only if backend TRADING_KILL is not active");
+      await expect(safety).toContainText("Ends a kill set here");
       await expect(safety).toContainText("cannot lift TRADING_KILL");
       await expect(safety.getByRole("button", { name: "Lift operator kill" })).toBeVisible();
       await expect(safety).not.toContainText(/resume/i);
@@ -262,6 +262,6 @@ test.describe("the kill control", () => {
     expect(cases[2].text).toContain("TRADING_KILL");
     expect(cases[3]).toMatchObject({ ok: false });
     expect(cases[3].text).toContain("TRADING_KILL is set");
-    expect(cases[0].text).toContain("only where nothing else holds it");
+    expect(cases[0].text).toContain("unless something else holds it");
   });
 });

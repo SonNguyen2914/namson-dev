@@ -243,7 +243,7 @@ test.describe("the trader's candidates on the console", () => {
       await expect(page.getByTestId("ops-disclosure"))
         .toContainText("experimental · unproven · not advice");
       await expect(page.getByTestId("ops-candidates"))
-        .toContainText("our model's probability is unvalidated");
+        .toContainText("Our model is unvalidated");
 
       // the placed EPL row: the grid carries the essentials; the inspector
       // (redesign, 2026-10-07) carries every number, one click away
@@ -312,7 +312,7 @@ test.describe("the trader's candidates on the console", () => {
       await expect(unl.getByTestId("cand-action")).toContainText("Blocked · YES");
       await expect(unl.getByTestId("cand-reason-tag")).toHaveText("blocked: a code no table has yet");
       await expect(unl.getByTestId("cand-reason-tag")).toHaveAttribute("title",
-        /^a_code_no_table_has_yet \(no plain words were sent for this code\)/);
+        /^a_code_no_table_has_yet \(no words for this code\)/);
       // a held-back market: every number it lacks is a dash
       const bund = row(page, HELD_BACK_BUND);
       await expect(bund.getByTestId("cand-action")).toContainText("Not eligible");
@@ -471,7 +471,7 @@ test.describe("the trader's candidates on the console", () => {
       await openConsole(page, [{ status: 200, body: {
         ...CANDIDATES_PAYLOAD, omitted: { size_bound: 3, outside_window: 9 } } }]);
       await expect(page.getByTestId("cand-truncated")).toContainText(
-        "snapshot cut to its bound — 3 left out (size_bound 3)");
+        "snapshot cut — 3 left out (size_bound 3)");
       await expect(page.getByTestId("cand-not-shown")).toContainText(
         "9 not shown by design (outside_window 9)");
     });
@@ -512,13 +512,13 @@ test.describe("the trader's candidates on the console", () => {
       "The newest tick considered no markets."],
     ["a stale snapshot", { ...CANDIDATES_PAYLOAD, rows: [], stale: true,
       age_s: 1260, not_served: 6 }, "stale",
-      "The newest snapshot is 21 minutes old — older than the backend serves"],
+      "The newest snapshot is 21 minutes old, so its rows are withheld"],
     ["no snapshot yet", { ...CANDIDATES_PAYLOAD, rows: [], tick_at: null,
       stale: null, considered: null, by_competition: {} }, "no_snapshot",
-      "No snapshot on record yet"],
+      "No snapshot yet"],
     ["rows withheld because their markets stopped trading", {
       ...CANDIDATES_PAYLOAD, rows: [], not_served: 6 }, "not_served",
-      "were all for markets Kalshi no longer lists as trading"],
+      "were all for markets no longer trading"],
   ] as [string, unknown, string, string][]) {
     test(`an empty table is explained: ${what}`, async ({ page }) => {
       await openConsole(page, [{ status: 200, body }]);
@@ -536,13 +536,13 @@ test.describe("the trader's candidates on the console", () => {
 
   for (const [what, answer, words] of [
     ["a refusal", { status: 403, body: { detail: "operator credentials required" } },
-      "token rejected — the backend refused it (operator credentials required)"],
+      "token rejected (operator credentials required)"],
     ["a server error", { status: 500, body: { detail: "the tick store fell over" } },
-      "the candidates read failed (HTTP 500) — the tick store fell over"],
+      "candidates read failed (HTTP 500) — the tick store fell over"],
     ["a 200 that is not JSON", { status: 200, raw: "<html>gateway</html>" },
-      "the candidates read failed (HTTP 200) — the answer was not JSON"],
+      "candidates read failed (HTTP 200) — the answer was not JSON"],
     ["a 200 that is not an object", { status: 200, body: [] },
-      "the candidates read failed (HTTP 200) — the answer was not an object"],
+      "candidates read failed (HTTP 200) — unreadable answer"],
   ] as [string, Answer, string][]) {
     test(`${what} is named, never drawn as an empty table`, async ({ page }) => {
       await openConsole(page, [answer]);
@@ -557,7 +557,7 @@ test.describe("the trader's candidates on the console", () => {
     + "the console stands", async ({ page }) => {
       await openConsole(page, [{ status: 404, body: { available: false } }]);
       await expect(page.getByTestId("cand-unavailable"))
-        .toContainText("Candidates not available yet");
+        .toContainText("Not available yet");
       await expect(page.getByTestId("cand-table")).toHaveCount(0);
       await expect(page.getByTestId("ops-strip")).toBeVisible();
       await view(page, "#portfolio");

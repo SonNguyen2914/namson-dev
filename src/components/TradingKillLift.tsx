@@ -32,13 +32,13 @@ export interface Outcome {
 const isObj = (v: unknown): v is Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-const STILL = "Only unsetting it there ends it, within 5 minutes.";
+const STILL = "Unset it there; it ends within 5 minutes.";
 
 /** A LIFT NOBODY CONFIRMED (2026-12-22): 503 `not_confirmed`, any other
  *  server error, no answer, or one that cannot be read. It may have been
  *  kept, so it neither failed nor worked. Both lifts. */
 export const LIFT_UNSURE = "Lift not confirmed. The trader may be running again. To keep it stopped, press KILL. "
-  + "To lift it, look at the first pill: if it still shows the stop, press Lift again.";
+  + "To lift it: if the first pill still shows the stop, press Lift again.";
 export const liftUnsure = (status: number, body: unknown): boolean =>
   !saysBackendOffline(status, body) && (status >= 500 || (status >= 200 && status < 300 && typeof (isObj(body) ? body.lifted : null) !== "boolean"));
 
@@ -51,14 +51,14 @@ export function stopChanged(NAME: "KILL" | "HALT", status: number, body: unknown
   if (status !== 409 || b.error !== "stop_changed") return null;
   const until = typeof b.until === "string" && b.until !== "" ? ` until ${whenShort(b.until)}` : "";
   return { ok: false, mayHaveLifted: false, text: names?.length
-    ? `Nothing was lifted. Another ${NAME} is in force${until} that this page had not shown. Look at it, then press Lift again if you still want to.`
-    : `Nothing was lifted. A ${NAME} is in force${until}, but the status did not name it. After the next status, press Lift again if you still want to.` };
+    ? `Nothing was lifted. Another ${NAME} is in force${until} that this page had not shown. Check it, then press Lift again.`
+    : `Nothing was lifted. A ${NAME} is in force${until}, but the status did not name it. Press Lift again after the next status.` };
 }
 /** why a lift is not offered just now */
-export const NO_LIFT_NOW = "Lifting waits until the status can be read again.";
+export const NO_LIFT_NOW = "No lift until the status is read again.";
 /** the question when it is about more than one stop */
 export const liftAll = (NAME: "KILL" | "HALT", count: number, until: string | null): string =>
-  `Lift all ${count} operator ${NAME}s?${until ? ` The longest holds until ${whenShort(until)}.` : ""}`;
+  `Lift all ${count} operator ${NAME}s?${until ? ` The longest: until ${whenShort(until)}.` : ""}`;
 
 /** What the backend's answer says, in plain words. Exported for tests.
  *  `recorded`: this backend saves a lift even with nothing to lift
@@ -86,21 +86,20 @@ export function describeLift(status: number, body: unknown, recorded = false, na
     }
     return b.lifted
       ? { ok: true, text: "Operator kill lifted: no kill is in force now. "
-          + "The trader may place on its next tick, but only where nothing else holds it "
+          + "The trader may place on its next tick, unless something else holds it "
           + "(a loss halt, trading off, paper-only)." }
-      : names ? { ok: true, text: "No operator KILL was in force here. A stop this page did not show is not lifted." }
-      : recorded ? { ok: true, text: "No operator kill was in force here. The lift was saved, "
-          + "and ends any earlier kill another copy of the app still holds." }
-      : { ok: true, text: "Nothing to lift — no operator kill was in force." };
+      : names ? { ok: true, text: "No operator KILL was in force here. A stop not shown here is not lifted." }
+      : recorded ? { ok: true, text: "No operator kill was in force here. The lift is saved " + "and ends any earlier kill in another copy of the app." }
+      : { ok: true, text: "Nothing to lift: no operator kill." };
   }
   if (liftUnsure(status, body)) return { ok: false, text: LIFT_UNSURE, mayHaveLifted: true };
   const code = typeof b.error === "string" ? b.error : null;
   const detail = typeof b.detail === "string" ? b.detail : null;
   let why: string;
-  if (saysBackendOffline(status, body)) why = "not sent — the trading app is offline, so nothing was changed";
+  if (saysBackendOffline(status, body)) why = "not sent, the trading app is offline. Nothing was changed";
   else if (status === 403) why = "token rejected. Nothing was changed";
   else if (status === 404 || b.available === false) {
-    why = "lifting the kill is not available on this backend yet";
+    why = "not available yet";
   } else {
     why = `HTTP ${status}${code ? ` · ${code}` : ""}${detail ? ` — ${detail}` : ""}`;
   }
@@ -183,9 +182,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
         <span className="mr-1 inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-low">
           Operator kill
           <Info label="the operator kill" testid={`${idp}kill-lift-info`}>
-            Re-enables trading only if backend TRADING_KILL is not active: it
-            ends a kill set through the backend&apos;s kill route and cannot lift
-            TRADING_KILL on the Railway service.
+            Ends a kill set here. It cannot lift TRADING_KILL on Railway.
           </Info>
         </span>
         {!asking ? (
@@ -197,8 +194,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
         ) : (
           <>
             <span className="text-[12.5px] text-ink-hi">
-              {count > 1 ? liftAll("KILL", count, until) : "Lift the operator kill?"} If TRADING_KILL is not set and no halt
-              holds, the trader may place on its next tick.
+              {count > 1 ? liftAll("KILL", count, until) : "Lift the operator kill?"} Unless TRADING_KILL or a halt holds, the trader may place on its next tick.
             </span>
             <ConfirmLift of="KILL" testid={`${idp}kill-lift-confirm`} busy={busy} onConfirm={() => void lift()} />
             <button type="button" data-testid={`${idp}kill-lift-cancel`} disabled={busy}

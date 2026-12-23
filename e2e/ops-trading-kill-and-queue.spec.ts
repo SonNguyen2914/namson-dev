@@ -116,7 +116,7 @@ test.describe("Lift kill", () => {
     await box.getByRole("button", { name: "Lift operator kill" }).click();
     await box.getByTestId("kill-lift-confirm").click();
     await expect(page.getByTestId("kill-lift-result"))
-      .toContainText("not available on this backend yet");
+      .toContainText("not available yet");
   });
 });
 
@@ -127,7 +127,7 @@ test.describe("queued hand-overs", () => {
     const rows = page.getByTestId("book-pending");
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(0)).toHaveAttribute("data-status", "queued");
-    await expect(rows.nth(0)).toContainText("queued — will hand over at the next live price");
+    await expect(rows.nth(0)).toContainText("queued for the next live price");
     await expect(rows.nth(1)).toContainText("completed at 54¢");
     await expect(rows.nth(2)).toContainText(
       "expired: the market closed before a live price came");

@@ -128,11 +128,11 @@ test.describe("the first pill, every state", () => {
 
   test("an old read names the kill or the halt it last saw, as past", () => {
     const old = (over: Obj) => Object.fromEntries(railItems(st(over), Date.now() + 60_000, true).map((i) => [i.key, i]));
-    expect(old({ ...KILL, last_tick: tick(-0.1, "killed") }).trading.title).toContain("The last read said a kill was set");
+    expect(old({ ...KILL, last_tick: tick(-0.1, "killed") }).trading.title).toContain("Last read: a kill was set");
     expect(old({ ...KILL, last_tick: tick(-0.1, "killed") }).kill.value).toMatch(/^ACTIVE · until .* PT \(old\)$/);
-    expect(old(OPHALT).trading.title).toContain("The last read said an operator halt held");
+    expect(old(OPHALT).trading.title).toContain("Last read: an operator halt held");
     expect(old(OPHALT).halt.value).toMatch(/^ACTIVE · until .* PT \(old\)$/);
-    expect(old(LOSS).trading.title).toContain("The last read said a loss halt held");
+    expect(old(LOSS).trading.title).toContain("Last read: a loss halt held");
     expect(old(LOSS).halt.value).toBe("DAILY LOSS HALT (old)");
     // no read for minutes is not a trader that stopped ticking
     expect(railItems(st(), Date.now() + 600_000, true).find((i) => i.key === "agent")!.value).toBe("RUNNING (old)");
@@ -208,7 +208,7 @@ test.describe("the first pill, every state", () => {
     await open(page, () => ({ body: s }), { fakeClock: true });
     await expect(page.getByTestId("rail-trading")).toHaveText("TradingKILL SET, WAITING");
     await expect(page.getByTestId("safety-trading")).toContainText("Kill set, waiting");
-    await expect(page.getByTestId("kill-waiting")).toContainText("an order may still rest, or still go out");
+    await expect(page.getByTestId("kill-waiting")).toContainText("an order may still rest or go out");
     await expect(item(page, "kill-orders")).toContainText(/Killed, but 2 of the trader's orders were still resting at the last account read \(\d\d:\d\d PT\)/);
     s = st({ ...KILL, open_agent_orders: 0, last_tick: tick(0, "killed") });
     await page.clock.runFor(16_000);
@@ -254,9 +254,9 @@ test.describe("attention and Safety", () => {
     expect(why({ drawdown: { used: "0", limit: "25" } })).toEqual([]);
     await open(page, () => ({ body: st({ settlement_reads: settle, drawdown: { used: null, limit: "25" } }) }));
     await expect(page.getByTestId("safety-why")).toContainText("drawdown not measured · settlement check failed");
-    await expect(item(page, "settle-pass")).toContainText("The newest settlement check failed");
+    await expect(item(page, "settle-pass")).toContainText("Newest settlement check failed");
     await expect(item(page, "drawdown-missing")).toContainText("Drawdown not measured");
-    await expect(page.getByTestId("meter-drawdown")).toContainText("this is not zero");
+    await expect(page.getByTestId("meter-drawdown")).toContainText("not zero");
     await expect(page.getByTestId("rail-trading")).toHaveText("TradingLIVE");
   });
 });
@@ -308,7 +308,7 @@ test.describe("the account and the hand-over", () => {
   test("not read yet is never an empty account", async ({ page }) => {
     await open(page, () => ({ body: st() }), { book: () => UNREAD });
     const snap = page.getByTestId("ops-book-snapshot");
-    await expect(snap.getByTestId("account-unread")).toContainText("Account NOT READ yet, this is not zero");
+    await expect(snap.getByTestId("account-unread")).toContainText("Account NOT READ yet, not zero");
     await expect(snap).not.toContainText("No open positions");
     await expect(page.getByTestId("nav-portfolio")).toHaveText("Portfolio");
     await snap.scrollIntoViewIfNeeded();
@@ -322,7 +322,7 @@ test.describe("the account and the hand-over", () => {
     await shot(page, "account-not-read-portfolio");
     // folded, its one line says the same
     await book.getByTestId("panel-toggle").first().click();
-    await expect(book).toContainText("Account NOT READ yet, this is not zero");
+    await expect(book).toContainText("Account NOT READ yet, not zero");
   });
 
   test("a Kalshi read over two minutes old is said in amber, a newer one is not", async ({ page }) => {

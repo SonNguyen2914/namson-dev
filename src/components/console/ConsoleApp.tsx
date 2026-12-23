@@ -200,7 +200,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-ink-hi">Trading console</h1>
               <span data-testid="ops-disclosure"
-                title="The agent's numbers are its own bookkeeping of a small, capped experiment. Model probabilities are unvalidated; an estimated edge is not proof. Nothing here is advice."
+                title="A small, capped experiment. Model probabilities are unvalidated; an estimated edge is not proof. Not advice."
                 className="rounded-[4px] border border-warn/30 px-1.5 py-[1px] text-[10.5px] font-medium uppercase tracking-[0.08em] text-warn/90">
                 experimental · unproven · not advice
               </span>
@@ -215,14 +215,14 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
         {statusRead.kind === "not_ready" && (
           <p data-testid="ops-not-ready" role="alert"
             className="mb-4 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-            ◆ trading plane not ready — {statusRead.detail} · showing the last good read, {ago(now - statusAt)} old
+            ◆ trading not ready — {statusRead.detail} · last good read, {ago(now - statusAt)} old
             <span className="mt-1 block text-ink-mid">{unreadWords(statusRead)}</span>
           </p>
         )}
         {statusRead.kind === "error" && (
           <p data-testid="ops-error" role="alert"
             className="mb-4 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-            ◆ status read failed{statusRead.status ? ` (HTTP ${statusRead.status})` : ""} — {statusRead.detail} · showing the last good read, {ago(now - statusAt)} old
+            ◆ status read failed{statusRead.status ? ` (HTTP ${statusRead.status})` : ""} — {statusRead.detail} · last good read, {ago(now - statusAt)} old
             <span className="mt-1 block text-ink-mid">{unreadWords(statusRead)}</span>
           </p>
         )}
@@ -266,7 +266,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
         </CollapseProvider>
 
         <p className="mt-8 font-mono text-[10.5px] text-ink-faint">
-          {typeof d.version === "string" ? d.version : "status version not stated"} · generated {typeof d.generated_at === "string" ? d.generated_at : "—"}
+          {typeof d.version === "string" ? d.version : "version not stated"} · generated {typeof d.generated_at === "string" ? d.generated_at : "—"}
         </p>
       </main>
     </div>

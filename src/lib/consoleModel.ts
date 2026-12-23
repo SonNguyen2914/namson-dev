@@ -63,14 +63,14 @@ export const BADGES: Record<string, Badge> = {
 
 /** What each badge means, for the legend and the filter's title. */
 export const BADGE_MEANING: Record<string, string> = {
-  placed: "an order the venue accepted this tick (backend action `placed`)",
-  skipped: "the strategy considered the market and declined it (`skipped`)",
-  cooldown: "skipped while a shock cool-down holds (`skipped` · inplay_cooldown / inplay_recent_goal_or_red)",
-  not_eligible: "the catalogue held the market back before any strategy saw it (`not_eligible`)",
-  blocked: "the risk engine refused it (`refused`), or the strategy could not run this tick — a halt, the kill switch, a failed account read (`not_run`)",
-  proposed: "proposed, and nothing more was recorded about it (`proposed`)",
-  error: "the order path could not place an approved order (`failed`), or the market raised (`error`)",
-  unknown: "the payload named no action",
+  placed: "Kalshi accepted the order (`placed`)",
+  skipped: "the strategy declined it (`skipped`)",
+  cooldown: "skipped during a shock cool-down (`skipped`)",
+  not_eligible: "held back before any strategy saw it (`not_eligible`)",
+  blocked: "refused by the risk checks (`refused`), or the strategy could not run (`not_run`)",
+  proposed: "proposed, nothing more recorded (`proposed`)",
+  error: "an approved order could not be placed (`failed`), or an error (`error`)",
+  unknown: "no action sent",
 };
 
 export const BADGE_ORDER = ["placed", "error", "blocked", "cooldown", "proposed",
@@ -230,7 +230,7 @@ export function rankReasons(blocks: (Record<string, number> | null | undefined)[
   const total = [...m.values()].reduce((s, n) => s + n, 0);
   return [...m.entries()]
     .map(([code, n]) => ({ code, n, share: total ? n / total : 0, group: reasonGroup(code), tag: reasonTag(code),
-      words: wordsFor[code] ?? codeWords(code) ?? `${code} (no plain words for this code yet)` }))
+      words: wordsFor[code] ?? codeWords(code) ?? `${code} (no words for this code yet)` }))
     .sort((a, b) => b.n - a.n || a.code.localeCompare(b.code));
 }
 
@@ -300,7 +300,7 @@ export function tickSummary(status: Obj | null, c: Candidates | null): TickSumma
   let zero: string | null = null;
   if (c && placed === 0) {
     if (c.rows.length === 0) {
-      zero = "No orders placed — the newest snapshot holds no rows.";
+      zero = "No orders placed: the newest snapshot is empty.";
     } else {
       const top = rankReasons([rowReasons(c.rows)], rowReasonWords(c.rows)).slice(0, 2);
       const parts = BADGE_ORDER.filter((k) => k !== "placed" && byBadge[k])
@@ -324,9 +324,8 @@ export function killUnread(d: Obj): boolean {
 }
 /** before anyone lifts a drawdown halt after an outage */
 export const DRAWDOWN_FIRST = "Check that every settled market is counted before lifting it";
-export const KILL_UNREAD_WORDS = "Nobody pressed it: the trader could not read the kill switch from its database,"
-  + " so it cancels its own orders and places nothing. It clears by itself on the first tick that can read it;"
-  + " lifting the kill does not help.";
+export const KILL_UNREAD_WORDS = "Nobody pressed it: the trader could not read the kill switch, so it cancels its own orders and places nothing."
+  + " It clears by itself at the next good read; lifting the kill does not help.";
 
 /** A KILL THE APP HAS NOT READ AGAIN YET (2026-12-22). `kill` is what the
  *  process holds in memory, and that is empty after a start until the first
@@ -337,8 +336,8 @@ export const KILL_UNREAD_WORDS = "Nobody pressed it: the trader could not read t
 export function killRereads(d: Obj, now: number): boolean {
   return d.kill === false && Date.parse(String(d.kill_until ?? "")) > now;
 }
-export const KILL_REREAD_WORDS = "A kill is set, but this app has not read it yet: usually it has just started."
-  + " The trader's next tick reads it before it does anything else.";
+export const KILL_REREAD_WORDS = "A kill is set, but the app has not read it yet: usually it has just started."
+  + " The next tick reads it first.";
 
 /** A KILL SET IS NOT A KILL OBEYED (2026-12-22). `kill` turns true the
  *  moment the kill is written; the trader's orders are cancelled by the next
@@ -346,10 +345,10 @@ export const KILL_REREAD_WORDS = "A kill is set, but this app has not read it ye
 export function killObeyed(d: Obj): boolean {
   return str(obj(d.last_tick)?.outcome) === "killed";
 }
-export const KILL_WAIT_WORDS = "The kill is set, but the newest tick has not carried it out yet:"
-  + " an order may still rest, or still go out. The first pill turns to KILLED when a tick has.";
-export const KILL_OFF_WORDS = "A kill is set and trading is switched off, so nothing is placed."
-  + " No tick reports KILLED while trading is off.";
+export const KILL_WAIT_WORDS = "The kill is set, but no tick has carried it out yet:"
+  + " an order may still rest or go out. The first pill then turns to KILLED.";
+export const KILL_OFF_WORDS = "A kill is set and trading is off: nothing is placed."
+  + " The pill does not turn to KILLED while trading is off.";
 
 /** THE IDS OF EVERY OPERATOR STOP IN FORCE (backend `stop_ids`), saved or
  *  not; null on a backend that sends none. A list that cannot be read is an
@@ -372,11 +371,11 @@ export function pendingStop(d: Obj, kind: "kill" | "halt"): { until: string | nu
   const held = kind === "kill" ? str(d.kill_until) : str(obj(d.operator_halt)?.until);
   return { until, outlasted: until !== null && held !== null && Date.parse(held) > Date.parse(until) };
 }
-export const PENDING_WORDS = "Not saved yet. A restart of the app loses it.";
-export const PENDING_HALT_WORDS = "Until it is saved, all trader orders are withdrawn, protective sells too.";
+export const PENDING_WORDS = "Not saved yet. A restart loses it.";
+export const PENDING_HALT_WORDS = "Until saved, all trader orders are withdrawn, protective sells too.";
 /** a shorter stop that is not saved beside a longer one that is */
 export const shorterWords = (kind: "kill" | "halt"): string =>
-  `This shorter ${kind.toUpperCase()} is not saved, but a longer one is saved and holds. Nothing more to do.${
+  `This shorter ${kind.toUpperCase()} is not saved, but a longer saved one holds. Nothing more to do.${
     kind === "halt" ? ` ${PENDING_HALT_WORDS}` : ""}`;
 /** what to read about a stop that is not saved, or null */
 export function pendingWords(d: Obj, kind: "kill" | "halt"): string | null {
@@ -417,42 +416,41 @@ export interface TickHold {
   severity: "critical" | "warning";
 }
 
-const TOO_HIGH = " Until then the drawdown and the day's loss can read too high:"
-  + " don't start the drawdown fresh because of them.";
+const TOO_HIGH = " Until then drawdown and day's loss can read too high:"
+  + " don't reset the drawdown.";
 
 const HOLD: Record<string, Omit<TickHold, "code">> = {
   fill_gap_open: { value: "CATCHING UP", severity: "warning",
-    title: "Not trading yet: reading the fills made while the app was off",
-    detail: "Its own orders are cancelled and nothing is placed until they are all read."
-      + " Normal for the first few minutes after a restart; over 10 minutes is not, and usually means Kalshi is refusing the reads."
+    title: "Not trading yet: reading fills made while the app was off",
+    detail: "Its own orders are cancelled and nothing is placed."
+      + " Normal for a few minutes after a restart; over 10 usually means Kalshi refuses the reads."
       + TOO_HIGH },
   pnl_unreadable: { value: "CATCHING UP", severity: "warning",
     title: "Not trading yet: the trader's own P&L is not complete",
-    detail: "Markets that settled while the app was off are still being checked, or a fill could not be read."
-      + " Its own orders are cancelled and nothing is placed. Normal for the first few minutes after a restart."
+    detail: "Settled markets are still being checked, or a fill could not be read."
+      + " Its own orders are cancelled and nothing is placed. Normal for a few minutes after a restart."
       + TOO_HIGH },
   reconcile_failed: { value: "KALSHI NOT READ", severity: "warning",
-    title: "Not trading: the Kalshi account could not be read on the newest tick",
-    detail: "Nothing is placed until it reads again. One right after a restart is normal;"
-      + " several in a row mean Kalshi's limits or the API key." },
+    title: "Not trading: the Kalshi account could not be read",
+    detail: "Nothing is placed until it reads again. One after a restart is normal;"
+      + " several mean Kalshi's limits or the API key." },
   journal_unwritable: { value: "CAN'T SAVE", severity: "critical",
     title: "Not trading: the trader cannot write to its database",
-    detail: "It cancels its own orders and places nothing until it can. This is not normal after a restart." },
+    detail: "It cancels its own orders and places nothing. Not normal after a restart." },
   locked_by_another_process: { value: "OTHER COPY", severity: "warning",
     title: "The other copy may be trading: another copy of the app holds the trader's lock",
-    detail: "This copy is waiting and places nothing, but the other one may be placing real orders right now."
-      + " Normal for a minute or two while a new version replaces the old one. Only the copy with the lock can trade." },
+    detail: "This copy places nothing, but the other may be placing real orders right now."
+      + " Normal for a minute or two during an update." },
   halted: { value: "HOLDING", severity: "warning",
     title: "Not trading: the newest tick stopped at the loss limits, and no halt is recorded",
-    detail: "Usually the drawdown is over its limit only because results are not checked yet."
-      + " It clears by itself when they are." + TOO_HIGH },
+    detail: "Usually only because results are not checked yet. It clears by itself." + TOO_HIGH },
   killed: { value: "KILLED ON LAST TICK", severity: "warning",
     title: "The newest tick still ran under a kill",
-    detail: "No kill is in force now; the next tick reads that." },
+    detail: "No kill is in force now; the next tick sees that." },
 };
 const OFF_TICK: Omit<TickHold, "code"> = { value: "OFF ON LAST TICK", severity: "warning",
-  title: "The newest tick ran with trading switched off",
-  detail: "Trading is switched on now; the next tick reads that." };
+  title: "The newest tick ran with trading off",
+  detail: "Trading is on now; the next tick sees that." };
 for (const c of ["observed", "cancel_only", "paper_inplay", "disabled"]) HOLD[c] = OFF_TICK;
 
 /** how many ticks ended that way today, when the backend counted them */
@@ -470,15 +468,15 @@ export function tickHold(d: Obj, now: number): TickHold | null {
   if (!last || (Number.isFinite(age) && age > TICK_OLD_MS)) {
     return { code: "no_tick", value: "NO RECENT TICK", severity: "warning",
       title: last ? `Not trading: the trader's last tick was ${span(age)} ago` : "Not trading: the trader has no tick on record",
-      detail: "Trading is switched on, but nothing is placed while it is not ticking."
-        + " After a restart the first tick can take about 4 minutes. The figures below are from its last ticks." };
+      detail: "Nothing is placed without ticks."
+        + " After a restart the first can take about 4 minutes. The figures below are older." };
   }
   const code = str(last.outcome);
   // MISSING IS NOT "TRADED" (2026-12-22)
   if (code === null) {
     return { code: "no_outcome", value: "NOT CONFIRMED", severity: "warning",
-      title: "Not known whether it is trading: the newest tick did not say how it ended",
-      detail: "Only a tick that ends \"traded\" went as far as trading." };
+      title: "Not known whether it is trading: the newest tick has no outcome",
+      detail: "Only a tick that ends \"traded\" traded." };
   }
   if (code === "traded") {
     return Number.isFinite(age) ? null : { code: "no_clock", value: "NOT CONFIRMED", severity: "warning",
@@ -487,14 +485,14 @@ export function tickHold(d: Obj, now: number): TickHold | null {
   }
   if (code === "halted" && waitsForResults(d)) {
     return { code, value: "HOLDING", severity: "warning", title: WAITS_FOR_RESULTS,
-      detail: "The drawdown is over its limit only because some results are not in yet. It clears by itself when they are."
+      detail: "The drawdown is over its limit only because some results are not in yet. It clears by itself."
         + TOO_HIGH + ticksToday(d, code) };
   }
   const h = HOLD[code];
   return h ? { code, ...h, detail: h.detail + ticksToday(d, code) }
     : { code, value: "NOT CONFIRMED", severity: "warning",
       title: `Not known whether it is trading: the newest tick ended "${code}"`,
-      detail: "This page has no words for that outcome yet. Only a tick that ends \"traded\" went as far as trading." };
+      detail: "This page does not know that outcome. Only \"traded\" means it traded." };
 }
 
 /** the hold that answers "why is nothing placed", or null when the kill, a
@@ -559,19 +557,19 @@ export function attention(i: AttentionInput): AttentionItem[] {
   const push = (a: AttentionItem) => out.push(a);
   const rd = (name: string, view: string, r: ReadState) => {
     if (r.kind === "refused") push({ id: `${name}-refused`, severity: "critical", subsystem: name,
-      title: `${name} read refused — token rejected`, detail: r.detail, link: { view } });
+      title: `${name}: token rejected`, detail: r.detail, link: { view } });
     else if (r.kind === "not_ready") push({ id: `${name}-not-ready`, severity: "critical", subsystem: name,
-      title: "Trading plane not ready", detail: r.detail, link: { view } });
+      title: "Trading not ready", detail: r.detail, link: { view } });
     else if (r.kind === "error") push({ id: `${name}-error`, severity: "warning", subsystem: name,
       title: `Could not read ${name}${r.status ? ` (HTTP ${r.status})` : ""}`, detail: r.detail, link: { view } });
     else if (r.kind === "unavailable") push({ id: `${name}-unavailable`, severity: "info", subsystem: name,
-      title: `${name} not available on this backend`, link: { view } });
+      title: `${name} not available`, link: { view } });
   };
   rd("status", "overview", i.statusRead);
   if (i.statusAgeMs !== null && i.statusAgeMs > 45_000) {
     push({ id: "status-stale", severity: "warning", subsystem: "status",
-      title: `Status has not refreshed for ${Math.round(i.statusAgeMs / 1000)} seconds`,
-      detail: "Every figure from the status route is older than three read cadences.",
+      title: `Status is ${Math.round(i.statusAgeMs / 1000)} seconds old`,
+      
       link: { view: "overview" } });
   }
   if (d) {
@@ -600,7 +598,7 @@ export function attention(i: AttentionInput): AttentionItem[] {
       push({ id: "kill-orders", severity: "critical", subsystem: "safety",
         title: `Killed, but ${resting} of the trader's order${resting === 1 ? " was" : "s were"} still resting at the last account read (${
           str(d.account_read_at) ? whenShort(d.account_read_at, i.now) : "time not sent"})${old}`,
-        detail: "They can still fill. The tick that carries out the kill cancels them, and the next account read should say 0. If it does not, cancel them on Kalshi.",
+        detail: "They can still fill. The next tick cancels them. If the next account read does not say 0, cancel them on Kalshi.",
         link: { view: "portfolio" } });
     }
     // the operator halt: buys stopped by hand
@@ -612,7 +610,7 @@ export function attention(i: AttentionInput): AttentionItem[] {
         title: `Operator halt active${ohUntil ? ` until ${whenShort(ohUntil, i.now)}` : ""}${
           waits && !pendingStop(d, "halt")!.outlasted ? ", not saved yet" : ""}: no new buys${old}`,
         detail: waits ? `${waits} Positions are held.`
-          : "Resting buys are cancelled, positions are held, protective sells continue.",
+          : "Resting buys are cancelled, protective sells continue.",
         link: { view: "overview", params: { focus: "safety" } } });
     }
     const halt = obj(d.halt);
@@ -626,7 +624,7 @@ export function attention(i: AttentionInput): AttentionItem[] {
     if (d.enabled === false) {
       push({ id: "disabled", severity: "warning", subsystem: "safety",
         title: "Trading disabled (TRADING_ENABLED is not true)",
-        detail: "Ticks run the cancel-first pass only; nothing new is placed.",
+        
         link: { view: "overview", params: { focus: "safety" } } });
     }
     if (d.paper_only === true) {
@@ -643,8 +641,8 @@ export function attention(i: AttentionInput): AttentionItem[] {
       if (Number.isFinite(age) && age > 120_000) {
         push({ id: "tick-old", severity: "warning", subsystem: "agent",
           title: `Last tick ${span(age)} ago`,
-          detail: d.enabled === false ? "Normal while trading is disabled: a tick with nothing to cancel is not recorded."
-            : "The trader normally ticks at least once a minute; this console flags a tick older than 2 minutes.",
+          detail: d.enabled === false ? "Normal while trading is disabled."
+            : "Normal: at least one a minute.",
           at: lastAt, link: { view: "system" } });
       }
       // the outcome, whatever the tick's age; under a kill, a halt or the
@@ -660,8 +658,8 @@ export function attention(i: AttentionInput): AttentionItem[] {
       }
       if (last.truncated === true || (obj(last.shed) && Object.keys(obj(last.shed)!).length > 0)) {
         push({ id: "tick-shed", severity: "info", subsystem: "journal",
-          title: "Newest tick row was over the journal cap",
-          detail: last.truncated === true ? "stored as a marker (truncated)"
+          title: "Newest tick row was too large to keep whole",
+          detail: last.truncated === true ? "truncated"
             : `blocks left out: ${Object.keys(obj(last.shed)!).join(", ")}`,
           link: { view: "system" } });
       }
@@ -673,7 +671,7 @@ export function attention(i: AttentionInput): AttentionItem[] {
         title: "Daily budget unreadable", detail: str(b.why) ?? undefined, link: { view: "overview" } });
     } else if (b && num(b.remaining) !== null && num(b.remaining)! <= 0) {
       push({ id: "budget-spent", severity: "warning", subsystem: "risk",
-        title: "Daily budget exhausted — new orders cannot fit", link: { view: "overview" } });
+        title: "Daily budget spent: no new orders fit", link: { view: "overview" } });
     }
     if (b && (num(b.refused_today) ?? 0) > 0) {
       push({ id: "budget-refused", severity: "info", subsystem: "risk",
@@ -713,18 +711,18 @@ export function attention(i: AttentionInput): AttentionItem[] {
     // settlements and fills
     const s = obj(d.settlement_reads);
     if (settlementPassFailed(d)) push({ id: "settle-pass", severity: "warning", subsystem: "settlement",
-      title: "The newest settlement check failed: settled markets may not be counted yet",
-      detail: "Until a check works, the P&L, the day's loss and the drawdown can be wrong.",
+      title: "Newest settlement check failed: settled markets may not be counted",
+      detail: "P&L, day's loss and drawdown can be wrong until one works.",
       at: str(obj(s?.latest)?.at), link: { view: "system" } });
     // a block that was never sent is an older backend; the Safety panel says it
     if (obj(d.drawdown) && drawdownMissing(d)) push({ id: "drawdown-missing", severity: "warning", subsystem: "risk",
-      title: "Drawdown not measured: this page cannot say how close the drawdown halt is",
+      title: "Drawdown not measured: distance to its halt unknown",
       link: { view: "overview" } });
     if (s && typeof s.error === "string") push({ id: "settle-error", severity: "warning", subsystem: "settlement",
       title: "Settlement-read summary failed", detail: s.error, link: { view: "system" } });
     const ambiguous = num(s?.unknown_result);
     if (ambiguous && ambiguous > 0) push({ id: "settle-ambiguous", severity: "warning", subsystem: "settlement",
-      title: "Settlement results unclear (not one clean yes/no)", count: ambiguous, link: { view: "system" } });
+      title: "Settlement results unclear", count: ambiguous, link: { view: "system" } });
     const fr = obj(d.fill_reads);
     if (fr && typeof fr.error === "string") push({ id: "fill-error", severity: "warning", subsystem: "fills",
       title: "Fill-read summary failed", detail: fr.error, link: { view: "system" } });
@@ -738,26 +736,26 @@ export function attention(i: AttentionInput): AttentionItem[] {
       link: { view: "portfolio" } });
     const vanished = num(h?.vanished_ambiguous);
     if (vanished && vanished > 0) push({ id: "vanished", severity: "warning", subsystem: "hand-over",
-      title: "Handed-over contracts vanished ambiguously", count: vanished, link: { view: "portfolio" } });
+      title: "Handed-over contracts vanished", count: vanished, link: { view: "portfolio" } });
     if (h && typeof h.outcome === "string" && /fail|error/i.test(h.outcome)) push({ id: "reconcile",
       severity: "warning", subsystem: "reconcile", title: `Hand-over reconcile: ${h.outcome}`, link: { view: "portfolio" } });
     // careful strategy
     const ct = obj(obj(d.careful)?.tick);
     const de = num(ct?.data_errors);
     if (de && de > 0) push({ id: "careful-data", severity: "warning", subsystem: "careful",
-      title: "Edges above the ceiling — probable data errors, never bet", count: de, link: { view: "model" } });
+      title: "Probable data errors, never bet", count: de, link: { view: "model" } });
     // blocks the backend says failed
     for (const [k, label] of [["learning", "learner summary"], ["news_guard", "news guard"],
       ["anomaly_avoid", "anomaly avoidance"], ["journal_retention", "journal retention"],
       ["careful", "careful strategy"]] as const) {
       const blk = obj(d[k]);
       if (blk && typeof blk.error === "string") push({ id: `${k}-error`, severity: "warning",
-        subsystem: label, title: `The ${label} block failed on the backend`, detail: blk.error,
+        subsystem: label, title: `The ${label} failed`, detail: blk.error,
         link: { view: k === "journal_retention" ? "system" : "model" } });
     }
     const v2 = obj(ip?.v2);
     if (v2 && typeof v2.error === "string") push({ id: "v2-error", severity: "warning", subsystem: "in-play v2",
-      title: "The in-play v2 summary failed on the backend", detail: v2.error,
+      title: "The in-play v2 summary failed", detail: v2.error,
       link: { view: "trading", params: { tab: "inplay" } } });
   }
   // the other reads
@@ -765,26 +763,26 @@ export function attention(i: AttentionInput): AttentionItem[] {
   const c = i.candidates;
   if (c) {
     if (c.stale === true) push({ id: "cand-stale", severity: "warning", subsystem: "candidates",
-      title: "Newest candidate snapshot is too old to serve",
+      title: "Newest candidate snapshot is too old",
       detail: c.age_s === null ? undefined : `${Math.round(c.age_s / 60)} minutes old`, link: { view: "trading" } });
     if (c.cut > 0) push({ id: "cand-cut", severity: "info", subsystem: "candidates",
-      title: "Candidate snapshot cut to its bound", count: c.cut, link: { view: "trading" } });
+      title: "Candidate snapshot cut", count: c.cut, link: { view: "trading" } });
     if (c.unreadable > 0) push({ id: "cand-unreadable", severity: "warning", subsystem: "candidates",
-      title: "Candidate rows unreadable (no ticker)", count: c.unreadable, link: { view: "trading" } });
+      title: "Candidate rows unreadable", count: c.unreadable, link: { view: "trading" } });
     const errs = c.rows.filter((r) => decisionBadge(r.decision).key === "error").length;
     if (errs > 0) push({ id: "cand-errors", severity: "warning", subsystem: "candidates",
-      title: "Markets that errored or failed to place this tick", count: errs,
+      title: "Markets that failed this tick", count: errs,
       link: { view: "trading", params: { decision: "error" } } });
   }
   rd("book", "portfolio", i.bookRead);
   if (i.book && i.book.notListed > 0) push({ id: "book-not-listed", severity: "info", subsystem: "book",
-    title: "Positions or orders on markets the trader does not track", count: i.book.notListed,
+    title: "Positions or orders on untracked markets", count: i.book.notListed,
     link: { view: "portfolio" } });
   if (i.book && i.book.unmarked > 0) push({ id: "book-unmarked", severity: "info", subsystem: "book",
     title: "Positions with no live price", count: i.book.unmarked, link: { view: "portfolio" } });
   rd("ledger", "trades", i.ledgerRead);
   if (i.ledger?.incomplete) push({ id: "ledger-incomplete", severity: "warning", subsystem: "ledger",
-    title: "Ledger P&L incomplete — a fill could not be read", count: i.ledger.unknown,
+    title: "Ledger P&L incomplete: a fill could not be read", count: i.ledger.unknown,
     link: { view: "trades" } });
   if (i.ledger?.scanPartial) push({ id: "ledger-partial", severity: "info", subsystem: "ledger",
     title: "Ledger read only the newest journal rows", link: { view: "trades" } });

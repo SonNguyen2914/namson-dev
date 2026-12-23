@@ -68,17 +68,17 @@ export const NO_LEDGER_FILTERS: LedgerFilters = { competition: "", phase: "", si
  *  for a read that did not fail that way. Every one says the page asks
  *  again by itself: a reload would cost the token. */
 export function unreadWords(r: Read): string | null {
-  const again = "This page asks again by itself, at least once a minute: no need to reload or type the token again.";
+  const again = "This page asks again by itself; no need to reload.";
   if (r.kind === "not_ready") {
-    return `The app answered, but its trading side is not ready (usually its database is not connected), so the trader is not running. ${again}`;
+    return `The trader is not running: the app's trading side is not ready (usually its database). ${again}`;
   }
   if (r.kind !== "error") return null;
-  if (r.offline) return `The trading app is offline, so the trader is not running. ${again}`;
+  if (r.offline) return `The trading app is offline: the trader is not running. ${again}`;
   if (r.status === 0) return `Nothing answered: check this device's connection. ${again}`;
   if (r.status === 404 || r.status === 502 || r.status === 504) {
-    return `The trading app is not answering: it is off, starting or overloaded. Nothing here says the trader is trading. ${again}`;
+    return `The trading app is not answering. Not known whether the trader is trading. ${again}`;
   }
-  return `The app answered with an error, so nothing here says the trader is trading. ${again}`;
+  return `The app answered with an error. Not known whether the trader is trading. ${again}`;
 }
 
 /** the ledger query the page asks with — the named filters only. A day
@@ -255,7 +255,7 @@ function useCandidates(token: string, enabled: boolean) {
       return "stop";
     }
     setRead({ kind: "error", status: r.status,
-      detail: r.ok ? "the answer was not an object, so there is no table to draw"
+      detail: r.ok ? "unreadable answer"
         : detail });
     return "failed";
   }, CANDIDATES_POLL_MS, [token], enabled && token !== "", RETRY_MAX_MS);
@@ -331,8 +331,8 @@ function useLedger(token: string, enabled: boolean): LedgerSource {
     }
     setRead({ kind: "error", status: r.status,
       detail: !r.ok ? detail : !isObj(body)
-        ? "the answer was not an object, so there is no ledger to draw"
-        : "the answer carried no rows list, so there is no ledger to draw" });
+        ? "unreadable answer"
+        : "the answer had no rows" });
     return "failed";
   }, LEDGER_POLL_MS, [token, q], enabled && token !== "");
 

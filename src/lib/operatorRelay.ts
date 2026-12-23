@@ -126,8 +126,7 @@ export async function relayOperator(
   if (!got.reached) {
     return res.status(502).json({
       error: "proxy_unreachable",
-      detail: `${what} backend was never reached, so there is no answer `
-        + "to relay — this is not a refusal",
+      detail: `${what}: the trading app was not reached. This is not a refusal`,
       cause: got.detail,
     });
   }
@@ -139,15 +138,15 @@ export async function relayOperator(
     return res.status(502).json({
       error: "proxy_body_unreadable",
       upstream_status: r.status,
-      detail: `${what} backend answered ${r.status} and the body could `
-        + "not be read to the end, so there is nothing to relay",
+      detail: `${what}: the trading app answered ${r.status}, but the answer was `
+        + "cut off",
       cause: String(err),
     });
   }
   if (routeMissing(r.status, raw)) {
     return res.status(404).json({
       available: false,
-      detail: `the backend has no ${what} route yet`,
+      detail: `${what} is not available yet`,
     });
   }
   res.status(r.status);
@@ -264,7 +263,7 @@ export async function relayLift(req: NextApiRequest, res: NextApiResponse,
 export function refuseWithoutToken(req: NextApiRequest, res: NextApiResponse): boolean {
   if (operatorHeaders(req)["x-admin-token"]) return false;
   res.status(401).json({ ok: false, error: "token_missing",
-    detail: "no operator token was sent; nothing was forwarded" });
+    detail: "no operator token; nothing was sent" });
   return true;
 }
 

@@ -30,27 +30,27 @@ function HandoverAggregates({ d, now }: { d: Obj; now: number }) {
     ?? (keys.some((k) => k in d) ? { ...d, at: d.managed_at } : null);
   return (
     <Panel testid="ops-handover" title="Hand-over" cid="handover"
-      summary={!h ? [plain("not on this backend")] : line(
+      summary={!h ? [plain("not available")] : line(
         plain(`${count(h.handed_over_contracts)} handed over`), plain(`${count(h.managed_contracts)} managed`),
         plain(`${count(h.manual_contracts)} manual`),
         typeof h.closes_error === "string" ? warn("closes not counted") : null,
         (Number(h.vanished_ambiguous) || 0) > 0 ? warn(`${count(h.vanished_ambiguous)} vanished`, "vanished") : null,
       )}
-      info="As the newest tick counted it: contracts you handed to the trader, what it manages, what stays yours.">
+      info="As of the newest tick.">
       {!h ? (
-        <p data-testid="handover-absent" className="text-[12px] text-ink-low">hand-over numbers are not on this backend</p>
+        <p data-testid="handover-absent" className="text-[12px] text-ink-low">not available</p>
       ) : (
         <>
           {typeof h.closes_error === "string" && (
-            <p className="mb-2 text-[12px] text-warn" title={`today's risk-lowering closes could not be counted: ${h.closes_error}`}>◆ closes not counted: {h.closes_error}</p>
+            <p className="mb-2 text-[12px] text-warn" title={`${h.closes_error}`}>◆ closes not counted: {h.closes_error}</p>
           )}
           <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
             <Metric size="md" label="handed over" value={count(h.handed_over_contracts)}
               sub={`handed-over contracts${"handed_markets" in h ? ` in ${count(h.handed_markets)} markets` : ""}`} />
             <Metric size="md" label="managed" value={count(h.managed_contracts)} sub={`managed contracts in ${count(h.managed_markets)} markets`} />
-            <Metric size="md" label="manual" value={count(h.manual_contracts)} sub="yours (manual) contracts" />
+            <Metric size="md" label="manual" value={count(h.manual_contracts)} sub="your contracts" />
             <Metric size="md" label="risk closes" value={count(h.risk_lowering_closes_today)}
-              sub="risk-lowering closes today: closes that went over a cap because they lowered risk." />
+              sub="Closes today that went over a cap because they lowered risk." />
             <Metric size="md" label="clips" value={count(h.clips)} sub={`pending ${count(h.clips_pending)} · sold outside the trader`} />
             <Metric size="md" label="as of" value={when(h.at, true)}
               sub={typeof h.outcome === "string" ? <>reconcile <Tech>{h.outcome}</Tech></> : undefined} />
@@ -69,7 +69,7 @@ function HandoverAggregates({ d, now }: { d: Obj; now: number }) {
 
 function PositionInspector({ book, k }: { book: Book; k: string }) {
   const p = book.positions.find((x) => keyOf(x) === k);
-  if (!p) return <InfoNote>This position is no longer in the newest book read — it may have closed or settled.</InfoNote>;
+  if (!p) return <InfoNote>No longer in the newest book: it may have closed or settled.</InfoNote>;
   const orders = book.orders.filter((o) => o.ticker === p.ticker);
   const pend = (book.pending ?? []).filter((q) => q.ticker === p.ticker);
   return (
@@ -83,8 +83,8 @@ function PositionInspector({ book, k }: { book: Book; k: string }) {
             <NotSent p={p} />
           </span>
         </KV>
-        <KV k="the trader manages">{countOf(p, "managed")} contracts (its own and the handed-over ones)</KV>
-        <KV k="yours">{countOf(p, "manual")} contracts — the trader never touches these</KV>
+        <KV k="the trader manages">{countOf(p, "managed")} contracts (own and handed over)</KV>
+        <KV k="yours">{countOf(p, "manual")} contracts, never touched by the trader</KV>
       </DrawerSection>
       <DrawerSection title="Position">
         <KV k="side · contracts">{p.side.toUpperCase()} · {countOf(p, "contracts")}</KV>
@@ -98,8 +98,8 @@ function PositionInspector({ book, k }: { book: Book; k: string }) {
         <KV k="live mark">{bookCents(p.live.live_mark_cents)} · {markSourceWords(p.live.mark_source)}</KV>
         <KV k="live value">{bookDollars(p.live.live_value_dollars)}</KV>
         <KV k="unrealised"><span className={plTone(p.live.unrealised_pl_dollars)}>{bookPl(p.live.unrealised_pl_dollars)}</span></KV>
-        <KV k="how the mark was taken">{book.markSources[p.live.mark_source ?? "none"] ?? "the backend sent no description of this source"}</KV>
-        <p className="mt-1 text-[11px] text-ink-low">Halts count in-play at cost until it settles.</p>
+        <KV k="mark source">{book.markSources[p.live.mark_source ?? "none"] ?? "no description sent"}</KV>
+        <p className="mt-1 text-[11px] text-ink-low">Halts count it at cost until it settles.</p>
       </DrawerSection>
       <DrawerSection title={`Resting orders on this market (${orders.length})`}>
         {orders.length === 0 ? <KV k="orders">none</KV> : orders.map((o) => (
@@ -156,11 +156,11 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
         meta={book ? <Freshness at={at} now={now} cadenceMs={source.cadenceMs} failed={read.kind === "error"} label="book" /> : undefined}>
         {read.kind === "unavailable" && (
           <p data-testid="book-unavailable" className="text-[12.5px] text-ink-low">
-            Book not available yet
+            Not available yet
           </p>
         )}
-        {read.kind === "refused" && <ErrorNote testid="book-error">token rejected — the backend refused it ({read.detail})</ErrorNote>}
-        {read.kind === "error" && <ErrorNote testid="book-error" tone="warn">Could not read account positions (HTTP {read.status}) — {read.detail}</ErrorNote>}
+        {read.kind === "refused" && <ErrorNote testid="book-error">token rejected ({read.detail})</ErrorNote>}
+        {read.kind === "error" && <ErrorNote testid="book-error" tone="warn">Positions not read (HTTP {read.status}) — {read.detail}</ErrorNote>}
         {read.kind === "idle" && !book && <InfoNote>reading…</InfoNote>}
 
         {book && (
@@ -173,10 +173,10 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
                 sub={`${book.orders.filter((o) => o.owner === "trader").length} agent · ${book.orders.filter((o) => o.owner !== "trader").length} yours`} />
               <Metric size="md" label="Agent" value={sum("own")} sub="Agent-opened contracts (AGENT)" />
               <Metric size="md" label="Handed over" value={sum("handed_over")} sub="Contracts (HANDOVER)" />
-              <Metric size="md" label="Yours" value={count(book.totals.manual)} sub="Contracts (MANUAL) — never touched" />
+              <Metric size="md" label="Yours" value={count(book.totals.manual)} sub="Contracts (MANUAL), never touched" />
               <Metric size="md" label="At risk" value={atRisk.length ? bookDollars(atRisk.reduce((s, p) => s + (p.at_risk_dollars ?? 0), 0)) : DASH}
                 inline={atRisk.length < book.positions.length ? <span className="text-warn">◆ {book.positions.length - atRisk.length} not summed</span> : undefined}
-                sub={atRisk.length < book.positions.length ? `${book.positions.length - atRisk.length} without a figure, not summed` : "Sum of the positions' worst cases"} />
+                sub={atRisk.length < book.positions.length ? `${book.positions.length - atRisk.length} without a figure, not summed` : "Sum of worst cases"} />
               <Metric size="md" label="Live value" value={live?.value === null || !live ? DASH : bookDollars(live.value)}
                 sub={live ? `${live.marked} of ${book.positions.length} marked` : undefined} />
               <Metric size="md" label="Unrealised" value={live ? bookPl(live.unrealised) : DASH}
@@ -194,8 +194,7 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
             {(book.totals.notListedPositions > 0 || book.totals.notListedOrders > 0) && (
               <p data-testid="book-not-listed" className="mt-0.5 text-[12px] text-warn">◆{" "}
                 {plural(book.totals.notListedPositions, "more position")} and{" "}
-                {plural(book.totals.notListedOrders, "more resting order")} on markets
-                the trader does not track are not shown.
+                {plural(book.totals.notListedOrders, "more resting order")} on untracked markets not shown.
               </p>
             )}
             {live && book.positions.length > 0 && (
@@ -215,9 +214,7 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
             )}
 
             <div className="mt-3">
-              <SubHead info={<>Click a market for its inspector. The trader never touches positions marked Yours (MANUAL).
-                Handed-over positions are fully managed: it may add or close within its limits; a close that lowers risk
-                may go over a cap, but the halts and the kill switch still stop it.</>}>Positions</SubHead>
+              <SubHead info={<>Click a market for details.</>}>Positions</SubHead>
               <PositionsTable book={book} token={token} onPosted={onPosted}
                 onInspect={(k) => setSelected(k)} selected={selected} />
               <MarkLegend book={book} />
@@ -231,7 +228,7 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
             )}
 
             <div className="mt-4">
-              <SubHead info={<span data-testid="book-orders-line">Resting orders can&apos;t be handed over yet — positions only.</span>}>Resting orders</SubHead>
+              <SubHead info={<span data-testid="book-orders-line">Only positions can be handed over.</span>}>Resting orders</SubHead>
               <OrdersTable book={book} />
             </div>
           </div>
@@ -239,19 +236,12 @@ export function PortfolioView({ d, now, token, source, onPosted, selected, setSe
         <div className="mt-3 flex flex-wrap gap-x-4 border-t border-tc-line pt-2 text-[11.5px] text-ink-low">
           <span className="inline-flex items-center gap-1.5">Ownership
             <Info label="ownership" testid="book-note">
-              The trader never touches positions marked Yours (MANUAL).
-              Handed-over positions
-              are fully managed: it may add or close within its limits; a close that
-              lowers risk may go over a cap, but the halts and the kill switch
-              still stop it.
+              The trader never touches positions marked Yours (MANUAL). It may add to or close handed-over ones within its limits. A close that lowers risk may go over a cap, never past a halt or kill.
             </Info>
           </span>
           <span className="inline-flex items-center gap-1.5">Live value
             <Info label="live value" testid="book-live-note">
-              Live value is what a position would fetch at its live mark now — the
-              running in-play feed&apos;s book when the market is in play, the
-              catalogue&apos;s bid otherwise. It is for watching only: the loss
-              halts still count an in-play position at its cost until it settles.
+              What a position would fetch now. Display only: the loss halts count in-play positions at cost until they settle.
             </Info>
           </span>
         </div>

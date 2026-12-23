@@ -22,7 +22,7 @@
 // NEVER A SILENT NO-OP: every answer is said — the backend's "until", a
 // refusal, a missing token, a timeout — and a backend without the halt
 // route (no `operator_halt` in its status, or a 404 on the POST) shows
-// HALT disabled, "not on this backend yet".
+// HALT disabled, "not available yet".
 import { useEffect, useRef, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
@@ -278,7 +278,7 @@ export function operatorHalt(d: Obj, now: number): { served: boolean; active: bo
 const RAILWAY = "set TRADING_KILL = true on Railway";
 /** NOBODY KNOWS WHETHER IT WENT THROUGH. The pill alone is no proof: it also
  *  turns for a stop that is not saved, and then this page says "not saved" */
-const LOOK = (NAME: string) => `Look at the first pill. If it is not ${
+const LOOK = (NAME: string) => `If the first pill is not ${
   NAME === "KILL" ? "KILL SET or KILLED" : "HALTED"}, or this page says 'not saved', press ${NAME} again.`;
 /** the same before any status was read: there is no pill to look at */
 const BLIND = (NAME: string) => `This page cannot show whether it holds. Press ${NAME} again, or ${RAILWAY}.`;
@@ -286,7 +286,7 @@ const BLIND = (NAME: string) => `This page cannot show whether it holds. Press $
 export const blindWords = (t: string) => ["KILL", "HALT"].reduce((x, n) => x.replace(LOOK(n), BLIND(n)), t);
 const unsure = (NAME: string, why: string) => `${NAME} NOT CONFIRMED: ${why}. ${LOOK(NAME)}`;
 
-const offlineWords = (what: string) => `${what} NOT SENT: the trading app is offline, so nothing was changed. An order already resting on Kalshi stays there. Press again when the app is back.`;
+const offlineWords = (what: string) => `${what} NOT SENT: the trading app is offline. Nothing was changed. An order already on Kalshi stays there. Press again when the app is back.`;
 
 /** what a failed halt lift says. Its own words: a lift that failed must not
  *  tell anyone to press until the page reads HALTED. */
@@ -304,17 +304,17 @@ export function describeHaltLift(status: number, body: unknown, recorded = false
   const b = obj(body) ?? {};
   const other = stopChanged("HALT", status, body, names);
   if (other) return other;
-  if (status === 404 && b.available === false) return { ok: false, text: "Lifting the halt is not on this backend yet." };
+  if (status === 404 && b.available === false) return { ok: false, text: "Halt lift not available yet." };
   if (status < 200 || status >= 300 || typeof b.lifted !== "boolean") return { ok: false, text: describeLiftFailure(status, body) };
   const newer = obj(b.operator_halt);
   if (newer) {
     return { ok: false, text: `${b.lifted ? "Lifted, but another" : "Another"} operator halt holds until ${when(newer.until)}. Lift again to end it.` };
   }
   return { ok: true, text: b.lifted
-    ? "Operator halt lifted. Buying is allowed again only where nothing else holds it (the kill, a loss halt, TRADING_KILL)."
-    : names ? "No operator HALT was in force here. A stop this page did not show is not lifted."
-    : recorded ? "No operator halt was in force here. The lift was saved, and ends any earlier halt another copy of the app still holds."
-      : "Nothing to lift — no operator halt was in force." };
+    ? "Operator halt lifted. Buying is allowed again unless a kill or a loss halt holds."
+    : names ? "No operator HALT was in force here. A stop not shown here is not lifted."
+    : recorded ? "No operator halt was in force here. The lift is saved and ends any earlier halt in another copy of the app."
+      : "Nothing to lift: no operator halt." };
 }
 
 /** WHAT IS STILL TRUE OF THE LAST ANSWER (2026-12-22). "KILL set — until
@@ -367,9 +367,9 @@ function unsavedNow(said: Said, stop: { action: Action; until: string }, d: Obj,
   // a kill that cannot be read is no proof either way
   if (killUnread(d) || typeof d.kill !== "boolean" || (stop.action === "kill" && stopInForce("kill", d, serverMs) === null)) return said;
   if (d.kill) {
-    return { ok: false, text: `Your ${NAME} press was not saved, but a kill is in force now (TRADING_KILL or another press). If you set TRADING_KILL, you are done.` };
+    return { ok: false, text: `Your ${NAME} press was not saved, but a kill is in force (TRADING_KILL or another press). If you set TRADING_KILL, you are done.` };
   }
-  return { ok: false, text: `${NAME} IS GONE: it was never saved and the app does not show it now. Press ${NAME} again, or ${RAILWAY}.` };
+  return { ok: false, text: `${NAME} IS GONE: it was never saved. Press ${NAME} again, or ${RAILWAY}.` };
 }
 /** is the operator's stop in force, by this status? null = it does not say.
  *  A kill the app has not read again yet (killRereads) is not over */
@@ -398,8 +398,8 @@ export function describeEmergency(action: Action, status: number, body: unknown)
     const set = !mine ? `${whenShort(until)}. Saved. ${action === "kill"
       ? "The trader's next tick cancels its resting orders and places nothing."
       : "The trader's next tick cancels its resting buys; no new buy goes out."}`
-      : b.source === "pending" ? `${whenShort(mine)}. Saved. An earlier, longer one (until ${whenShort(until)}) is not saved yet.`
-        : `${whenShort(until)}: an earlier, longer one holds. This press is saved until ${whenShort(mine)}.`;
+      : b.source === "pending" ? `${whenShort(mine)}. Saved. A longer one (until ${whenShort(until)}) is not saved yet.`
+        : `${whenShort(until)}: a longer one holds. This press is saved until ${whenShort(mine)}.`;
     return { ok: true, stop: { action, until }, text: `${NAME} set — until ${set}` };
   }
   if (status === 404 && b.available === false) {
@@ -560,9 +560,9 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
   const dur = memory.dur === "today" && today === null ? "day" : memory.dur;
   const minutes = dur === "hour" ? 60 : dur === "day" ? 1440 : today;
   const halt = operatorHalt(d, now);
-  const haltWhy = !halt.served || haltMissing ? "not on this backend yet" : null;
+  const haltWhy = !halt.served || haltMissing ? "not available yet" : null;
   const tokenWhy = token.trim() === "" ? "no operator token"
-    : cannotBeSent(token) ? `the operator token has a character that cannot be sent: clear the field and paste it again, or ${RAILWAY}` : null;
+    : cannotBeSent(token) ? `the operator token has a character that cannot be sent: clear it and paste again, or ${RAILWAY}` : null;
   const done = (o: Outcome & { missing?: boolean }, action: Action) => {
     if (o.missing && action === "halt") setHaltMissing(true);
     setSaid(o, action);
@@ -574,7 +574,7 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
   const length = dur === "hour" ? "1 h" : dur === "day" ? "24 h" : `${Math.floor((today ?? 0) / 60)} h ${(today ?? 0) % 60} m`;
   const opts: [Dur, string, boolean][] = [
     ["hour", "1 hour", true],
-    ["today", today === null ? "until end of today (day not sent)" : `until end of today (${Math.floor(today / 60)}h ${today % 60}m)`, today !== null],
+    ["today", today === null ? "end of today (day not sent)" : `end of today (${Math.floor(today / 60)}h ${today % 60}m)`, today !== null],
     ["day", "24 hours", true],
   ];
   const lengths = (
@@ -582,9 +582,9 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-low">
           Emergency
           <Info label="the emergency buttons" testid={`${idp}emergency-info`}>
-            <span id={`${idp}emergency-kill-what`} className="block"><b className="text-ink-hi">KILL — stop everything.</b> Cancels every resting agent order and places nothing until it ends or is lifted.</span>
-            <span id={`${idp}emergency-halt-what`} className="mt-1 block"><b className="text-ink-hi">HALT — stop buying, keep protecting.</b> No new buys, resting buys cancelled, positions held, protective sells continue (if the halt cannot be saved, protective sells are withdrawn too).</span>
-            <span className="mt-1 block">Press once to arm, again within 5 s to send. Neither can lift or override TRADING_KILL on Railway.</span>
+            <span id={`${idp}emergency-kill-what`} className="block"><b className="text-ink-hi">KILL — stop everything.</b> Cancels every resting trader order and places nothing until it ends or is lifted.</span>
+            <span id={`${idp}emergency-halt-what`} className="mt-1 block"><b className="text-ink-hi">HALT — stop buying, keep protecting.</b> No new buys, resting buys cancelled, positions held, protective sells continue (withdrawn too if the halt cannot be saved).</span>
+            <span className="mt-1 block">Press to arm, again within 5 s to send. Neither lifts TRADING_KILL on Railway.</span>
           </Info>
         </span>
         <fieldset className="flex flex-wrap items-center gap-1" aria-label="how long">

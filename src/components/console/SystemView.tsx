@@ -50,12 +50,12 @@ function Activity({ d }: { d: Obj }) {
         plain(`${byKind.reduce((n, [, k]) => n + k, 0).toLocaleString("en-US")} rows`),
         byReason[0] ? plain(`top: ${byReason[0][0]} · ${byReason[0][1]} ${byReason[0][2].toLocaleString("en-US")}`) : null)}
       meta={`${str(day?.day) ?? "(UTC)"}${str(day?.tz) ? ` · ${str(day?.tz)}` : ""}`}
-      info="Journal activity on the trading day. Hover a reason code for the backend's plain words.">
+      info="For the trading day. Hover a code for its meaning.">
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
-        <Metric size="md" label="agent orders" value={count(d.open_agent_orders)} sub="Open agent orders" />
-        <Metric size="md" label="manual orders" value={count(d.open_other_orders)} sub="Other (manual) open orders" />
-        <Metric size="md" label="placed" value={count(d.placed_today)} sub="Orders placed today" />
-        <Metric size="md" label="fills" value={count(d.fills_today)} sub="Fills today" />
+        <Metric size="md" label="agent orders" value={count(d.open_agent_orders)} sub="Open" />
+        <Metric size="md" label="manual orders" value={count(d.open_other_orders)} sub="Open" />
+        <Metric size="md" label="placed" value={count(d.placed_today)} sub="Today" />
+        <Metric size="md" label="fills" value={count(d.fills_today)} sub="Today" />
       </div>
       <div className="mt-3 grid gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div>
@@ -63,17 +63,17 @@ function Activity({ d }: { d: Obj }) {
           <SimpleTable testid="by-kind" head={["kind", "rows"]} right={[1]} sortId="sys-by-kind"
             values={byKind.map(([k, n]) => [k, n])}
             rows={byKind.map(([k, n]) => [<Code key="k" c={k} />, n.toLocaleString("en-US")])}
-            empty="no journal rows today" />
+            empty="none today" />
         </div>
         <div>
-          <SubHead info="Why it acted or skipped: kind · raw code · group. Hover a code for the backend's plain words.">By reason</SubHead>
+          <SubHead info="Kind · code · group. Hover a code for its meaning.">By reason</SubHead>
           <SimpleTable testid="by-reason" head={["kind · reason", "group", "rows"]} right={[2]} sortId="sys-by-reason"
             values={byReason.map(([k, r, n]) => [`${k} · ${r}`, k === "tick" ? "tick outcome" : GROUP_LABEL[reasonGroup(r)], n])}
             rows={byReason.map(([k, r, n]) => [
               <CodeW key="r" c={r} prefix={`${k} · `} />,
               <span key="g" className="text-[11.5px] text-ink-low">{k === "tick" ? "tick outcome" : GROUP_LABEL[reasonGroup(r)]}</span>,
               n.toLocaleString("en-US")])}
-            empty="no reasons recorded today" />
+            empty="none today" />
         </div>
       </div>
     </Panel>
@@ -86,10 +86,10 @@ function Activity({ d }: { d: Obj }) {
  *  journal_settlements). An unsettled market is valued at 0 by the halts:
  *  a win is never assumed. */
 const SETTLEMENT_WORDS: [string, string][] = [
-  ["settled", "settled — the account's settlement data gave one yes/no result"],
-  ["not_listed", "not listed yet — Kalshi has no settlement row for it; asked again later"],
-  ["unknown_result", "unclear result — not one clean yes/no; left unsettled"],
-  ["refused", "read refused — asked again later"],
+  ["settled", "settled with a yes/no result"],
+  ["not_listed", "not listed at Kalshi yet; asked again later"],
+  ["unknown_result", "unclear result; left unsettled"],
+  ["refused", "read refused; asked again later"],
 ];
 const SETTLEMENT_META = new Set(["outcome", "at", "due", "asked", "today",
   "label", "basis", "version", "window_ticks", "window_since", "passes",
@@ -115,7 +115,7 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
   const ufo = obj(uf);
   return (
     <Panel testid="ops-settlements" title="Settlement & fill reads" cid="settlements"
-      summary={!s ? [plain("not on this backend")] : line(
+      summary={!s ? [plain("not available")] : line(
         settlementPassFailed(d) ? warn("newest settlement check failed")
           : plain(`last read ${pass ? PASS_WORDS[text(pass.outcome)] ?? text(pass.outcome) : DASH}`),
         plain(`due ${count(pass?.due)}`),
@@ -124,9 +124,9 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
         (num(fr?.unreadable_today) ?? 0) > 0 ? warn(`${count(fr!.unreadable_today)} unreadable fills today`, "unreadable fills") : null,
         (num(fr?.legacy_words_disagreed) ?? 0) > 0 ? warn("legacy words disagree") : null,
       )}
-      info="Held markets that stopped trading are asked for their result; until one clean yes/no comes back the halts value them at 0 — a win is never assumed.">
+      info="Until a result comes back, the halts value a closed market at 0.">
       {!s ? (
-        <p data-testid="settlements-absent" className="text-[12px] text-ink-low">settlement-read outcomes are not on this backend</p>
+        <p data-testid="settlements-absent" className="text-[12px] text-ink-low">not available</p>
       ) : (
         <>
           {typeof s.error === "string" && (
@@ -136,9 +136,9 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
             <Metric size="md" label="last read" tone={settlementPassFailed(d) ? "text-warn" : undefined}
               value={pass ? PASS_WORDS[text(pass.outcome)] ?? text(pass.outcome) : DASH}
               sub={`As of ${when(pass?.at ?? s.at, true)}`} />
-            <Metric size="md" label="due" value={count(pass?.due)} sub={`due a read${windowed ? ` · ${count(s.due)} over the window` : ""}`} />
-            <Metric size="md" label="asked" value={count(pass?.asked)} sub={`asked on the last read${windowed ? ` · ${count(s.asked)} over the window` : ""}`} />
-            {"settled_rows_today" in s && <Metric size="md" label="settled today" value={count(s.settled_rows_today)} sub="settled rows today" />}
+            <Metric size="md" label="due" value={count(pass?.due)} sub={`to read${windowed ? ` · ${count(s.due)} over the window` : ""}`} />
+            <Metric size="md" label="asked" value={count(pass?.asked)} sub={`last read${windowed ? ` · ${count(s.asked)} over the window` : ""}`} />
+            {"settled_rows_today" in s && <Metric size="md" label="settled today" value={count(s.settled_rows_today)} sub="rows" />}
           </div>
           {windowed && (
             <p className="mt-1.5 text-[11.5px] text-ink-low">
@@ -150,12 +150,12 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
             <SubHead info={<>{SETTLEMENT_WORDS.map(([k, w]) => <span key={k} className="block">{w}</span>)}</>}>Outcomes</SubHead>
             <SimpleTable testid="settlement-outcomes" head={head} right={head.map((_, i) => i).slice(1)}
               rows={[...SETTLEMENT_WORDS.map(([k, w]) => [<span key="w" title={w}>{w.split(" — ")[0]}</span>, ...cells(k)]), ...extra.map((k) => [k, ...cells(k)])]}
-              empty="no outcomes recorded" />
+              empty="none recorded" />
           </div>
         </>
       )}
       <div className="mt-3">
-        <SubHead info="A fill whose venue fields could not be read takes its own order's side and price, and is counted here.">Fill reads</SubHead>
+        <SubHead info="An unreadable fill takes its order's side and price.">Fill reads</SubHead>
         <div data-testid="unreadable-fills" className="text-[12.5px] text-ink-hi">
           {fr ? (
             typeof fr.error === "string" ? (
@@ -167,24 +167,24 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
                   <span className="text-ink-low"> (of {count(fr.today)} fills today · {count(fr.total)} in all)</span>
                 </p>
                 {num(fr.legacy_words_disagreed) !== null && num(fr.legacy_words_disagreed)! > 0 && (
-                  <p className="text-warn">◆ {count(fr.legacy_words_disagreed)} fill rows carried legacy words that disagreed with the canonical fields</p>
+                  <p className="text-warn">◆ {count(fr.legacy_words_disagreed)} fill rows disagree with their legacy fields</p>
                 )}
                 <div className="mt-2 grid gap-x-8 md:grid-cols-2">
                   <SimpleTable testid="fill-terms" head={["terms basis", "fills"]} right={[1]} sortId="sys-fill-terms"
                     values={rowsOf(fr.by_terms_basis).map(([k, n]) => [k, n])}
                     rows={rowsOf(fr.by_terms_basis).map(([k, n]) => [<Code key="k" c={k} />, n.toLocaleString("en-US")])}
-                    empty="no fills recorded" />
+                    empty="none recorded" />
                   {obj(fr.by_direction_basis) && (
                     <SimpleTable head={["direction basis", "fills"]} right={[1]} sortId="sys-fill-direction"
                       values={rowsOf(fr.by_direction_basis).map(([k, n]) => [k, n])}
                       rows={rowsOf(fr.by_direction_basis).map(([k, n]) => [<Code key="k" c={k} />, n.toLocaleString("en-US")])}
-                      empty="no fills recorded" />
+                      empty="none recorded" />
                   )}
                 </div>
               </>
             )
           ) : uf === undefined ? (
-            <p className="text-ink-low">not on this backend</p>
+            <p className="text-ink-low">not available</p>
           ) : (
             <p className="tc-num">unreadable: {ufo ? `${count(ufo.today)} today · ${count(ufo.total)} in all` : count(uf)}</p>
           )}
@@ -199,7 +199,7 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
 function Catalogue({ d }: { d: Obj }) {
   const u = obj(d.universe);
   if (!u) {
-    return <Panel testid="ops-catalogue" title="Catalogue coverage" summary={[plain("no coverage block")]}><InfoNote>no coverage block on record</InfoNote></Panel>;
+    return <Panel testid="ops-catalogue" title="Catalogue coverage" summary={[plain("no coverage block")]}><InfoNote>no coverage on record</InfoNote></Panel>;
   }
   const cat = obj(u.catalogue) ?? {};
   const stages = [["known", u.known], ["in scope", u.in_scope], ["priced", u.priced], ["eligible", u.eligible]] as const;
@@ -212,7 +212,7 @@ function Catalogue({ d }: { d: Obj }) {
       {typeof u.error === "string" && <p className="mb-2 text-[12px] text-warn">◆ coverage read failed: {u.error}</p>}
       <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
-          <SubHead info="The backend's four stages.">Funnel</SubHead>
+          <SubHead>Funnel</SubHead>
           <ol className="space-y-1.5">
             {stages.map(([k, v]) => {
               const n = num(v);
@@ -240,7 +240,7 @@ function Catalogue({ d }: { d: Obj }) {
             <SimpleTable testid="refusals" head={["reason", "markets"]} right={[1]} sortId="sys-refusals"
               values={rowsOf(u.refusals_by_reason).map(([k, n]) => [k, n])}
               rows={rowsOf(u.refusals_by_reason).map(([k, n]) => [<CodeW key="k" c={k} />, n.toLocaleString("en-US")])}
-              empty="no refusals recorded" />
+              empty="none recorded" />
           </div>
           <div>
             <SubHead>Unmapped / unpriced</SubHead>
@@ -282,7 +282,7 @@ function Clocks({ d, now, candidates }: { d: Obj; now: number; candidates: Candi
   return (
     <Panel testid="ops-clocks" title="Data freshness" cid="clocks"
       summary={line(plain(`status ${agoIso(d.generated_at, now) ?? DASH} ago`), plain(`tick ${agoIso(obj(d.last_tick)?.at, now) ?? DASH} ago`),
-        plain(`account ${agoIso(d.account_read_at, now) ?? DASH} ago`), over ? warn("tick row over the journal cap") : null)} info="Each block carries the clock of the tick row it came from.">
+        plain(`account ${agoIso(d.account_read_at, now) ?? DASH} ago`), over ? warn("tick row over the journal cap") : null)} >
       <dl>
         {rows.map(([k, v, sub]) => (
           <KV key={k} k={k}>
@@ -388,19 +388,19 @@ export function VarHealth() {
         : line(plain(`budget ${count(calls)} / ${count(cap)}`), plain(`cache ${count(hits)} hit · ${count(misses)} miss`),
           problem ? warn("budget setting not readable") : spent ? warn("budget used up") : null, (errN ?? 0) > 0 ? warn(`${count(errN)} errors today`, "var errors") : plain("no errors"))}
       meta={on && str(budget?.day) ? `${str(budget?.day)} (UTC) · this instance` : undefined}
-      info="Trivela VAR's own counters, from /api/analyst/status: LLM calls against the daily cap, the 6 h preview cache, and failed reads. In memory on the answering instance, so a cold start reads zero.">
-      {r.s === "loading" ? <InfoNote>reading /api/analyst/status…</InfoNote>
+      info="Counters of one server instance; a restart resets them to zero.">
+      {r.s === "loading" ? <InfoNote>reading…</InfoNote>
         : r.s === "failed" ? <InfoNote testid="var-health-failed" tone="warn">◆ status read failed: {r.why}</InfoNote>
-        : !on ? <InfoNote testid="var-health-off">VAR is switched off (ANALYST_ENABLED is not &quot;true&quot;), so there is nothing to count.</InfoNote>
+        : !on ? <InfoNote testid="var-health-off">VAR is off (ANALYST_ENABLED is not &quot;true&quot;).</InfoNote>
         : (
           <>
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
               <Metric size="md" testid="var-budget" label="budget used" tone={spent ? "text-warn" : "text-ink-hi"}
-                value={`${count(calls)} / ${count(cap)}`} sub={`LLM calls today against LLM_DAILY_CALLS${usd !== null && usdCap !== null ? ` · $${usd.toFixed(4)} of $${usdCap.toFixed(2)}` : ""}`} />
+                value={`${count(calls)} / ${count(cap)}`} sub={`LLM calls today${usd !== null && usdCap !== null ? ` · $${usd.toFixed(4)} of $${usdCap.toFixed(2)}` : ""}`} />
               <Metric size="md" testid="var-cache-hits" label="cache hits" value={count(hits)}
-                sub={`previews served from the cache${asked ? ` · ${Math.round(((hits ?? 0) / asked) * 100)}% of ${asked.toLocaleString("en-US")} reads` : ""}`} />
+                sub={`previews${asked ? ` · ${Math.round(((hits ?? 0) / asked) * 100)}% of ${asked.toLocaleString("en-US")} reads` : ""}`} />
               <Metric size="md" testid="var-cache-misses" label="cache misses" value={count(misses)}
-                sub={`previews that needed an LLM read · ${count(cache?.size)} cached now`} />
+                sub={`${count(cache?.size)} cached now`} />
               <Metric size="md" testid="var-errors" label="errors today" tone={(errN ?? 0) > 0 ? "text-warn" : "text-ink-hi"}
                 value={count(errN)} sub={`load ${count(errors?.load)} · preview ${count(errors?.preview)} · ask ${count(errors?.ask)}`} />
             </div>

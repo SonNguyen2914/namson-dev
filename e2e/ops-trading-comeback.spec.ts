@@ -51,7 +51,7 @@ test.use({ viewport: { width: 375, height: 740 } });
 
 test.describe("on is not trading", () => {
   for (const [outcome, pill, words] of [
-    ["fill_gap_open", "CATCHING UP", "reading the fills made while the app was off"],
+    ["fill_gap_open", "CATCHING UP", "reading fills made while the app was off"],
     ["pnl_unreadable", "CATCHING UP", "the trader's own P&L is not complete"],
     ["reconcile_failed", "KALSHI NOT READ", "the Kalshi account could not be read"],
     ["journal_unwritable", "CAN'T SAVE", "cannot write to its database"],
@@ -77,7 +77,7 @@ test.describe("on is not trading", () => {
   for (const outcome of ["fill_gap_open", "pnl_unreadable", "halted"]) {
     test(`${outcome}: the page says not to start the drawdown fresh`, async ({ page }) => {
       await open(page, () => ({ body: st({ last_tick: tick(-0.1, outcome), drawdown: { used: "26.10", limit: "25" } }) }));
-      await expect(page.getByTestId("tick-hold")).toContainText("don't start the drawdown fresh");
+      await expect(page.getByTestId("tick-hold")).toContainText("don't reset the drawdown");
     });
   }
 
@@ -212,13 +212,13 @@ test.describe("the app away, and back", () => {
     ["the app offline (503 backend_unreachable)", OFFLINE, "ops-error", "The trading app is offline"],
     ["too slow (504)", { status: 504, body: { error: "backend_timeout" } }, "ops-error", "The trading app is not answering"],
     ["never reached (502)", { status: 502, body: { error: "proxy_unreachable", detail: "never reached" } }, "ops-error", "The trading app is not answering"],
-    ["no database (503)", { status: 503, body: { detail: "the trading agent lives on the live plane" } }, "ops-not-ready", "usually its database is not connected"],
+    ["no database (503)", { status: 503, body: { detail: "the trading agent lives on the live plane" } }, "ops-not-ready", "usually its database"],
     ["no signal", { abort: true }, "ops-error", "Nothing answered"],
   ] as [string, Answer, string, string][]) {
     test(`first look, ${what}: said in words, with no need to reload`, async ({ page }) => {
       await open(page, () => answer);
       await expect(page.getByTestId(id)).toContainText(words);
-      await expect(page.getByTestId(id)).toContainText("no need to reload or type the token again");
+      await expect(page.getByTestId(id)).toContainText("no need to reload");
       await expect(page.getByTestId("ops-state")).not.toContainText("reading");
       await expect(page.getByTestId("ops-error").or(page.getByTestId("ops-not-ready"))).not.toContainText("HTTP 0");
     });
@@ -321,14 +321,14 @@ test.describe("the app away, and back", () => {
     await expect(page.getByTestId("emergency-result")).not.toContainText("HALTED");
     await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
     await page.getByTestId("kill-lift-confirm").click();
-    await expect(page.getByTestId("kill-lift-result")).toContainText("not sent — the trading app is offline");
+    await expect(page.getByTestId("kill-lift-result")).toContainText("not sent, the trading app is offline");
     await page.evaluate(() => { window.location.hash = "#portfolio"; });
     await page.getByTestId("book-positions").getByRole("button", { name: /hand/i }).first().click();
     await page.getByTestId("book-confirm").click();
-    await expect(page.getByTestId("book-outcome")).toContainText("not sent — the trading app is offline");
+    await expect(page.getByTestId("book-outcome")).toContainText("not sent, the trading app is offline");
     await page.evaluate(() => { window.location.hash = "#model"; });
     await page.getByTestId("careful-comp").first().click();
-    await expect(page.getByTestId("careful-said")).toContainText("was not sent: the trading app is offline");
+    await expect(page.getByTestId("careful-said")).toContainText("not sent: the trading app is offline");
   });
 
   test("it goes away while open: after 45 s the rail no longer says LIVE", async ({ page }) => {

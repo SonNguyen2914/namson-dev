@@ -138,7 +138,7 @@ test.describe("KILL and HALT", () => {
     await open(page, () => qaStatusWithCareful());
     let menu = await controls(page);
     await expect(menu.getByTestId("menu-emergency-halt")).toBeDisabled();
-    await expect(menu.getByTestId("menu-emergency-halt-note")).toHaveText("◆ HALT not on this backend yet");
+    await expect(menu.getByTestId("menu-emergency-halt-note")).toHaveText("◆ HALT not available yet");
     await expect(menu.getByTestId("menu-emergency-kill")).toBeEnabled();
 
     // a status that names it, and a 404 on the press: an app that is off
@@ -198,7 +198,7 @@ test.describe("KILL and HALT", () => {
     // a second copy of the same buttons, one shared memory
     await expect(page.getByTestId("rail-controls")).toBeVisible();
     // both say they cannot override TRADING_KILL, and nothing says resume
-    await expect(safety.getByTestId("emergency-info")).toContainText("Neither can lift or override TRADING_KILL");
+    await expect(safety.getByTestId("emergency-info")).toContainText("Neither lifts TRADING_KILL");
     await expect(page.getByTestId("ops-console")).not.toContainText(/\bresume\b/i);
     // other views: the rail carries the controls
     await view(page, "#trades");

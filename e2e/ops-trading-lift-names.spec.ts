@@ -128,7 +128,7 @@ test("words, and what is sent", () => {
   for (const [NAME, o] of [["KILL", describeLift(409, CHANGED("kill"), true, [id(1)])], ["HALT", describeHaltLift(409, CHANGED("halt"), true, [id(1)])]] as const) {
     expect(o).toMatchObject({ ok: false, mayHaveLifted: false });
     expect(o.text).toMatch(new RegExp(`^Nothing was lifted\\. Another ${NAME} is in force until .* PT that this page had not shown\\. `
-      + "Look at it, then press Lift again if you still want to\\.$"));
+      + "Check it, then press Lift again\\.$"));
     expect(o.text.length).toBeLessThanOrEqual(170);
   }
   // the status named none, or its list could not be read
@@ -138,9 +138,9 @@ test("words, and what is sent", () => {
     expect(o.text.length).toBeLessThanOrEqual(170);
   }
   expect(describeLift(200, { lifted: false, kill_until: null, env_kill: false }, true, []).text)
-    .toBe("No operator KILL was in force here. A stop this page did not show is not lifted.");
+    .toBe("No operator KILL was in force here. A stop not shown here is not lifted.");
   expect(describeHaltLift(200, { lifted: false, operator_halt: null }, true, []).text)
-    .toBe("No operator HALT was in force here. A stop this page did not show is not lifted.");
+    .toBe("No operator HALT was in force here. A stop not shown here is not lifted.");
 });
 
 test.describe("on a phone", () => {
@@ -196,7 +196,7 @@ test.describe("on a phone", () => {
       expect(seen.sent).toEqual([]);
       await ask(page, kind);
       // in the panel he pressed it in; the menu holds a hidden copy
-      await expect(page.getByTestId("ops-safety").getByText(new RegExp(`Lift all 2 operator ${NAME}s\\? The longest holds until .* PT\\.`))).toBeVisible();
+      await expect(page.getByTestId("ops-safety").getByText(new RegExp(`Lift all 2 operator ${NAME}s\\? The longest: until .* PT\\.`))).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
       await page.getByTestId(`${kind}-lift-confirm`).click();
       await expect.poll(() => seen.sent).toEqual([{ kind, body: JSON.stringify({ stop_ids: [id(1), id(2)] }) }]);
@@ -221,12 +221,12 @@ test.describe("on a phone", () => {
       const seen = await open(page, () => d, () => [200, { ok: true, lifted: false, kill_until: null, env_kill: false, operator_halt: null }]);
       await ask(page, kind);
       await page.getByTestId(`${kind}-lift-confirm`).click();
-      await expect(result(page, kind)).toContainText("The lift was saved");
+      await expect(result(page, kind)).toContainText("The lift is saved");
       d = st([]);
       await readAgain(page, 2);
       await ask(page, kind);
       await page.getByTestId(`${kind}-lift-confirm`).click();
-      await expect(result(page, kind)).toContainText("A stop this page did not show is not lifted");
+      await expect(result(page, kind)).toContainText("A stop not shown here is not lifted");
       expect(seen.sent.map((s) => s.body)).toEqual([null, '{"stop_ids":[]}']);
     });
   }
@@ -267,10 +267,10 @@ test.describe("on a phone", () => {
     await open(page, () => d, () => [200, {}]);
     await ask(page, "kill");
     await expect(page.getByTestId("kill-lift")).toContainText("Lift all 2 operator KILLs?");
-    await expect(page.getByTestId("kill-lift")).not.toContainText("The longest holds until");
+    await expect(page.getByTestId("kill-lift")).not.toContainText("The longest: until");
     await expect(page.getByTestId("emergency-kill-count")).toHaveText("■ 2 KILLS ACTIVE");
     d = st([id(1), id(2)]);
     await readAgain(page, 2);
-    await expect(page.getByTestId("kill-lift")).toContainText("The longest holds until");
+    await expect(page.getByTestId("kill-lift")).toContainText("The longest: until");
   });
 });

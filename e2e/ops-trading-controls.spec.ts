@@ -125,7 +125,7 @@ test.describe("the stops do not wait for the status (H6)", () => {
     // its Controls menu is open by itself: a calm pill must not be all he sees
     await expect(page.getByTestId("menu-emergency-result")).toBeVisible();
     await expect(page.getByTestId("menu-emergency-result")).toContainText("KILL NOT CONFIRMED");
-    await expect(page.getByTestId("menu-emergency-result")).toContainText("Look at the first pill");
+    await expect(page.getByTestId("menu-emergency-result")).toContainText("If the first pill is not");
     // clearing the token clears it
     status = { status: 403, body: { detail: "operator credentials required" } };
     await page.locator("#watch-token").fill("");
@@ -231,10 +231,10 @@ test("no send waits for ever: lifts, a hand-over and a switch give up after 20 s
   await view(page, "#portfolio");
   await page.getByTestId("hand-over").first().click();
   await page.getByTestId("book-confirm").click();
-  await expect(page.getByTestId("book-outcome")).toContainText("no answer came back");
+  await expect(page.getByTestId("book-outcome")).toContainText("no answer");
   await view(page, "#model");
   await page.getByTestId("careful-comp").first().click();
-  await expect(page.getByTestId("careful-said")).toContainText("may or may not have changed");
+  await expect(page.getByTestId("careful-said")).toContainText("may have changed");
   await expect(page.getByTestId("careful-comp").first()).toBeEnabled();
   expect(await page.evaluate(() => (window as unknown as { asked: number[] }).asked)).toEqual([SEND_MS, SEND_MS, SEND_MS, SEND_MS]);
   expect(SEND_MS).toBe(20_000);
@@ -262,7 +262,7 @@ test.describe("the joined page in an emergency", () => {
       expect(blind).toEqual({ ok: false, text: `${NAME} NOT CONFIRMED: no answer in time. This page cannot show whether it holds. Press ${NAME} again, or set TRADING_KILL = true on Railway.` });
       expect(blind.text.length).toBeLessThanOrEqual(165);
       // once a status was read there is a pill
-      expect(answerNow(said, st(), 2_000, 3_000)!.text).toContain("Look at the first pill");
+      expect(answerNow(said, st(), 2_000, 3_000)!.text).toContain("If the first pill is not");
     }
     const now = Date.now();
     const day = (ms: number) => ({ trading_day: { ends_at: new Date(now + ms).toISOString() } });
@@ -295,7 +295,7 @@ test.describe("the joined page in an emergency", () => {
     await expect(kill).toHaveText(/^Confirm KILL/);
     await expect(page.getByTestId("ops-console")).toHaveCount(0);
     // and it no longer says that the status could not be read
-    await expect(page.getByTestId("stops-only")).toContainText("The status is read again");
+    await expect(page.getByTestId("stops-only")).toContainText("The status is back");
     await expect(page.getByTestId("stops-only")).not.toContainText("could not be read");
     await kill.click();
     await expect.poll(() => sent.length).toBe(1);
@@ -592,13 +592,13 @@ test.describe("the answer finds him", () => {
     await page.route("**/api/ops/trading-status", (r) => r.fulfill(json({ body: st() })));
     const sent = await capture(page, "trading-kill", () => ({ status: 504, body: {} }));
     await readAgain(page, 2);
-    await expect(page.getByTestId("stops-only")).toContainText("The console could not be drawn");
+    await expect(page.getByTestId("stops-only")).toContainText("The console failed to load");
     await kill(page).click();
     await kill(page).click();
     await expect.poll(() => sent.length).toBe(1);
     await expect(page.getByTestId("emergency-result")).toContainText("This page cannot show whether it holds");
     // tried again by itself once; after that only by his own press
-    await expect(page.getByTestId("stops-only")).toContainText("could not be drawn twice");
+    await expect(page.getByTestId("stops-only")).toContainText("The console failed twice");
     await page.evaluate(() => { (window as unknown as { breakIt: boolean }).breakIt = false; });
     await readAgain(page, 3);
     await page.waitForTimeout(1_500);
@@ -677,7 +677,7 @@ test.describe("the answer finds him", () => {
     await page.getByTestId("rail-controls").locator("summary").click();
     await kill(page, "menu-").click();
     await kill(page, "menu-").click();
-    await expect(page.getByTestId("stop-spoken")).toContainText("Look at the first pill");
+    await expect(page.getByTestId("stop-spoken")).toContainText("If the first pill is not");
     status = { status: 403, body: { detail: "operator credentials required" } };
     await readAgain(page, 2);
     await expect(page.getByTestId("ops-refused")).toBeVisible();

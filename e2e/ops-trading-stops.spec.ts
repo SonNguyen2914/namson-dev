@@ -38,13 +38,13 @@ const notSaved = (kind: "kill" | "halt", pending = true): Obj => ({ ok: false, e
 const liftUnsure = (kind: "kill" | "halt"): Obj => ({ ok: false, error: "not_confirmed", kind: `${kind}_lift`,
   detail: "the database did not confirm this lift: …" });
 
-const NOT_SAVED = "Not saved yet. A restart of the app loses it.";
-const WITHDRAWN = "Until it is saved, all trader orders are withdrawn, protective sells too.";
+const NOT_SAVED = "Not saved yet. A restart loses it.";
+const WITHDRAWN = "Until saved, all trader orders are withdrawn, protective sells too.";
 const RAILWAY = "set TRADING_KILL = true on Railway";
 const UNSURE = "Lift not confirmed. The trader may be running again. To keep it stopped, press KILL. "
-  + "To lift it, look at the first pill: if it still shows the stop, press Lift again.";
-const shorter = (NAME: string) => `This shorter ${NAME} is not saved, but a longer one is saved and holds. Nothing more to do.${NAME === "HALT" ? ` ${WITHDRAWN}` : ""}`;
-const lookFirst = (NAME: string) => `Look at the first pill. If it is not ${NAME === "KILL" ? "KILL SET or KILLED" : "HALTED"}, or this page says 'not saved', press ${NAME} again.`;
+  + "To lift it: if the first pill still shows the stop, press Lift again.";
+const shorter = (NAME: string) => `This shorter ${NAME} is not saved, but a longer saved one holds. Nothing more to do.${NAME === "HALT" ? ` ${WITHDRAWN}` : ""}`;
+const lookFirst = (NAME: string) => `If the first pill is not ${NAME === "KILL" ? "KILL SET or KILLED" : "HALTED"}, or this page says 'not saved', press ${NAME} again.`;
 
 const rail = (d: Obj) => Object.fromEntries(railItems(d, Date.now()).map((i) => [i.key, i]));
 const alarm = (d: Obj, id: string) => attention({ now: Date.now(), status: d, statusAgeMs: 0, statusRead: { kind: "ok" },
@@ -152,9 +152,9 @@ test.describe("what a press of KILL or HALT answers", () => {
     }
     const longer = describeEmergency("halt", 200, { ok: true, until: at(300), this_until: at(60) });
     expect(longer.ok).toBe(true);
-    expect(longer.text).toMatch(/^HALT set — until .* PT: an earlier, longer one holds\. This press is saved until .* PT\.$/);
+    expect(longer.text).toMatch(/^HALT set — until .* PT: a longer one holds\. This press is saved until .* PT\.$/);
     expect(describeEmergency("kill", 200, { ok: true, until: at(300), this_until: at(60), source: "pending" }).text)
-      .toMatch(/^KILL set — until .* PT\. Saved\. An earlier, longer one \(until .* PT\) is not saved yet\.$/);
+      .toMatch(/^KILL set — until .* PT\. Saved\. A longer one \(until .* PT\) is not saved yet\.$/);
   });
 
   test("the answer to an unsaved stop follows the newest status", () => {
@@ -173,9 +173,9 @@ test.describe("what a press of KILL or HALT answers", () => {
       expect(answerNow(said, st({ ...long, pending_stops: { ...NONE, [kind]: wait(60) } }), 2_000, now), "a longer one is saved")
         .toMatchObject({ ok: true, text: shorter(NAME) });
       expect(answerNow(said, st(), 2_000, now), "a restart lost it").toMatchObject({ ok: false,
-        text: `${NAME} IS GONE: it was never saved and the app does not show it now. Press ${NAME} again, or ${RAILWAY}.` });
+        text: `${NAME} IS GONE: it was never saved. Press ${NAME} again, or ${RAILWAY}.` });
       expect(answerNow(said, st({ kill: true, kill_until: at(5) }), 2_000, now), "TRADING_KILL and a redeploy").toMatchObject({ ok: false,
-        text: `Your ${NAME} press was not saved, but a kill is in force now (TRADING_KILL or another press). If you set TRADING_KILL, you are done.` });
+        text: `Your ${NAME} press was not saved, but a kill is in force (TRADING_KILL or another press). If you set TRADING_KILL, you are done.` });
       expect(answerNow(said, st({ kill: true, kill_until: null, kill_unreadable: true }), 2_000, now), "an unread kill proves nothing").toBe(said);
       expect(answerNow({ ...said, seen: true }, st(), 2_000, now)!.text, "saved once, then over").toContain(`${NAME} HAS ENDED EARLY`);
       expect(answerNow(said, st(), 2_000, now + 61 * 60_000), "past its end").toBeNull();
@@ -192,17 +192,17 @@ test.describe("what a lift answers", () => {
       .toMatch(/^Another operator kill is still in force until/);
     const env = describeLift(200, { ok: true, lifted: true, kill_until: at(5), env_kill: true }, true);
     expect(env.ok).toBe(false);
-    expect(env.text).toMatch(/^Operator kill lifted, but a kill is still in force until .* PT: TRADING_KILL on Railway\. Only unsetting it there ends it, within 5 minutes\.$/);
+    expect(env.text).toMatch(/^Operator kill lifted, but a kill is still in force until .* PT: TRADING_KILL on Railway\. Unset it there; it ends within 5 minutes\.$/);
   });
 
   test("nothing to lift here: saved all the same, and claimed only of a backend that does it", () => {
     const k = { ok: true, lifted: false, kill_until: null, env_kill: false };
     const h = { ok: true, lifted: false, operator_halt: null, automatic_halt: null, kill: false };
-    expect(describeLift(200, k, true)).toEqual({ ok: true, text: "No operator kill was in force here. The lift was saved, and ends any earlier kill another copy of the app still holds." });
-    expect(describeHaltLift(200, h, true)).toEqual({ ok: true, text: "No operator halt was in force here. The lift was saved, and ends any earlier halt another copy of the app still holds." });
+    expect(describeLift(200, k, true)).toEqual({ ok: true, text: "No operator kill was in force here. The lift is saved and ends any earlier kill in another copy of the app." });
+    expect(describeHaltLift(200, h, true)).toEqual({ ok: true, text: "No operator halt was in force here. The lift is saved and ends any earlier halt in another copy of the app." });
     // the backend before writes nothing then
-    expect(describeLift(200, k).text).toBe("Nothing to lift — no operator kill was in force.");
-    expect(describeHaltLift(200, h).text).toBe("Nothing to lift — no operator halt was in force.");
+    expect(describeLift(200, k).text).toBe("Nothing to lift: no operator kill.");
+    expect(describeHaltLift(200, h).text).toBe("Nothing to lift: no operator halt.");
   });
 
   test("another halt outlives the lift", () => {
@@ -412,7 +412,7 @@ test.describe("on a phone", () => {
     await expect(page.getByTestId("emergency-result")).toHaveText(UNSURE);
     code = 200;
     await lift();
-    await expect(page.getByTestId("kill-lift-result")).toContainText("The lift was saved, and ends any earlier kill");
-    await expect(page.getByTestId("emergency-result")).toContainText("The lift was saved, and ends any earlier halt");
+    await expect(page.getByTestId("kill-lift-result")).toContainText("The lift is saved and ends any earlier kill");
+    await expect(page.getByTestId("emergency-result")).toContainText("The lift is saved and ends any earlier halt");
   });
 });

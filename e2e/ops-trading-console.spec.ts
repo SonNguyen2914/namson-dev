@@ -22,7 +22,7 @@ import { view } from "./operator-console";
 //     sessionStorage or a cookie, and a reload forgets it;
 //   - a 200 renders every section the payload carries, and a payload
 //     without a block (learning, before trading-v2) skips that section;
-//   - a 403 reads "token rejected", a 503 "trading plane not ready" —
+//   - a 403 reads "token rejected", a 503 "trading not ready" —
 //     the 503 case is the REAL proxy against the hermetic stand-in, so it
 //     also proves the route reaches the fixed backend path.
 //
@@ -254,10 +254,10 @@ test.describe("the operator trading console", () => {
       await page.locator("#watch-token").fill(TOKEN);
       await expect(page.getByTestId("ops-money")).toBeVisible();
       await view(page, "#model");
-      await expect(page.getByText("learning is not on this backend")).toBeVisible();
+      await expect(page.getByTestId("ops-view").getByText("not available", { exact: true }).first()).toBeVisible();
       await expect(page.getByTestId("ops-learning")).toHaveCount(0);
       await expect(page.getByTestId("ops-strip"))
-        .toContainText("not on this backend");
+        .toContainText("not available");
     });
 
   test("the halt meters fill on a loss and stay empty on a gain",
@@ -352,7 +352,7 @@ test.describe("the operator trading console", () => {
       await page.goto("/ops/trading");
       await page.locator("#watch-token").fill(TOKEN);
       await expect(page.getByTestId("ops-not-ready"))
-        .toContainText("trading plane not ready");
+        .toContainText("trading not ready");
       const log = await (await request.get(`${STANDIN_URL}/__standin/log`))
         .json() as { requests: { at: string; method: string; url: string }[] };
       // only the STATUS path is counted off the shared stand-in: other

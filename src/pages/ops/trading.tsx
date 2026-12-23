@@ -83,7 +83,7 @@ function useTouched(on: boolean): boolean {
  *  WHERE it is, never what it is. */
 function badCharacter(v: string): string | null {
   const i = [...v].findIndex((c) => !/^[\x20-\x7e]$/.test(c));
-  return i < 0 ? null : `character ${i + 1} cannot be sent (often a curly quote or a hidden space from a copy). Clear the field and paste it again.`;
+  return i < 0 ? null : `character ${i + 1} cannot be sent (often a curly quote or hidden space). Clear the field and paste again.`;
 }
 
 export default function TradingConsole() {
@@ -205,7 +205,7 @@ export default function TradingConsole() {
           className="h-7 w-44 max-w-full rounded-md border border-tc-line-strong bg-tc-raised px-2 font-mono text-[16px] text-ink-hi sm:text-[12px] outline-none transition-colors hover:border-ink-faint focus-visible:ring-2 focus-visible:ring-accent" />
       </label>
       <label htmlFor="trading-secret" className="flex items-center gap-2"
-        title="TRADING_OPERATOR_SECRET — sent only with hand-over, competition on, and lifting a kill or halt; held in this tab only">
+        title="TRADING_OPERATOR_SECRET. Needed for hand-over, competition on, and lifting a kill or halt. Kept in this tab only.">
         <span className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-ink-low">
           trading secret
         </span>
@@ -218,7 +218,7 @@ export default function TradingConsole() {
           className="h-7 w-36 max-w-full rounded-md border border-tc-line-strong bg-tc-raised px-2 font-mono text-[16px] text-ink-hi sm:text-[12px] outline-none transition-colors hover:border-ink-faint focus-visible:ring-2 focus-visible:ring-accent" />
       </label>
       <span data-testid="ops-state" data-stale={stale || undefined}
-        title={armed === "" ? "held in this tab only — a reload forgets it" : undefined}
+        title={armed === "" ? "this tab only; a reload forgets it" : undefined}
         className={`tc-num text-[11.5px] ${stale ? "text-warn" : "text-ink-low"}`}>
         {armed === "" ? "this tab only"
           : read.kind === "idle" && !last ? "reading…"
@@ -243,7 +243,7 @@ export default function TradingConsole() {
         <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-ink-hi">Trading console</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-ink-low">
           Operator only
-          <span title="What the trading agent is doing, from its own journal, and every open position and order on the account. No edge is claimed."
+          <span title="What the trader is doing. No edge is claimed."
             className="rounded-[4px] border border-warn/30 px-1.5 py-[1px] text-[10.5px] font-medium uppercase tracking-[0.08em] text-warn/90">
             experimental · unproven · not advice
           </span>
@@ -270,9 +270,9 @@ export default function TradingConsole() {
           {read.kind === "refused" && (
             <div data-testid="ops-refused" role="alert"
               className="mt-3 rounded-md border border-neg/40 bg-neg/[0.06] px-3 py-2 text-[12.5px] text-neg">
-              token rejected — the backend refused it ({read.detail})
+              token rejected ({read.detail})
               <span className="mt-1 block text-ink-mid">
-                KILL and HALT need a token the app accepts. To stop the trader without one, set TRADING_KILL = true on Railway.
+                KILL and HALT need an accepted token. Without one, set TRADING_KILL = true on Railway.
               </span>
               <button type="button" data-testid="ops-try-again" onClick={() => { status.clear(); status.bump(); }}
                 className="mt-2 block min-h-11 min-w-11 touch-manipulation rounded-md border border-tc-line-strong px-3 text-[12.5px] text-ink-hi outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
@@ -283,7 +283,7 @@ export default function TradingConsole() {
           {read.kind === "not_ready" && (
             <p data-testid="ops-not-ready" role="alert"
               className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-              trading plane not ready — {read.detail}
+              trading not ready — {read.detail}
               <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
             </p>
           )}
@@ -327,15 +327,15 @@ export default function TradingConsole() {
         // IF THE CONSOLE CANNOT BE DRAWN, THE STOPS STILL ARE (2026-12-22)
         <ErrorBoundary resetKey={drawKey} onCatch={() => setCrashes((n) => n + 1)}
           fallback={() => (crashes < 2
-            ? gate("The console could not be drawn. This says nothing about the trader. It is tried again with the next status.")
-            : gate("The console could not be drawn twice. This says nothing about the trader.", true))}>
+            ? gate("The console failed to load; it retries at the next status. This says nothing about the trader.")
+            : gate("The console failed twice. This says nothing about the trader.", true))}>
           <ConsoleApp d={shown.data} statusAt={shown.at} statusRead={read}
             statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
             tokenField={tokenField} emergency={emergency} touched={touched} />
         </ErrorBoundary>
       ) : gate(!stopsOnly ? null
-        : last ? "The status is read again: the console opens when your press is done."
-          : "The status could not be read, so this page cannot say what the trader is doing.")}
+        : last ? "The status is back: the console opens when your press is done."
+          : "The status could not be read: not known what the trader is doing.")}
     </div>
   );
 }

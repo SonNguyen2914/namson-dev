@@ -124,7 +124,7 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
       });
       if (r.ok) {
         setLocal((m) => ({ ...m, [comp]: on }));
-        setSaid(`${compLabel(comp)} ${on ? "back on" : "paper only"} — the next tick reads it`);
+        setSaid(`${compLabel(comp)} ${on ? "back on" : "paper only"} from the next tick`);
       } else {
         let body: unknown = null;
         try { body = await r.json(); } catch {
@@ -132,12 +132,12 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
              e2e/missing-is-not-zero.spec.ts with its closes_when. */
         }
         setSaid(secondFactorRefusal(r.status, body, secret.trim() !== "")
-          ?? (saysBackendOffline(r.status, body) ? "the switch was not sent: the trading app is offline"
-            : `the switch was refused (HTTP ${r.status})`));
+          ?? (saysBackendOffline(r.status, body) ? "switch not sent: the trading app is offline"
+            : `switch refused (HTTP ${r.status})`));
       }
     } catch {
       // no answer is not "not sent": it may have gone through
-      setSaid("no answer came back: the switch may or may not have changed; the next status read (within 15 s) shows which");
+      setSaid("no answer: the switch may have changed; the next status (within 15 s) shows it");
       // and what the button draws is that read, not an earlier press
       setLocal((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== comp)));
     } finally {
@@ -181,15 +181,14 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
   return (
     <Panel testid="ops-careful" title="Careful strategy" cid="careful" summary={summary}
       meta={c && typeof c.error !== "string" ? (
-        <span data-testid="careful-sizing-mode" title="Bet sizing (§42): shadow records the size Kelly would give; real orders keep their tiers">
+        <span data-testid="careful-sizing-mode" title="Bet sizing: shadow only records the Kelly size">
           {sizingWords ?? `Sizing: ${NOT_SERVED}`}</span>) : undefined}
-      info={<>Real money only on match winner, directly priced totals and
-        both-teams-to-score; everything else is paper. A bet needs the bookmakers AND our model to clear the bar.</>}>
+      info={<>Real money only on match winner, directly priced totals and both teams to score. Both the bookmakers and our model must clear the bar.</>}>
       <div>
         {!c ? (
           <p data-testid="careful-absent" className="text-[12px] text-ink-low">careful strategy: {NOT_SERVED}</p>
         ) : typeof c.error === "string" ? (
-          <p data-testid="careful-absent" className="text-[12px] text-warn">◆ careful strategy: the block failed on the backend ({c.error})</p>
+          <p data-testid="careful-absent" className="text-[12px] text-warn">◆ careful strategy failed ({c.error})</p>
         ) : (
           <>
             <div data-testid="careful-tick" className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
@@ -201,10 +200,10 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
               <Cell k="data errors" v={tick ? `${(num(tick.data_errors) ?? 0) > 0 ? "◆ " : ""}${num(tick.data_errors) ?? "—"}` : NOT_SERVED}
                 tone={(num(tick?.data_errors) ?? 0) > 0 ? "text-warn" : "text-ink-hi"}
                 inline={split ?? undefined}
-                sub="Edges above the ceiling: probable data errors, never bet." />
+                sub="Probable data errors, never bet." />
             </div>
 
-            <h3 className={H3}>competitions <Info label="the competition switches">Off = paper only, for the careful strategy alone.</Info></h3>
+            <h3 className={H3}>competitions <Info label="the competition switches">Off = paper only. Careful strategy only.</Info></h3>
             {c.enabled !== true && (
               <p data-testid="careful-archived" className="mb-2 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] leading-snug text-warn">
                 ◆ These switches do NOT stop Picker or signal bets. They belong to the careful strategy, which is not
@@ -262,9 +261,7 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
             )}
 
             <h3 className={H3}>paper results <Info label="the paper results">
-              The paper bets&apos; would-be results beside their CLV, per competition × family × phase. Would-be: had
-              the paper bet been placed, fee included; from the trader&apos;s own settlement reads, else Kalshi&apos;s
-              public market record; never guessed. The learner still chooses on CLV.</Info></h3>
+              What the paper bets would have made, fee included, from real settlements. The learner chooses on CLV.</Info></h3>
             {results === null ? (
               <p data-testid="careful-results-absent" className="text-[12px] text-ink-low">{NOT_SERVED}</p>
             ) : Object.keys(results).length === 0 ? (
@@ -306,8 +303,7 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
             )}
 
             <h3 className={H3}>in-play ladder <Info label="the in-play ladder">
-              The in-play three-point ladder: deep, fresh, spare — 0–1 paper, 2 $1, 3 $2. In play a score is out of 3;
-              pre-match keeps its 5. The last day&apos;s in-play paper bets by score, tier and signal.</Info></h3>
+              One point each for a deep book, a fresh read and a spare edge. 0–1 paper, 2 $1, 3 $2.</Info></h3>
             {ladder === null ? (
               <p data-testid="careful-ladder-absent" className="text-[12px] text-ink-low">{NOT_SERVED}</p>
             ) : (
@@ -316,15 +312,15 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
                   sub={`deep ≥ ${num(ladder.deep_book) ?? "—"} a side · fresh ≤ ${num(ladder.fresh_s) ?? "—"} s · spare ${num(ladder.spare) !== null ? `${((num(ladder.spare) as number) * 100).toFixed(0)}c` : "—"}`} />
                 <Cell k="tiers" v={Object.entries(obj(ladder.tiers) ?? {}).map(([k, v]) =>
                   `${k}: ${num(v) ? `$${num(v)}` : "paper"}`).join(" · ") || "—"}
-                  sub={`score of ${num(ladder.score_of) ?? "—"}; pre-match keeps its 5`} />
+                  sub={`score of ${num(ladder.score_of) ?? "—"}`} />
                 <Cell k={`paper, ${num(ladder.since_hours) ?? "—"} h`} v={String(num(ladder.paper_n) ?? "—")}
                   inline={Object.entries(obj(ladder.by_score) ?? {}).map(([k, v]) => `${k}/${num(ladder.score_of) ?? 3}: ${num(v) ?? 0}`).join(" · ") || "none"}
-                  sub={`in-play paper bets in the last ${num(ladder.since_hours) ?? "—"} h, by score${obj(ladder.by_tier) ? ` · by tier ${Object.entries(obj(ladder.by_tier)!).map(([k, v]) => `${k}: ${num(v) ?? 0}`).join(" · ")}` : ""}`} />
+                  sub={`by score${obj(ladder.by_tier) ? ` · by tier ${Object.entries(obj(ladder.by_tier)!).map(([k, v]) => `${k}: ${num(v) ?? 0}`).join(" · ")}` : ""}`} />
                 <Cell k="by signal" v={Object.entries(obj(ladder.by_signal) ?? {}).map(([k, v]) => `${k} ${num(v) ?? 0}`).join(" · ") || "none"} />
               </div>
             )}
 
-            <h3 className={H3}>grounds <Info label="the grounds">Evidence so far. Mean CLV after the fee, with its match-clustered 95% range; a range that spans zero is not evidence either way.</Info></h3>
+            <h3 className={H3}>grounds <Info label="the grounds">Mean CLV after the fee, with its 95% range. A range that spans zero is not evidence.</Info></h3>
             <p className="text-[12px] text-ink-low">
               promoted: {Array.isArray(c.promoted) && c.promoted.length ? (c.promoted as string[]).join(", ") : "none"}
               {" · "}probation: {Array.isArray(c.probation) && c.probation.length ? (c.probation as string[]).join(", ") : "none"}
@@ -340,7 +336,7 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
                     data-sealed={sealed ? "true" : undefined} className="flex flex-wrap justify-between gap-2 py-0.5">
                     <span className="text-ink-hi"><span className="font-mono text-[11.5px]">{g}</span> <span className="text-ink-low">({kind})</span></span>
                     {sealed ? (
-                      <span className="tc-num text-ink-mid" title="Its results are sealed through 8 Nov (second-seal look): counts only">
+                      <span className="tc-num text-ink-mid" title="Results sealed through 8 Nov">
                         n {num(s.n) ?? "—"} · {num(s.matches) ?? "—"} matches · results sealed through 8 Nov
                       </span>
                     ) : (
@@ -354,10 +350,10 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
             </ul>
 
             <h3 className={H3}>by gate verdict (paper) <Info label="the gate-verdict grounds">
-              The paper bets by the gate&apos;s verdict and the near misses
+              Paper bets by gate verdict and near misses
               {verdict && str(verdict.band_c) ? ` (within ${str(verdict.band_c)}c of the bar` : ""}
               {verdict && num(verdict.max_per_tick) !== null ? `, at most ${num(verdict.max_per_tick)} a tick)` : verdict && str(verdict.band_c) ? ")" : ""}:
-              mean CLV after the fee with its match-clustered 95% range, beside the bands and families. Paper only;
+              mean CLV after the fee, with its 95% range;
               hover a ground for what it holds.</Info></h3>
             {!vGrounds ? (
               <p data-testid="careful-verdict-absent" className="text-[12px] text-ink-low">{NOT_SERVED}</p>
@@ -388,9 +384,7 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
             )}
 
             <h3 className={H3}>bet sizing <Info label="bet sizing">
-              The size ⅛ Kelly would give each careful candidate, on the lower bound of its ground&apos;s
-              match-clustered CLV range, used only as a min() with every tier, cap and budget. In shadow mode it is
-              recorded, never placed: real orders keep their tiers. Live is locked in the backend&apos;s code.</Info></h3>
+              ⅛ Kelly on the low end of the CLV range; it can only lower a size. Shadow mode records it and places nothing by it.</Info></h3>
             {!sizing ? (
               <p data-testid="careful-sizing-absent" className="text-[12px] text-ink-low">{NOT_SERVED}</p>
             ) : (
@@ -401,7 +395,7 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
                       && str(sizing.mode_configured)!.toLowerCase() !== str(sizing.mode)
                       ? `configured ${str(sizing.mode_configured)}` : undefined} />
                   <Cell k="live" v={sizing.live_allowed === false ? "locked" : sizing.live_allowed === true ? "allowed" : "—"}
-                    sub="The backend's code lock (SIZING_LIVE_ALLOWED); no setting lifts it." />
+                    sub="Locked in code (SIZING_LIVE_ALLOWED)." />
                   <Cell k="sized, newest tick" v={tickSizing ? String(num(tickSizing.sized) ?? "—") : NOT_SERVED}
                     inline={tickSizing ? `zero ${num(tickSizing.zero) ?? "—"} · fee drag ${num(tickSizing.fee_drag) ?? "—"} · below tier ${num(tickSizing.below_tier) ?? "—"}` : undefined} />
                   <Cell k="bound by" v={tickBinding && Object.keys(tickBinding).length
