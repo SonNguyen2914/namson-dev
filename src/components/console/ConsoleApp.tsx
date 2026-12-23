@@ -8,7 +8,7 @@
 // book, the candidates and the ledger are read from here
 // (useSectionReads), never for a plane that refused or is not ready.
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { STATUS_OLD_MS, attention, holdInForce, type ReadState, safetyTriggers } from "../../lib/consoleModel";
+import { STATUS_OLD_MS, attention, holdInForce, killRereads, type ReadState, safetyTriggers } from "../../lib/consoleModel";
 import { serverNow } from "../../lib/consoleTime";
 import { TradingKillLift } from "../TradingKillLift";
 import { liveTotals } from "../../lib/tradingConsole";
@@ -162,7 +162,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   const controls = (
     <>
       <EmergencyControls idp="menu-" d={d} token={token} onDone={bumpStatus} now={srv} memory={emergency} unread={unread} />
-      <TradingKillLift idp="menu-" token={token} onDone={onKillLift} active={d.kill === true} memory={emergency.lift} />
+      <TradingKillLift idp="menu-" token={token} onDone={onKillLift} active={d.kill === true || killRereads(d, srv)} memory={emergency.lift} />
       <div className="flex items-center justify-between gap-3">
         <StopHowTo idp="menu-" />
         <span data-testid="controls-day" className="tc-num text-[11.5px] text-ink-low"

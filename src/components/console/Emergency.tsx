@@ -27,7 +27,7 @@ import { useEffect, useRef, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
 import { SEND_MS, cannotBeSent, liftBody } from "../../lib/consoleSend";
-import { PENDING_HALT_WORDS, STATUS_OLD_MS, killUnread, pendingStop, shorterWords, stopIds } from "../../lib/consoleModel";
+import { PENDING_HALT_WORDS, STATUS_OLD_MS, killRereads, killUnread, pendingStop, shorterWords, stopIds } from "../../lib/consoleModel";
 import { steadyNow } from "../../lib/consoleTime";
 import { liftAll, ConfirmLift, LIFT_UNSURE, NO_LIFT_NOW, liftUnsure, stopChanged } from "../TradingKillLift";
 import { Info, when, whenShort } from "./primitives";
@@ -372,12 +372,10 @@ function unsavedNow(said: Said, stop: { action: Action; until: string }, d: Obj,
   return { ok: false, text: `${NAME} IS GONE: it was never saved and the app does not show it now. Press ${NAME} again, or ${RAILWAY}.` };
 }
 /** is the operator's stop in force, by this status? null = it does not say.
- *  AN APP THAT HAS JUST STARTED says `kill: false` until its first tick has
- *  read the journal, while `kill_until` already names the kill's end: such a
- *  kill is not over */
+ *  A kill the app has not read again yet (killRereads) is not over */
 function stopInForce(action: Action, d: Obj, serverMs: number): boolean | null {
   if (action === "kill") {
-    return d.kill === true ? true : d.kill !== false || Date.parse(String(d.kill_until ?? "")) > serverMs ? null : false;
+    return d.kill === true ? true : d.kill !== false || killRereads(d, serverMs) ? null : false;
   }
   const h = operatorHalt(d, serverMs);
   return h.served ? h.active : null;
