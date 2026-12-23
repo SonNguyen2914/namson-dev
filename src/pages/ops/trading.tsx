@@ -154,9 +154,11 @@ export default function TradingConsole() {
       || (stopsUp && (last !== null || busy)));
   if (stopsOnly !== stopsUp) setStopsUp(stopsOnly);
   // a console that could not be drawn is tried again with the next status,
-  // and like the rest not under a finger
+  // and like the rest not under a finger. ONCE: one that failed twice would
+  // swap the page at every status, so then he opens it himself
+  const [crashes, setCrashes] = useState(0);
   const [drawKey, setDrawKey] = useState(0);
-  if (last && !hold && drawKey !== last.at) setDrawKey(last.at);
+  if (last && !hold && crashes < 2 && drawKey !== last.at) setDrawKey(last.at);
 
   const refused = read.kind === "refused";
   const { clear } = status;
@@ -235,7 +237,7 @@ export default function TradingConsole() {
 
   /** the page without the console. `why`: the stops are offered, and why
    *  nothing else is */
-  const gate = (why: string | null) => (
+  const gate = (why: string | null, redraw = false) => (
     <main className="mx-auto max-w-[1760px] px-4 pb-24 pt-8 sm:px-6">
       <div className="max-w-xl">
         <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-ink-hi">Trading console</h1>
@@ -253,6 +255,12 @@ export default function TradingConsole() {
             <section data-testid="stops-only" aria-label="emergency stops" className="mt-4 border-t border-tc-line pt-3">
               <EmergencyControls bare d={NO_STATUS} token={armed} onDone={status.bump} now={now} memory={emergency} />
               <p className="mt-3 text-[12.5px] leading-snug text-ink-mid">{why} KILL and HALT can still be sent.</p>
+              {redraw && (
+                <button type="button" data-testid="ops-redraw" onClick={() => setDrawKey((k) => k + 1)}
+                  className="mt-2 min-h-11 min-w-11 touch-manipulation rounded-md border border-tc-line-strong px-3 text-[12.5px] text-ink-hi outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
+                  Open the console again
+                </button>
+              )}
             </section>
           )}
           {!why && armed !== "" && (
@@ -317,11 +325,13 @@ export default function TradingConsole() {
 
       {shown ? (
         // IF THE CONSOLE CANNOT BE DRAWN, THE STOPS STILL ARE (2026-12-22)
-        <ErrorBoundary resetKey={drawKey}
-          fallback={() => gate("The console could not be drawn. This says nothing about the trader. It is tried again with the next status.")}>
+        <ErrorBoundary resetKey={drawKey} onCatch={() => setCrashes((n) => n + 1)}
+          fallback={() => (crashes < 2
+            ? gate("The console could not be drawn. This says nothing about the trader. It is tried again with the next status.")
+            : gate("The console could not be drawn twice. This says nothing about the trader.", true))}>
           <ConsoleApp d={shown.data} statusAt={shown.at} statusRead={read}
             statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
-            tokenField={tokenField} emergency={emergency} />
+            tokenField={tokenField} emergency={emergency} touched={touched} />
         </ErrorBoundary>
       ) : gate(!stopsOnly ? null
         : last ? "The status is read again: the console opens when your press is done."

@@ -41,9 +41,10 @@ export function ConsoleApp(p: AppProps) {
   return <SortProvider><ConsoleAppInner {...p} /></SortProvider>;
 }
 
-function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bumpStatus, tokenField, emergency }: {
+function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bumpStatus, tokenField, emergency, touched }: {
   d: Obj; statusAt: number; statusRead: Read; statusStale: boolean; now: number;
   token: string; bumpStatus: () => void; tokenField: ReactNode; emergency: EmergencyMemory;
+  /** the page was touched within the last second */ touched: boolean;
 }) {
   const reads = useSectionReads(token);
   const { route, go, replaceParams } = useHashRoute();
@@ -56,7 +57,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
 
   // A STOP PRESSED BEFORE THIS OPENED (pages/ops/trading.tsx): its answer is
   // in the Controls menu, which then starts open, not behind a calm pill
-  const [stopSaid] = useState(() => emergency.said !== null || emergency.killOpen !== null);
+  const [stopSaid] = useState(() => emergency.said !== null || emergency.otherOpen !== null);
 
   // ---- UI state that outlives every refresh and every view switch
   // THE CANDIDATES' SORT rides in the hash (deep links) and is remembered
@@ -142,7 +143,11 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   // "KILL set — until 17:45" is over once the kill is lifted, or may be
   // AND IT STAYS while a stop is armed or being sent, or its answer needs him
   // (2026-12-22): the panel must not fold away between two presses on it
-  const holding = emergency.armed !== null || emergency.pending.size > 0 || emergency.alerts.length > 0;
+  // THE RAIL'S ANSWERS come and go above the page and move all of it: not
+  // within a second of a touch, nor while a second press is awaited
+  const [railAlerts, setRailAlerts] = useState<string[]>(emergency.alerts);
+  if (!touched && emergency.armed === null && railAlerts.join("\n") !== emergency.alerts.join("\n")) setRailAlerts(emergency.alerts);
+  const holding = railAlerts.length > 0 || emergency.armed !== null || emergency.pending.size > 0 || emergency.alerts.length > 0;
   const [unfolded, setUnfolded] = useState(false);
   const drawn = safety.length > 0 || (unfolded && holding);
   if (drawn !== unfolded) setUnfolded(drawn);
@@ -187,7 +192,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
     <div data-testid="ops-console" data-stale={statusStale || undefined}>
       <div className="sticky top-[var(--topbar-h,48px)] z-40">
         <OperatorStatusBar d={d} now={srv} unread={unread} attention={items} freshness={statusFresh} controls={controls} controlsOpen={stopSaid}
-          alerts={emergency.alerts} onAck={emergency.ack} />
+          alerts={railAlerts} onAck={emergency.ack} />
       </div>
       <div className="border-b border-tc-line bg-tc-app">
         <div className="mx-auto flex max-w-[1760px] flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-6">
