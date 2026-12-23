@@ -253,7 +253,7 @@ test.describe("the kill control", () => {
     const cases = [
       describeLift(200, { lifted: true, kill_until: null }),
       describeLift(200, { lifted: false, kill_until: null }),
-      describeLift(200, { lifted: true, kill_until: "2026-10-10T15:00:00+00:00" }),
+      describeLift(200, { lifted: true, kill_until: "2026-10-10T15:00:00+00:00", env_kill: true }),
       describeLift(200, { lifted: true, kill_until: null, env_kill: true }),
       describeLift(404, { available: false }), describeLift(403, null), describeLift(504, null),
     ];

@@ -14,8 +14,10 @@ import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { usePoll } from "../../../lib/usePoll";
+import { failedAnswer } from "../../../lib/retryAfter";
 import { TZ } from "../../../lib/matchday";
 import { failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
+import { FINISHED, NOT_PLAYED, afterStatus } from "../../../lib/friendlyState";
 
 import { RouteProgress, TopBar } from "../../../components/chrome";
 import { CrestImage } from "../../../components/CrestImage";
@@ -174,7 +176,8 @@ function MarketVsStrength({ books, strength }: {
       )}
 
       {!!rows.length && (
-        <div className="mt-4 overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="kalshi book"
+          className="mt-4 overflow-x-auto">
           {thin && (
             <p data-testid="friendly-book-thin" className="mb-2 flex items-center gap-2 font-mono text-[10px] leading-relaxed text-ink-low">
               <ThinTag reasons={books?.book?.thin_reasons} askSum={books?.book?.ask_sum} />
@@ -407,12 +410,6 @@ function ClubProfile({ r, label }: { r?: SideRating; label: string }) {
   );
 }
 
-/** API-Football's finished statuses: full time, after extra time, after
- *  penalties. A fixture in one of them is not polled again. */
-const FINISHED = new Set(["FT", "AET", "PEN"]);
-/** API-Football's not-played statuses: postponed, cancelled, abandoned,
- *  suspended — said once, never as a score. */
-const NOT_PLAYED = new Set(["PST", "CANC", "ABD", "SUSP"]);
 
 export default function FriendlyMatchPage() {
   const router = useRouter();
@@ -424,8 +421,8 @@ export default function FriendlyMatchPage() {
   const [err, setErr] = useState<string | null>(null);
 
   // Every 30s through lib/usePoll (audit F5): no overlap, paused in a
-  // hidden tab, backing off while it fails — and stopped once the
-  // fixture is finished, because a finished match's feed cannot change.
+  // hidden tab, backing off while it fails (and for as long as a refusal
+  // says) — and stopped or slowed by its state (lib/friendlyState).
   usePoll(async (signal) => {
     if (!fixtureId) return "stop";
     let r: Response;
@@ -438,12 +435,12 @@ export default function FriendlyMatchPage() {
     if (!r.ok) {
       const why = await failureOf(r);
       if (!signal.aborted) setErr(why);
-      return "failed";
+      return failedAnswer(r);
     }
     const j = await r.json();
     if (signal.aborted) return "stop";
     setD(j); setErr(null);
-    return FINISHED.has(j?.fixture?.status) ? "stop" : "ok";
+    return afterStatus(j?.fixture?.status);
   }, 30000, [fixtureId]);
 
   const f = d?.fixture;
@@ -473,7 +470,7 @@ export default function FriendlyMatchPage() {
             match hub's rule (MatchHub `feed-stale`): the poll keeps the
             last good payload, and this line says it is held. */}
         {err && d && (
-          <p data-testid="feed-stale"
+          <p data-testid="feed-stale" role="status"
             className="mb-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
             the last refresh FAILED ({err}) — every number below is held
             from the previous successful fetch, not current. Retrying —

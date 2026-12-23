@@ -18,10 +18,18 @@
 // This module is imported by client components: it holds no secret and
 // reads nothing.
 
+import { cannotBeSent } from "./consoleSend";
+
 /** the request header the proxy reads (lower-case, as fetch sends it) */
 export const SECOND_FACTOR_REQUEST_HEADER = "x-trading-operator-secret";
 
 export const SECOND_FACTOR_MESSAGE = "This action needs the trading operator secret";
+
+/** WHAT TO SAY INSTEAD OF SENDING, when the secret as typed cannot travel in
+ *  a header (a curly quote or a hidden space from a copy); null when it can. */
+export const secretNotSent = (secret: string): string | null => cannotBeSent(secret)
+  ? "Not sent: the trading secret has a character that cannot be sent. Clear that field and paste it again. Nothing was changed."
+  : null;
 
 /** The header for a risk-raising press: the secret as typed, trimmed;
  *  nothing at all when none is held. */

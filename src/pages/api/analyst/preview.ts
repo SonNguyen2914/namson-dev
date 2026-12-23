@@ -19,8 +19,8 @@ import type { NextApiRequest, NextApiResponse } from "next";
 import {
   analystEnabled, forVisitor, isLoadError, loadMatch, runPreview, type PreviewOut,
 } from "../../../lib/analyst/analyst";
-import { cacheGet, cacheKey, cacheSet, inflightGet, inflightRun } from "../../../lib/analyst/cache";
-import { allowPreviewMiss, PREVIEW_CAP_REASON, takeDailyCall } from "../../../lib/analyst/limits";
+import { cacheFailure, cacheGet, cacheKey, cacheSet, inflightGet, inflightRun } from "../../../lib/analyst/cache";
+import { allowPreviewMiss, giveBackPreviewMiss, PREVIEW_CAP_REASON, settleDailyCall, takeDailyCall, visitorKey } from "../../../lib/analyst/limits";
 import { noteError } from "../../../lib/analyst/health";
 import { OUT_OF_TIME, startDeadline, withinDeadline } from "../../../lib/analyst/deadline";
 
@@ -64,14 +64,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (pending) {
     return res.status(200).json(forVisitor(await withinDeadline(pending, deadlineAt) ?? fallback(sheet, OUT_OF_TIME)));
   }
-  const ip = String(req.headers["x-forwarded-for"] ?? req.socket?.remoteAddress ?? "?").split(",")[0].trim();
-  if (!allowPreviewMiss(ip)) return res.status(200).json(fallback(sheet, PREVIEW_CAP_REASON));
+  const visitor = visitorKey(req);
+  if (!allowPreviewMiss(visitor)) return res.status(200).json(fallback(sheet, PREVIEW_CAP_REASON));
   const out = await inflightRun(key, async () => {
     // charged per LLM call, so a verification retry is counted too
-    const o = await runPreview(sheet, undefined, { charge: () => takeDailyCall(), deadlineAt });
+    const o = await runPreview(sheet, undefined, { charge: (worst) => takeDailyCall(worst), settle: settleDailyCall, deadlineAt });
     if (o.ok) cacheSet(key, o);
+    else if (o.spent) cacheFailure(key, forVisitor(o));
     return o;
   });
+  if (!out.ok && !out.spent) giveBackPreviewMiss(visitor);
   if (!out.ok && !out.budgetSpent) noteError("preview", out.fallbackReason ?? "the reply could not be used");
   return res.status(200).json(forVisitor(out));
 }

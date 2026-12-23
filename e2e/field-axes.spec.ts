@@ -236,6 +236,19 @@ test("all three-axis tabs are offered and switching redraws the table",
     await expect(page.getByTestId("axis-row").first()).toContainText("2.40");
   });
 
+test("the axis tabs are one Tab stop, moved through with the arrows; the wide "
+  + "table under them can be reached and scrolled by keyboard", async ({ page }) => {
+    await open(page);
+    const tabs = page.getByTestId("axis-tab");
+    await tabs.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("tabpanel").getByRole("region", { name: /table$/ }))
+      .toBeFocused();
+  });
+
 test("the eleven kind are RANKED among everyone, not sorted to the bottom",
   async ({ page }) => {
     await open(page);

@@ -141,9 +141,10 @@ const req = (o: { method: string; query?: Record<string, string>; body?: unknown
 test.describe("finding 4: the VAR budget", () => {
   test.beforeEach(() => {
     process.env.ANALYST_ENABLED = "true";
+    process.env.LLM_PROVIDER = "mock";   // asked for by name: no key is "not set up"
     resetLimits(); cacheClear();
   });
-  test.afterEach(() => { delete process.env.ANALYST_ENABLED; delete process.env.PREVIEW_MISS_PER_IP_PER_HOUR; });
+  test.afterEach(() => { delete process.env.ANALYST_ENABLED; delete process.env.LLM_PROVIDER; delete process.env.PREVIEW_MISS_PER_IP_PER_HOUR; });
 
   test("Ask charges nothing when the match does not load", async () => {
     const res = mockRes();

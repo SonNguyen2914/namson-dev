@@ -25,7 +25,9 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import ErrorBoundary from "./ErrorBoundary";
 import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
 import { TZ } from "../lib/matchday";
+import { notYetCertain } from "../lib/runningCertainty";
 
 export type Tri = { home: number; draw: number; away: number };
 type O = keyof Tri;
@@ -35,6 +37,10 @@ export type MinuteRow = {
   m: number; at?: string | null; tape: boolean;
   score?: { home: number; away: number } | null;
   model?: Tri | null; model_from?: number | null; model_refused?: string;
+  /** when the model was read, on a minute whose newest row is later: the
+   *  half-time break keeps the last reading of 45. Absent when both are
+   *  one instant. */
+  model_at?: string | null;
   model_source?: string; market?: Tri | null; market_at?: string | null;
 };
 export type SeriesEvent = { m: number; type: "goal" | "red" | string;
@@ -111,7 +117,9 @@ const DRAW_LINE = "#8b8b95";
 type Mode = "live" | "held" | "pre" | "post";
 type Read = { model: Tri | null; market: Tri | null; modelFrom: number | null;
   stale: boolean; refused?: string; score?: { home: number; away: number } | null;
-  at?: string | null; marketAt?: string | null };
+  at?: string | null; marketAt?: string | null;
+  /** the wall time of a reading older than its minute (`model_at`) */
+  modelAt?: string | null };
 
 function stepAt<T extends { t: number }>(pts: T[], t: number): T | null {
   let hit: T | null = null;
@@ -191,7 +199,9 @@ function buildSeries(series: Series, match: MvmMatch, nowMs: number, readAtMs = 
     if (!row) return { model: null, market: null, modelFrom: null, stale: false };
     return { model: row.model ?? null, market: row.market ?? null,
       modelFrom: row.model_from ?? null,
-      stale: !!row.model && row.model_from != null && row.model_from !== row.m,
+      stale: !!row.model && (!!row.model_at
+        || (row.model_from != null && row.model_from !== row.m)),
+      modelAt: row.model ? wall(row.model_at) : null,
       refused: row.model ? undefined : row.model_refused,
       score: row.score ?? null, at: row.at ?? null, marketAt: row.market_at ?? null };
   };
@@ -519,10 +529,15 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
     ? (series.kickoff_utc ? wall(new Date(new Date(series.kickoff_utc).getTime() + cursor * 60000).toISOString()) : null)
     : wall(rd.at);
   const live = b.mode === "live";
+  // the minute that KEEPS an older reading has its market read at that same
+  // instant; a later minute holding it reads the market at its own
+  const bothOld = !!rd.modelAt && rd.modelFrom === cursor;
   const sayGap = (o: O) => gapOf(rd.model?.[o], rd.market?.[o]);
 
   // the pre-kickoff floor read: which outcome comes closest, and by how much
   const nowRd = b.readAt(b.lastStep);
+  // the match is still being played; a finished one may say 100.0
+  const running = b.mode === "live" || b.mode === "held";
   const floorRead = b.mode === "pre" ? OUT.map((o) => {
     const g = gapOf(nowRd.model?.[o], nowRd.market?.[o]); const fl = b.floors[o];
     return { o, g, fl, short: g != null && fl != null ? r1(fl - g) : null };
@@ -646,17 +661,20 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
               </div>
               <span data-testid={`mvm-mkt-${o}`}
                 className={`rounded-lg border px-2 py-1 text-center font-mono text-[18px] tabular-nums ${
-                  k == null ? "border-dashed border-line text-ink-faint" : b.mode === "held" && atNow ? "border-line text-ink-mid" : "border-ink-faint text-ink-hi"}`}>
+                  k == null ? "border-dashed border-line text-ink-faint" : bothOld ? "border-line text-ink-low" : b.mode === "held" && atNow ? "border-line text-ink-mid" : "border-ink-faint text-ink-hi"}`}>
                 {k == null ? "—" : f1(k)}
               </span>
               <div className="text-right">
                 <span data-testid={`mvm-model-${o}`}
                   className={`font-mono text-[16px] tabular-nums ${m == null || rd.stale || (b.mode === "held" && atNow) ? "text-ink-low" : "text-ink-hi"}`}
                   style={{ borderBottom: `2px ${rd.stale || (b.mode === "held" && atNow) ? "dashed" : "solid"} ${cols[o]}` }}>
-                  {m == null ? "—" : f1(m)}
+                  {m == null ? "—" : notYetCertain(m, 1, running) ?? f1(m)}
                 </span>
-                {rd.stale && rd.modelFrom != null && (
-                  <div data-testid={`mvm-held-${o}`} className="font-mono text-[11px] text-warn">model held {rd.modelFrom}{PRIME}</div>
+                {rd.stale && rd.modelAt && (
+                  <div data-testid={`mvm-read-at-${o}`} className="ml-auto max-w-[6rem] font-mono text-[11px] text-warn">{lw} read at {rd.modelAt}</div>
+                )}
+                {rd.stale && !rd.modelAt && rd.modelFrom != null && (
+                  <div data-testid={`mvm-held-${o}`} className="font-mono text-[11px] text-warn">{lw} held {rd.modelFrom}{PRIME}</div>
                 )}
                 {!rd.stale && b.mode === "held" && atNow && (
                   <div className="font-mono text-[11px] text-warn">held {b.lastStep}{PRIME}</div>
@@ -683,6 +701,9 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
           {score ? `${score}. ` : ""}
           {rd.refused
             ? `No ${lw} read at this minute: ${rd.refused}. `
+            : rd.stale && rd.modelAt
+              ? bothOld ? `Not live: the ${lw} and Kalshi are both from ${rd.modelAt}. `
+                : `Not live: the ${lw} was read at ${rd.modelAt}. `
             : rd.stale && rd.modelFrom != null
               ? `Missed tape refresh: the ${lw} is held from ${rd.modelFrom}${PRIME}. `
               : ""}
@@ -759,7 +780,7 @@ function Section({ api, eventId, match }: { api: string; eventId: string; match:
       setErr(NEVER_ANSWERED);
       return "failed";
     }
-    if (!r.ok) { setErr(await failureOf(r)); return "failed"; }
+    if (!r.ok) { setErr(await failureOf(r)); return failedAnswer(r); }
     const d = await r.json();
     if (signal.aborted) return "stop";
     setSeries(d && typeof d === "object" ? d : null);

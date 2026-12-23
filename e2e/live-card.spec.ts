@@ -997,6 +997,31 @@ test("a percentage above zero that rounds to zero reads <1%, never 0%",
       .not.toContainText("0%");
   });
 
+test("a model at 99.9 in a running match reads >99%, never 100% — and the "
+  + "market beside it keeps its own number", async ({ page }) => {
+    await open(page, { ...ENVELOPE, matches: [liveMatch({
+      model_v_market: {
+        model: { home: 0.999, draw: 0.0007, away: 0.0003 },
+        market: { home: 1, draw: 0, away: 0 },
+        side: "home",
+      },
+      model_live: { model_live: { home: 0.999, draw: 0.0007, away: 0.0003 } },
+    })] });
+    const bars = liveCard(page, 101).getByTestId("live-price-bar");
+    await expect(bars).toHaveCount(3);
+    for (const label of ["model", "model · live"]) {
+      const bar = liveCard(page, 101).locator(
+        `[data-testid="live-price-bar"][data-bar="${label}"]`);
+      await expect(bar).toContainText(">99%");
+      await expect(bar).not.toContainText("100%");
+      await expect(bar.getByRole("img")).toHaveAttribute("aria-label",
+        /home >99%/);
+    }
+    await expect(liveCard(page, 101).locator(
+      '[data-testid="live-price-bar"][data-bar="market"]'))
+      .toContainText("100%");
+  });
+
 // ================================================ refusals, not blanks
 
 test("the blocks this payload cannot fill REFUSE BY NAME — and a "
