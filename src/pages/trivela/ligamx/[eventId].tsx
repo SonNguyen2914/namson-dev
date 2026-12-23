@@ -21,42 +21,36 @@ const CFG: HubCfg = {
   version: "liga-mx-2026-v0",
   chip: (_model, run) =>
     run ? "liga-mx-2026-v0 · shadow · not advice"
-      : "liga-mx-2026-v0 · dark — unapproved, no prediction exists",
+      : "liga-mx-2026-v0 · dark — not approved",
   marketPill: (run) =>
     run ? "shadow · not advice" : "model dark · not advice",
   temporal: true,
   marketFootnote:
-    "same scale, read vertically — where the boundaries disagree is " +
-    "where model and market disagree · the model stays dark until it " +
-    "earns approval through prospective evaluation · real-money " +
-    "recommendations disabled",
+    "where the lines differ, model and market disagree · model dark, not " +
+    "approved",
   modelEmptyText:
-    "liga-mx-2026-v0 is dark — unapproved, no prediction run exists",
+    "liga-mx-2026-v0 is dark — not approved",
   likelihoodTooltip:
-    "liga-mx-2026-v0 shadow probability — empty while the model is dark",
+    "liga-mx-2026-v0 shadow probability — empty while dark",
   netEdgeTooltip:
-    "Frozen/latest MODEL probability minus the CURRENT ask minus " +
-    "Kalshi's entry fee — empty while the model is dark",
+    "MODEL probability minus the CURRENT ask minus Kalshi's fee — empty " +
+    "while dark",
   tableFootnote:
-    "likelihood = the stored shadow run's probability where the model " +
-    "prices the market — every cell is “—” while " +
-    "liga-mx-2026-v0 stays dark (no prediction exists) · never advice",
+    "model cells are “—” while liga-mx-2026-v0 is dark · never advice",
   howTheyPlayNote:
-    "fitted liga-mx-2026-v0 goal rates, shrunk toward league average — " +
-    "recency-weighted, goals only (no xG source exists for liga mx)",
+    "liga-mx-2026-v0 goal rates; recent matches count more; goals only, " +
+    "no xG",
   lineups: {
     title: "lineups + absentees",
     rich: true,
     fetchedLine: "not an input to any model",
     darkRunText:
-      "no model run exists for this fixture — liga-mx-2026-v0 is dark",
+      "no model run — liga-mx-2026-v0 is dark",
     footnote: () =>
-      "xi from espn · no player xg — no public per-player xg source " +
-      "exists for liga mx · context only — the model does not use lineups",
+      "xi from espn · no player xg · the model does not use lineups",
   },
   footer:
-    "live data + real market prices · model dark until approved, " +
-    "observational only · not betting advice",
+    "live data + real market prices · model dark · not betting advice",
 };
 
 export default function LigamxMatchPage() {

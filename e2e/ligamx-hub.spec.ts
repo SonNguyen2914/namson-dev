@@ -144,7 +144,7 @@ test.describe("Liga MX board", () => {
       await serve(page, { standings: { tables: [] } });
       await page.goto("/trivela?league=ligamx");
       await expect(
-        page.getByText(/the standings feed carried no table/i)
+        page.getByText(/no table sent/i)
       ).toBeVisible();
     });
 
@@ -155,7 +155,7 @@ test.describe("Liga MX board", () => {
       await expect(page.getByText(/liga-mx-2026-v0 is/).first()).toBeVisible();
       const body = (await page.locator("body").innerText());
       expect(body).toMatch(/dark/i);
-      expect(body).toMatch(/unapproved/i);
+      expect(body).toMatch(/not approved/i);
       // decision safety: never a bare TAKE, nowhere
       expect(body).not.toMatch(/\bTAKE\b/);
       // the dark board renders no shadow odds chip (H · D · A)
@@ -272,7 +272,7 @@ test.describe("Liga MX match hub (model dark)", () => {
       await page.goto("/trivela/ligamx/401877027");
       await expect(page.getByText(/liga-mx-2026-v0 · dark/)).toBeVisible();
       await expect(
-        page.getByText(/liga-mx-2026-v0 is dark — unapproved/)
+        page.getByText(/liga-mx-2026-v0 is dark — not approved/)
       ).toBeVisible();
       // the market bar renders from real prices (normalized 59/21/21)
       await expect(page.getByText(/implied % — normalized/)).toBeVisible();
@@ -292,7 +292,7 @@ test.describe("Liga MX match hub (model dark)", () => {
     // THE FAILURE IS NAMED (2026-09-25): the status and the backend's own
     // sentence, not a bare "unavailable" — the hub used to throw both away
     const failed = page.getByTestId("feed-failed");
-    await expect(failed).toContainText("the match feed read failed");
+    await expect(failed).toContainText("the match could not be loaded");
     await expect(failed).toContainText("HTTP 404");
     await expect(failed).toContainText("unknown event");
   });

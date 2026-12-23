@@ -56,28 +56,28 @@ const LEAGUES = [
     logo: "/leagues/mls.svg", glyph: "soft",
     font: mlsFont,
     tracking: "0.05em",
-    tagline: "Crest red. The same engine, rewired for MLS — fixtures, books and twelve fresh bot ledgers." },
+    tagline: "Fixtures, prices and the table, live." },
   { id: "epl", name: "Premier League", top: "EPL",
     eyebrow: "engine adaptation · season 26/27",
     accent: "#b18cff", dim: "rgba(177,140,255,0.35)", faint: "rgba(177,140,255,0.10)",
     ambient: "rgba(177,140,255,0.07)", modeMs: 1450,
     logo: "/leagues/epl.png", glyph: "invert",
     font: eplFont,
-    tagline: "Lion purple, lifted for the dark. Thirty-eight matches of honest calibration sample." },
+    tagline: "Fixtures, prices and the table, live." },
   { id: "laliga", name: "La Liga", top: "La Liga",
     eyebrow: "engine adaptation · season 26/27",
     accent: "#ff4b44", dim: "rgba(255,75,68,0.35)", faint: "rgba(255,75,68,0.10)",
     ambient: "rgba(255,75,68,0.07)", modeMs: 1000,
     logo: "/leagues/laliga.png", glyph: "soft",
     font: laligaFont,
-    tagline: "Crest coral. Fixtures, books and the table, live." },
+    tagline: "Fixtures, prices and the table, live." },
   { id: "ligamx", name: "Liga MX", top: "Liga MX",
     eyebrow: "engine adaptation",
     accent: "#0fbe66", dim: "rgba(15,190,102,0.35)", faint: "rgba(15,190,102,0.10)",
     ambient: "rgba(15,190,102,0.07)", modeMs: 900,
     logo: "/leagues/ligamx.svg", glyph: "soft",
     font: ligamxFont,
-    tagline: "Eagle green. Two tournaments a year, each with its own table." },
+    tagline: "Two tournaments a year, each with its own table." },
 ];
 
 const LEAGUE_IDS = LEAGUES.map((l) => l.id);
@@ -94,12 +94,9 @@ function LeagueComingSoon({ league }: { league: (typeof LEAGUES)[number] }) {
       <section className="glow glow-accent mx-auto max-w-2xl rounded-3xl border border-line bg-elev px-6 py-14 text-center">
         <Eyebrow tone="accent">mode · scaffolded</Eyebrow>
         <p className="mt-5 text-lg text-ink-hi">
-          The engine that priced World Cup 26 is being adapted for {league.name}.
+          {league.name} is coming.
         </p>
-        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-ink-low">
-          Fixtures pipeline · Kalshi market mapping · per-match xG sourcing
-          · twelve fresh bot ledgers.
-        </p>
+        
         <p className="mt-10 font-mono text-[11px] uppercase tracking-[0.18em] text-ink-faint">
           arriving pre-season
         </p>

@@ -19,41 +19,33 @@ const CFG: HubCfg = {
   version: "laliga-2026-v0",
   chip: (model) =>
     model ? `${model.model_version ?? "laliga-2026-v0"} · shadow · not advice`
-      : "laliga-2026-v0 · dark — no approval, no prediction",
+      : "laliga-2026-v0 · dark — not approved",
   suggestion: "la-liga-2026",
   temporal: true,
   marketFootnote:
-    "same scale, read vertically — where the boundaries disagree is " +
-    "where model and market disagree · shadow mode, real-money " +
-    "recommendations disabled until prospective validation",
+    "where the lines differ, model and market disagree · shadow, not advice",
   modelEmptyText:
-    "laliga-2026-v0 is dark — no approved model, so no prediction exists",
+    "laliga-2026-v0 is dark — not approved",
   likelihoodTooltip: "laliga-2026-v0 shadow probability",
   netEdgeTooltip:
-    "Frozen/latest MODEL probability minus the CURRENT ask minus " +
-    "Kalshi's entry fee — a frozen-model-vs-current-market gap across " +
-    "two moments, not the T-10 frozen-book edge",
+    "MODEL probability (saved earlier) minus the CURRENT ask minus " +
+    "Kalshi's fee — two different moments",
   tableFootnote:
-    "likelihood = the stored shadow run's probability where the model " +
-    "prices the market (“—” where it doesn't: method of " +
-    "victory + 1st-half families are market-only for now) · shadow, " +
-    "not advice",
+    "“—” where the model has no price · shadow, not advice",
   howTheyPlayNote:
-    "fitted laliga-2026-v0 goal rates, shrunk toward league average — " +
-    "recency-weighted, no hand-sourced narratives",
+    "laliga-2026-v0 goal rates; recent matches count more",
   lineups: {
     title: "lineups + absentees",
     rich: true,
     fetchedLine: "not the lineup frozen at T-10",
-    darkRunText: "no model run frozen for this fixture yet",
+    darkRunText: "no model run saved yet",
     footnote: (strength) =>
-      "xi from espn · xg/90 unavailable — no official la liga stats " +
-      "feed ·" + (strength ? " " : " strength unavailable · ") +
-      "context only — the model does not use lineups",
+      "xi from espn · no xg/90 ·" +
+      (strength ? " " : " strength unavailable · ") +
+      "the model does not use lineups",
   },
   footer:
-    "live data + real market prices · shadow model, observational " +
-    "only · not betting advice",
+    "live data + real market prices · shadow model, observational " + "only · not betting advice",
 };
 
 export default function LaLigaMatchPage() {

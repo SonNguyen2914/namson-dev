@@ -67,7 +67,7 @@ function reasonText(v: unknown): string {
     let msg = typeof o.msg === "string" ? o.msg.trim()
       : typeof o.message === "string" ? o.message.trim() : "";
     if (o.type === "string_pattern_mismatch" || /should match pattern/i.test(msg)) {
-      msg = "the value is not in a form the server accepts";
+      msg = "value not accepted";
     }
     if (!msg) return "";
     const where = locText(o.loc);
@@ -90,5 +90,5 @@ export async function failureOf(r: Response): Promise<string> {
  *  Kept apart from `failureOf` on purpose — "never answered" and
  *  "answered 503" are different facts. */
 export const NEVER_ANSWERED =
-  "the request never got an answer — the connection failed or the server "
+  "no answer: the connection failed or the server "
   + "did not respond";

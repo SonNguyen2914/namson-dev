@@ -66,12 +66,11 @@ type State =
 /** The words, written once so a spec can name them from here. */
 export const RATINGS_COPY = {
   off: "ratings collection is off",
-  offWhy: "No player ratings are being recorded for this match, so there "
-    + "is no +/- to show. This is not a zero.",
+  offWhy: "No player ratings are recorded for this match. Not a zero.",
   untested: "untested",
   shadow: "shadow · not advice",
   read: "a read, not a signal",
-  noReading: "no rated minute has arrived yet — there is no +/- to show",
+  noReading: "no ratings yet",
 } as const;
 
 /** Signed, two decimals, a true minus sign. Never coloured. */
@@ -84,10 +83,10 @@ export function signed(v: number): string {
 export function missingReason(s: PerfSide | undefined): string {
   if (!s) return "this side was not sent";
   if (!s.players_rated_on_pitch)
-    return "no player on the pitch carries a rating yet";
+    return "no player is rated yet";
   if (s.expected_rating == null)
-    return "no pre-match expectation was frozen for this side";
-  if (s.live_rating == null) return "the live rating was not sent";
+    return "no pre-match expectation";
+  if (s.live_rating == null) return "live rating not sent";
   return "the +/- was not sent";
 }
 
@@ -188,10 +187,8 @@ export default function RatingsBlock({ eventId }: { eventId: string }) {
         {st.kind === "read" && <Reading d={st.d} />}
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">
-        {RATINGS_COPY.read}. Each side&apos;s live player rating against what
-        the same players were expected to rate, frozen at kickoff. Whether
-        it says anything about the result beyond the score has not been
-        tested; a forward test is preregistered and is read once.
+        {RATINGS_COPY.read}. Live player ratings against what was expected at
+        kickoff. Not tested whether it says more than the score.
       </p>
     </section>
   );

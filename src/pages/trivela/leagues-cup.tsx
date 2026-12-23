@@ -79,9 +79,8 @@ export default function LeaguesCupArchive() {
             Leagues Cup
           </h1>
           <p className="mt-3 max-w-2xl text-[13px] leading-relaxed text-ink-mid">
-            Three seasons, reconstructed from the fixture archive. Nothing on
-            this page is a model output, a price or a recommendation — the
-            competition is over and the only honest content is what happened.
+            Three seasons, rebuilt from the fixture archive. No model, no
+            prices.
           </p>
         </header>
 
@@ -153,16 +152,14 @@ export default function LeaguesCupArchive() {
               {DOC.won_is_not_advanced}
             </p>
             <p className="mt-3 text-[11px] leading-snug text-ink-low">
-              A level tie leaves both names on the middle ink — nobody was
-              ahead — and marks the club that went through{" "}
+              After a level tie, the club that went through is marked{" "}
               <span className="rounded border border-line-strong px-1 py-px font-mono text-[8px] uppercase leading-none tracking-[0.14em] text-ink-hi">
                 through
               </span>{" "}
-              with an amber{" "}
+              and{" "}
               <span className="rounded border border-warn/40 bg-warn/10 px-1 py-px font-mono text-[8px] uppercase leading-none tracking-[0.16em] text-warn">
                 pens
-              </span>{" "}
-              chip on the card.
+              </span>.
             </p>
           </div>
         </section>

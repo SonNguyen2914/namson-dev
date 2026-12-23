@@ -68,7 +68,7 @@ test("a tournament read that answered 500 is named — a competition with no "
     await page.goto(`/trivela/comp/${COMP}`);
     const notice = page.getByTestId("tournament-read-failed");
     await expect(notice).toBeVisible();
-    await expect(notice).toContainText("answers 404, and this did not");
+    await expect(notice).toContainText("could not be read");
   });
 
 test("a 404 tournament read stays silent — the feature switch still "
@@ -85,7 +85,7 @@ test("a 404 tournament read stays silent — the feature switch still "
     await page.waitForTimeout(500);
     await expect(page.getByTestId("tournament-read-failed")).toHaveCount(0);
     await expect(page.getByTestId("tournament-read-stale")).toHaveCount(0);
-    expect(await words(page)).not.toContain("could not ask");
+    expect(await words(page)).not.toContain("The tournament could not be read");
   });
 
 test("a competition the backend flags with no tournament is never asked "
@@ -765,10 +765,9 @@ for (const dead of [["status"], ["odds"], ["status", "odds"]]) {
       await page.goto("/trivela?league=laliga");
       const notice = page.getByTestId("model-state-read-failed");
       await expect(notice).toBeVisible();
-      await expect(notice).toContainText("did not land");
-      // the blockers and the note are things this read CARRIES, so the
-      // line has to say their absence is unread — not print them empty
-      await expect(notice).toContainText("unread rather than unstated");
+            // the blockers and the note are things this read CARRIES, so the
+      // line has to say it was not read — not print them empty
+      await expect(notice).toContainText("not read");
     });
 }
 
@@ -778,7 +777,7 @@ test("la liga: two healthy model-state reads print no failure line, and the "
     // pass all three tests above and mean nothing.
     await laliga(page);
     await page.goto("/trivela?league=laliga");
-    await expect(page.locator("body")).toContainText("no approval decision");
+    await expect(page.locator("body")).toContainText("not approved");
     await expect(page.getByTestId("model-state-read-failed")).toHaveCount(0);
     await expect(page.locator("body")).toContainText("needs-results");
     await expect(page.locator("body")).toContainText("xg join is thin");

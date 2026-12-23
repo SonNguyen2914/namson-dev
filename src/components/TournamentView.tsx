@@ -98,8 +98,7 @@ function StaleNotice({ reason }: { reason: string | null }) {
   return (
     <p data-testid="tournament-read-stale" role="status"
       className="mb-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
-      The tournament read failed: {reason}. Everything below is from the
-      last read that answered and has not been refreshed.
+      The last refresh failed: {reason}. What is below is old.
     </p>
   );
 }
@@ -193,9 +192,7 @@ export default function TournamentView({ compKey, surface }: {
         <Eyebrow>tournament</Eyebrow>
         <p data-testid="tournament-read-failed" role="status"
           className="mt-2 text-[12px] leading-relaxed text-warn">
-          The tournament read failed: {read.why}. That is not this
-          competition having no tournament — a competition without one
-          answers 404, and this did not. It is that we could not ask.
+          The tournament could not be read: {read.why}.
         </p>
       </section>
     );
@@ -299,7 +296,7 @@ export default function TournamentView({ compKey, surface }: {
           </div>
           {b?.projected && (
             <p className="mt-2 text-center font-mono text-[9px] uppercase tracking-wide text-ink-faint">
-              projected — pairings are not drawn until the groups finish
+              projected — pairings wait for the groups to finish
             </p>
           )}
 
@@ -379,7 +376,7 @@ export default function TournamentView({ compKey, surface }: {
             {t.assumptions && (
               <details className="mt-4">
                 <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-wide text-ink-faint">
-                  assumptions — read before quoting a number
+                  assumptions
                 </summary>
                 <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-ink-faint">
                   {Object.entries(t.assumptions).map(([k, v]) => (
@@ -390,7 +387,7 @@ export default function TournamentView({ compKey, surface }: {
                   {t.tiebreak_proxy_share != null && (
                     <li>
                       <span className="text-ink-low">proxy impact:</span>{" "}
-                      the tiebreak proxy decided a qualification slot in{" "}
+                      an estimated tiebreak decided a place in{" "}
                       {pct(t.tiebreak_proxy_share)} of simulations
                     </li>
                   )}

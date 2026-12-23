@@ -304,7 +304,7 @@ for (const width of [375, 1280]) {
         const ink = (id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el).color);
         const [mkt, read] = [await ink("mvm-mkt-home"), await ink("mvm-model-home")];
         if (m === "45") expect(mkt).toBe(read); else expect(mkt).not.toBe(read);
-        await expect(page.getByTestId("mvm-note")).not.toContainText("Missed tape refresh");
+        await expect(page.getByTestId("mvm-note")).not.toContainText("Missed refresh");
         await expectGapsAgree(page);
         await page.getByTestId("mvm-prev").click();
       }
@@ -446,7 +446,7 @@ test.describe("named absences, never a crash", () => {
     await serve(page, { state: "in", minute: "63'", series: s });
     await page.goto(`/trivela/mls/${EVENT}`);
     await expect(page.getByTestId("mvm")).toHaveAttribute("data-state", "empty");
-    await expect(page.getByTestId("mvm-absent")).toContainText("not a flat line");
+    await expect(page.getByTestId("mvm-absent")).toContainText("No readings were recorded");
   });
 
   test("a failed read is named, not empty", async ({ page }) => {

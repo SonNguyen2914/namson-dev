@@ -89,7 +89,7 @@ type St =
   | { kind: "dormant"; means: string | null }
   | { kind: "read"; d: FixtureNews };
 
-const NOT_NOBODY = "This is NOT a statement that nobody is missing.";
+const NOT_NOBODY = "Players may be missing.";
 
 const PROVIDER_NAME: Record<string, string> = {
   apifootball: "API-Football", espn: "ESPN",
@@ -191,9 +191,7 @@ export default function HubTeamNews({ eventId, slug, home, away, post }: {
           {st.kind === "dormant" && (
             <p data-testid="team-news-dormant"
               className="rounded-xl border border-dashed border-line px-3 py-3 font-mono text-[10px] leading-relaxed text-ink-low">
-              no team news was fetched for this match — the live plane is
-              not running on this deployment, so nothing was looked for.
-              This is not an empty result. {NOT_NOBODY}
+              team news is switched off here. {NOT_NOBODY}
             </p>
           )}
           {st.kind === "read" && (
@@ -217,8 +215,7 @@ function Absences({ block, home, away }: {
     return (
       <div data-testid="absences" data-state="not_sent" data-held="false">
         <p data-testid="absences-not-sent" className={box}>
-          absences — the team-news read carried no absence block for this
-          match, so whether the provider lists anyone is not known here.{" "}
+          absences — not sent.{" "}
           {NOT_NOBODY}
         </p>
       </div>
@@ -257,9 +254,8 @@ function Absences({ block, home, away }: {
       <div data-testid="absences" data-state="unavailable" data-held="false"
         data-resolved-by={joined}>
         <p data-testid="absences-unavailable" className={box}>
-          the last absence read from {who} did not succeed
-          ({fmtClock(f.captured_at)}), so who is missing is UNKNOWN — not
-          empty. {NOT_NOBODY}
+          UNKNOWN who is missing: the last read from {who} failed
+          ({fmtClock(f.captured_at)})
         </p>
         <Gap text={gap} />
       </div>
@@ -271,8 +267,7 @@ function Absences({ block, home, away }: {
         data-resolved-by={joined}
         className={held ? "opacity-50" : undefined}>
         <p data-testid="absences-empty" className={box}>
-          the provider lists none — {who} answered with an empty list
-          ({fmtClock(f.captured_at)}). {NOT_NOBODY}
+          {who} lists none ({fmtClock(f.captured_at)}). {NOT_NOBODY}
         </p>
         <Gap text={gap} />
       </div>
@@ -283,7 +278,7 @@ function Absences({ block, home, away }: {
   // a clear match; home first, away second, anything unattributed after
   const groups = new Map<string, AbsenceRecord[]>();
   for (const r of recs) {
-    const k = r.team_name?.trim() || "club not named by the provider";
+    const k = r.team_name?.trim() || "club not named";
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
   const rank = (s: "home" | "away" | null) =>
@@ -302,8 +297,8 @@ function Absences({ block, home, away }: {
         <p data-testid="absences-held"
           className="mb-2 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-low">
           held · captured {fmtClock(f.captured_at)}
-          {fmtAge(f.age_seconds) ? ` (${fmtAge(f.age_seconds)})` : ""} — older
-          than this feed&apos;s tolerance, so it may be out of date
+          {fmtAge(f.age_seconds) ? ` (${fmtAge(f.age_seconds)})` : ""} — may
+          be out of date
         </p>
       ) : (
         <p className="mb-2 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">
@@ -332,7 +327,7 @@ function Absences({ block, home, away }: {
                     className={`flex min-w-0 flex-wrap items-baseline gap-x-2 font-mono text-[11px] ${
                       gone ? "text-ink-faint" : "text-ink-mid"}`}>
                     <span className={`min-w-0 truncate ${gone ? "" : "text-ink-hi"}`}>
-                      {r.player_name || "unnamed by the provider"}
+                      {r.player_name || "not named"}
                     </span>
                     <span className="min-w-0 text-ink-low">
                       {[r.provider_type, r.provider_reason]
@@ -341,7 +336,7 @@ function Absences({ block, home, away }: {
                     </span>
                     {gone && (
                       <span className="text-[9px] uppercase tracking-[0.12em]">
-                        no longer listed at the latest read
+                        no longer listed
                       </span>
                     )}
                   </li>
@@ -352,11 +347,10 @@ function Absences({ block, home, away }: {
         ))}
       </div>
       <p className="mt-2 font-mono text-[9px] leading-relaxed text-ink-faint">
-        type and reason are {who}&apos;s own words, shown verbatim — its
-        claim, not ours. A player not listed here is not thereby fit.
+        In {who}&apos;s own words. A player not listed may still be out.
         {joined === "archive_bridge" || joined === "live_plane"
           ? <span data-testid="absences-joined">
-              {" "}This match&apos;s list was {RESOLVED_BY_WORDS[joined]}.
+              {" "}List {RESOLVED_BY_WORDS[joined]}.
             </span> : null}
       </p>
     </div>
@@ -388,16 +382,14 @@ function Releases({ lineup }: { lineup: FixtureNews["lineup"] }) {
     return (
       <p data-testid="xi-release-none"
         className="mt-4 font-mono text-[10px] leading-relaxed text-ink-faint">
-        xi release — no lineup capture is recorded for this match, so when
-        each XI appeared is not known here. That is not a claim that no XI
-        has been announced.
+        xi release — time not recorded; it may be out.
       </p>
     );
   }
   return (
     <div className="mt-4 border-t border-line pt-3">
       <p className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">
-        xi release · first seen by our capture
+        xi release · first seen
       </p>
       <ul className="space-y-1">
         {rows.map(({ prov, side, s }) => (
@@ -424,8 +416,7 @@ function Releases({ lineup }: { lineup: FixtureNews["lineup"] }) {
         ))}
       </ul>
       <p className="mt-1.5 font-mono text-[9px] leading-relaxed text-ink-faint">
-        first seen is an upper bound: neither provider timestamps a lineup,
-        so a release can only look later than it was.
+        the real release may be earlier.
       </p>
     </div>
   );

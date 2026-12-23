@@ -207,20 +207,14 @@ export default function WC26Archive() {
         <section className="mb-20 max-w-3xl" data-testid="wc26-frozen-note">
           <Eyebrow className="mb-2">what this archive keeps</Eyebrow>
           <p className="text-[13px] leading-relaxed text-ink-low">
-            This page no longer reads a backend. Its reads were taken one last
-            time on {manifest.frozen_on} and kept as they were answered. The
-            ranking board, the live scoreboard, the watched-markets panel and
-            the notification list all answered empty that day — a finished
-            match leaves the board, and the watchlist and alert rows lived in
-            a database every deploy wiped — so they are not drawn here. Each
-            match card above opens that match&apos;s frozen T-10 record where
-            one survives; the bots&apos; paper ledgers are on the Bots page.
+            Saved on {manifest.frozen_on}. A match card opens its T-10 record
+            where one was kept; paper ledgers are on the Bots page.
           </p>
         </section>
 
         <footer className="mt-24 border-t border-line pt-6 font-mono text-[11px] leading-relaxed text-ink-faint">
           Educational project. Simulated probabilities, not betting advice.
-          Archived {manifest.frozen_on}; nothing on this page refreshes.
+          Nothing on this page updates.
         </footer>
       </div>
       </main>

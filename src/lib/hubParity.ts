@@ -150,41 +150,26 @@ export type FamilyReason =
 
 export const FAMILY_REASON_WORDS: Record<FamilyReason, string> = {
   not_listed_for_fixture:
-    "Kalshi's complete listing for these families holds no tradeable "
-    + "event for this match — not listed yet, or settled and gone. Not a "
-    + "claim the exchange never priced them, and no price is implied",
+    "not open on Kalshi: not listed yet, or already settled",
   listing_incomplete:
-    "Kalshi's listing for these families was CUT OFF before this match "
-    + "(one page read, and more existed), so whether they list it is "
-    + "UNKNOWN — not \u201cnot listed\u201d",
+    "UNKNOWN: Kalshi's list was CUT OFF before this match",
   not_listed_for_competition:
-    "Kalshi listed no such series for this competition when its series "
-    + "inventory was recorded, so this page does not ask for them; a "
-    + "series added since would not show here",
+    "Kalshi had none for this competition when last checked; newer ones "
+    + "would not show",
   unavailable:
-    "the Kalshi read for these families FAILED, so whether they list this "
-    + "match is UNKNOWN — this is not “no market exists”",
+    "UNKNOWN: the Kalshi read FAILED. A market may exist",
   listed_not_sent:
-    "the backend reports these families listed for this match but sent "
-    + "no rows for them, so nothing is drawn and no price is implied",
+    "listed, but no prices were sent",
   status_unrecognised:
-    "the backend gave these families a status this page has no words "
-    + "for, so they are read as neither listed nor unlisted",
+    "not known: unrecognised status",
   not_stated:
-    "the backend's family report does not name these families for this "
-    + "hub, so whether Kalshi lists them for this match is not "
-    + "established here — and no price is implied",
+    "not known whether Kalshi lists them: not in the report",
   no_family_report:
-    "this page's payload carried no per-family report, so whether Kalshi "
-    + "lists these families for this match is not established here — "
-    + "and no price is implied",
+    "not known whether Kalshi lists them: no report sent",
   none_listed:
-    "no market in these families was read for this match — not listed, "
-    + "or the read came back empty; this page cannot tell which",
+    "no market found: not listed, or an empty read",
   plane_does_not_read:
-    "this hub's league plane does not read these families, so whether "
-    + "Kalshi lists them for this match is not established here — and no "
-    + "price is implied",
+    "not read for this league; Kalshi may list them",
 };
 
 /** Display order of the reasons: the UNKNOWNS first, because a failed
@@ -261,17 +246,16 @@ export function unservedFamilies(opts: {
  *  archive read is not carried this way — it is served as the absence
  *  itself (`archive_failed`, UNKNOWN). */
 export const ARCHIVE_READ_WORDS: Record<string, string> = {
-  not_archived: "the match archive holds no row for this fixture either",
+  not_archived: "the archive has none either",
   archive_not_reached:
-    "the match archive's T-60 and T-10 rungs are not reached yet",
-  archive_not_configured: "the match archive is not configured on this "
-    + "deployment, so it was not asked — unknown there, not none",
+    "the archive saves its reads 60 and 10 minutes before kickoff",
+  archive_not_configured: "the archive is off here, so not known",
   prematch_not_captured:
-    "the match archive captured no pre-kickoff read for it",
-  prematch_read_missing: "the match archive's rungs hold no read for it",
+    "the archive has no pre-kickoff read",
+  prematch_read_missing: "the archive has no read for it",
 };
 export const ARCHIVE_READ_UNKNOWN =
-  "the match archive answered with a reason this page has no words for";
+  "the archive gave an unknown reason";
 
 // ---------------------------------------------------------------- W1.6
 
@@ -285,12 +269,10 @@ export type AbsenceResolvedBy = (typeof ABSENCE_RESOLVED_BY)[number];
 
 /** How the read was joined, in words (shown beside a read). */
 export const RESOLVED_BY_WORDS: Record<AbsenceResolvedBy, string> = {
-  own: "captured under this match's own reference",
-  archive_bridge: "joined to API-Football's fixture by the match archive's "
-    + "bridge (both clubs and the kickoff, exact)",
-  live_plane: "joined to API-Football's fixture through the live plane's "
-    + "own fixture row",
-  none: "not joined to any API-Football fixture",
+  own: "matched directly",
+  archive_bridge: "matched to API-Football by both clubs and kickoff",
+  live_plane: "matched to API-Football by the live feed",
+  none: "not matched to API-Football",
 };
 
 /** Why no absence read is recorded, by how far the join got —
@@ -300,25 +282,15 @@ export const RESOLVED_BY_WORDS: Record<AbsenceResolvedBy, string> = {
  *  off there (`absences.archive_sweep === false`). */
 export const NEVER_CAPTURED_WORDS: Record<AbsenceResolvedBy | "not_sent"
   | "unrecognised" | "sweep_off", (who: string) => string> = {
-  own: (who) => `no absence read from ${who} is recorded for this match`,
-  archive_bridge: (who) => `this match is joined to ${who}'s fixture (by the `
-    + `match archive's bridge), but no absence read is recorded under it yet`,
-  live_plane: (who) => `this match is joined to ${who}'s fixture (through the `
-    + `live plane), but no absence read is recorded under it yet`,
-  none: (who) => `this match is not joined to any ${who} fixture yet — no `
-    + `bridge row and no live-plane row names it — so there is no absence `
-    + `read to find. Joins are made only when both clubs and the kickoff `
-    + `match exactly, never guessed`,
-  sweep_off: (who) => `this match is not joined to any ${who} fixture, and `
-    + `no join was attempted: the absence sweep that makes these joins is `
-    + `switched off on this deployment (an operator setting that spends `
-    + `metered ${who} requests), and no live-plane row names it. So there `
-    + `is no absence read to find`,
-  not_sent: (who) => `no absence read is recorded for this match. ${who} `
-    + `absences are stored under ${who}'s own fixture id, and this page `
-    + `reads by ESPN's; the payload did not say whether the two are joined`,
-  unrecognised: (who) => `no absence read is recorded for this match, and `
-    + `the backend joined it to ${who} by a route this page has no words for`,
+  own: (who) => `no absences recorded from ${who}`,
+  archive_bridge: (who) => `matched to ${who}, but no absences recorded yet`,
+  live_plane: (who) => `matched to ${who}, but no absences recorded yet`,
+  none: (who) => `not matched to ${who} yet, so no absences`,
+  sweep_off: (who) => `not matched to ${who}: that check is switched off here, so `
+    + `no absences`,
+  not_sent: (who) => `no absences recorded; not known whether this match is `
+    + `matched to ${who}`,
+  unrecognised: (who) => `no absences recorded; matched to ${who} in an unknown way`,
 };
 
 export const resolvedByOf = (v: unknown):
@@ -339,8 +311,7 @@ export const gapWords = (t: string) => t
 /** The words every team-news block carries (news proposal 1d, pinned by
  *  e2e/hub-parity.spec.ts). */
 export const TEAM_NEWS_LABEL =
-  "a read, not a signal · shadow · not advice · the live shadow model "
-  + "does not use this";
+  "shadow · not advice · the live model does not use this";
 
 /** A provider's lineup state for one side (team_news
  *  `_lineup_state_word`), in words. Only these are read; ANY other value
@@ -349,12 +320,11 @@ export const TEAM_NEWS_LABEL =
  *  the parity review found on the backend's side of this very feed. */
 export const LINEUP_STATE_WORDS: Record<string, string> = {
   released: "released",
-  not_released: "not released yet — not a claim that anyone is out",
-  no_coverage: "this provider carries no roster for this match",
+  not_released: "not released yet",
+  no_coverage: "no line-up from this source",
 };
 export const LINEUP_STATE_UNKNOWN =
-  "lineup state not known for this side — not a claim that the XI is or "
-  + "is not out";
+  "line-up state not known";
 
 // ---------------------------------------------------------------- W1.12
 
@@ -399,23 +369,23 @@ export const VENUE_BASIS_WORDS: Record<string, string> = {
  *  (`classifier_failed: KeyError`, `not_classified_here: …`) is read by
  *  its head. A code outside this table is said to be one, not guessed. */
 export const VENUE_UNRESOLVED_WORDS: Record<string, string> = {
-  team_unresolved: "one side's identity did not resolve",
+  team_unresolved: "one side is not recognised",
   finals_host_side_venue_unknown:
-    "a host nation is playing and the venue's country is not recorded",
-  no_venue: "the provider named no venue",
-  city_not_in_table: "the venue's city is not in the recorded place table",
-  city_conflict: "the venue's city name belongs to more than one country",
-  name_not_in_table: "the venue's name is not among the reviewed venues",
-  no_venue_in_summary: "ESPN's match summary names no venue",
-  sides_not_in_summary: "ESPN's match summary does not name both sides",
+    "the venue's country is not recorded",
+  no_venue: "no venue named",
+  city_not_in_table: "its city is not in our list",
+  city_conflict: "its city name is in more than one country",
+  name_not_in_table: "its name is not in our list",
+  no_venue_in_summary: "ESPN names no venue",
+  sides_not_in_summary: "ESPN does not name both sides",
   country_not_in_league_registry:
-    "the venue's country is not one the league registry knows",
-  classifier_failed: "the venue classifier failed on this match",
+    "its country is not in our list",
+  classifier_failed: "the check failed",
   not_classified_here:
-    "this competition has no venue rule registered on this page",
+    "no venue rule for this competition",
 };
 export const VENUE_UNRESOLVED_UNKNOWN =
-  "the backend named a reason this page has no words for";
+  "unknown reason";
 
 export const venueUnresolvedWords = (why: string) =>
   VENUE_UNRESOLVED_WORDS[why]
@@ -468,21 +438,17 @@ export function venueFrom(slug: string, routeClass: unknown,
  *  VenueSource codes). */
 export const VENUE_GAP_WORDS: Record<
   Exclude<VenueSource, "hub_route" | "frozen_read">, string> = {
-  plane_sends_none: "this hub's match route carries no derived venue "
-    + "class and no frozen pre-kickoff read",
-  no_frozen_read: "this hub's match route carries no derived venue class, "
-    + "and there is no frozen pre-kickoff read on this page to carry one",
-  refused_read: "this hub's match route carries no derived venue class, "
-    + "and the frozen pre-kickoff read was a refusal, which keeps none",
-  read_without_class: "this hub's match route carries no derived venue "
-    + "class, and the frozen pre-kickoff read on this page carries none",
+  plane_sends_none: "not sent",
+  no_frozen_read: "no pre-kickoff read",
+  refused_read: "the pre-kickoff read was refused",
+  read_without_class: "the pre-kickoff read has none",
 };
 
 /** Where the class on the line came from, in words. */
 export const VENUE_SOURCE_WORDS: Record<"hub_route" | "frozen_read",
   string> = {
-  hub_route: "classified by the board's own rule for this competition",
-  frozen_read: "as the frozen pre-kickoff read classified it",
+  hub_route: "by the board's rule",
+  frozen_read: "from the pre-kickoff read",
 };
 
 // ---------------------------------------------------------------- W1.5
@@ -500,35 +466,24 @@ export type ShotGap = ShotNotKnown | "unrecognised";
 
 export const SHOT_GAP_WORDS: Record<ShotGap, string> = {
   not_requested:
-    "no shot state was asked for on this read. The match archive keeps "
-    + "goal and red-card minutes and the team totals, not a shot-by-shot "
-    + "tape, and ESPN's play-by-play is read only when the review asks "
-    + "for it. Not known — not a goalless tape, and not a failed read",
+    "Shots over time: not known. They were not asked for",
   no_play_by_play_published:
-    "no shot state can be read for this match: ESPN publishes no "
-    + "play-by-play for this competition's feed (AFCON qualifiers: none "
-    + "of 26 probed matches carried commentary), so there is nothing to "
-    + "count shots from. A data wall, not a pending build — not known, "
-    + "never a no",
+    "Shots over time: not known. ESPN publishes no play-by-play for "
+    + "this competition",
   empty_play_by_play:
-    "ESPN's play-by-play feed came back with no plays for this match, so "
-    + "no checkpoint can be read. Not known — and NOT a goalless tape",
+    "Shots over time: not known. ESPN's play-by-play came back empty",
   team_ids_missing:
-    "the two sides' ESPN team ids are missing or identical in the match "
-    + "archive, so a play cannot be credited to either side. Not known — "
-    + "not a goalless tape",
+    "Shots over time: not known. The two teams cannot be told apart in "
+    + "ESPN's data",
   /* THE RESEARCH SEAL (backend src/seal.py, 2026-10-25): a match kicking
      off 28 Sep – 8 Nov has its result, shot state and verdicts withheld
      by the review routes until the look (`sealed: true`,
      `result_missing_reason: "sealed"`). */
   sealed:
-    "this match kicked off inside the research seal (28 Sep – 8 Nov), so "
-    + "its score, shot state and verdicts are hidden until the look on "
-    + "9 Nov. Withheld on purpose — not a failed read",
+    "Sealed for research (28 Sep – 8 Nov): score, shots and verdicts are "
+    + "hidden on purpose until 9 Nov",
   unrecognised:
-    "the backend says this match's shot state is not known, for a reason "
-    + "this page has no words for. Not known — not a goalless tape, and "
-    + "not a failed read",
+    "Shots over time: not known. Unknown reason",
 };
 
 /** Where a read shot state came from (`shot_state.source`), in words. */

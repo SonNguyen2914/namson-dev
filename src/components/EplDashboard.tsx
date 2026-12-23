@@ -155,8 +155,7 @@ export default function EplDashboard() {
           </h2>
           {odds.s === "error" && (
             <Empty>
-              epl shadow-odds read failed — no model number is shown on any
-              fixture below, and that is not the same as no run existing
+              epl shadow odds not read; runs may exist
             </Empty>
           )}
           {today.s === "loading" ? (
@@ -199,23 +198,18 @@ export default function EplDashboard() {
             Raw exchange prices.{" "}
             {modelState === "dark" ? (
               <>
-                epl-2026-v0 is scaffolded but <em>dark</em> — unapproved,
-                structurally refused by the backend — so no model number
-                appears anywhere on this page until it earns approval
-                through prospective evaluation.
+                epl-2026-v0 is <em>dark</em>: not approved, so no model numbers
+                are shown.
               </>
             ) : modelState === "unavailable" ? (
               <>
-                The model&apos;s state could not be read, so this page
-                makes no claim about it either way.
+                The model&apos;s state could not be read.
               </>
             ) : (
               <>
-                Any model number shown beside them is epl-2026-v0 shadow
-                output — observational, never advice.
+                Model numbers are epl-2026-v0 shadow output, never advice.
               </>
-            )}{" "}
-            Real-money signals are disabled server-side.
+            )}
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
@@ -225,8 +219,7 @@ export default function EplDashboard() {
             <Empty>
               no open premier league books right now
               {disco.s === "error"
-                ? " — and the series probe failed, so whether kalshi lists "
-                  + "the series at all is unknown here"
+                ? " — not known whether kalshi lists any"
                 : ""}
             </Empty>
           ) : (
@@ -285,7 +278,7 @@ export default function EplDashboard() {
             // a ball is kicked. Rendering that would crown Bournemouth —
             // the backend withholds the table. It also sends none when its
             // own read came back empty, so this names no reason.
-            <Empty>the standings feed carried no table</Empty>
+            <Empty>no table sent</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6">
               {tables.d.map((t) => <StandingsTable key={t.table} t={t} />)}
@@ -307,25 +300,15 @@ function ModelStatus({ state }: { state: ModelState }) {
   const copy = {
     dark: {
       head: "model status · epl-2026-v0 — dark",
-      body: "The engine is wired end-to-end (fixtures, identity, market "
-        + "discovery, lock machinery) but the model is unapproved and "
-        + "produces no output. Approval is earned through the same "
-        + "evaluation ladder MLS passed, on real results. Until then this "
-        + "hub shows data, never predictions.",
+      body: "The model is not approved, so there are no predictions.",
     },
     approved_no_runs: {
       head: "model status · epl-2026-v0 — approved / no runs",
-      body: "epl-2026-v0 is approved for shadow collection, and no "
-        + "complete run exists yet. This is an empty result, not a "
-        + "withheld one: nothing has been produced to show. Odds appear "
-        + "here as soon as the first sweep completes.",
+      body: "Approved for shadow use; no run has finished yet.",
     },
     unavailable: {
       head: "model status · unavailable",
-      body: "The odds board could not be read, so this page cannot say "
-        + "what state the model is in. That is a FAILURE, not a design "
-        + "decision — absence of odds here means nothing until the read "
-        + "succeeds.",
+      body: "The odds could not be read. This is a FAILURE; odds may exist.",
     },
   }[state];
   return (

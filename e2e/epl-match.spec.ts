@@ -124,7 +124,7 @@ test.describe("EPL scenario fee policy", () => {
       await page.getByRole("button", { name: /betting strategy/i })
         .click();
       await expect(page.getByText(/general taker only/i)).toBeVisible();
-      await expect(page.getByText(/ceil-to-centicent/i)).toBeVisible();
+      await expect(page.getByText(/arithmetic only/i)).toBeVisible();
     });
 });
 
@@ -211,7 +211,7 @@ test.describe("input quality is the payload's set, not a list typed here", () =>
         { ...RUN_WITH_QUALITY, input_quality: null } } });
       await expect(page.getByTestId("input-quality-chip")).toHaveCount(0);
       await expect(page.getByTestId("input-quality-absent"))
-        .toContainText("NOT a statement that the inputs were complete");
+        .toContainText("inputs may be incomplete");
     });
 });
 
@@ -227,7 +227,7 @@ test.describe("a bar is drawn from the numbers beside it, or not at all", () => 
       ] });
       await expect(page.getByTestId("stat-bar-possession")).toHaveCount(0);
       await expect(page.getByTestId("stat-unreadable-possession"))
-        .toContainText("a share cannot be formed from one number");
+        .toContainText("one side is missing");
     });
 
   test("neither side readable draws no 50/50 either — no split is not "
@@ -237,7 +237,7 @@ test.describe("a bar is drawn from the numbers beside it, or not at all", () => 
       ] });
       await expect(page.getByTestId("stat-bar-shots")).toHaveCount(0);
       await expect(page.getByTestId("stat-unreadable-shots"))
-        .toContainText("neither side");
+        .toContainText("not on the feed");
     });
 
   test("two real numbers still draw the bar — including a real zero",
@@ -270,7 +270,7 @@ test.describe("team news: could not ask is not not yet announced", () => {
                                        strength_available: true } });
       const absent = page.getByTestId("xi-side-absent");
       await expect(absent).toBeVisible();
-      await expect(absent).toContainText("NOT a statement that the XI is unannounced");
+      await expect(absent).toContainText("it may already be announced");
       // and the side that IS unreleased keeps its own, different words
       await openHub(page, { lineups: { home: SIDE({ released: false,
         starters: [] }), away: SIDE(), strength_available: true } });
@@ -284,7 +284,7 @@ test.describe("team news: could not ask is not not yet announced", () => {
                                        away: SIDE(),
                                        strength_available: true } });
       await expect(page.getByTestId("xi-released-empty"))
-        .toContainText("an empty list where eleven names should be");
+        .toContainText("the names were not sent");
     });
 
 });
@@ -308,8 +308,7 @@ test.describe("an unrecognised orientation refuses; it does not fold", () => {
       await page.getByRole("button", { name: /ESPN form \+ H2H/i }).click();
       const row = page.getByTestId("h2h-unoriented");
       await expect(row).toBeVisible();
-      await expect(row).toContainText("no home/away orientation");
-      await expect(row).toContainText("are NOT attributed to a side");
+      await expect(row).toContainText("home and away not known");
     });
 
   test("a row that DOES carry an orientation is still read normally",
@@ -425,8 +424,8 @@ test.describe("a column's caveat is on the page, not on a title", () => {
       const basis = page.getByTestId("markets-column-basis");
       await expect(basis).toBeVisible();
       await expect(basis).toContainText("CURRENT ask");
-      await expect(basis).toContainText("Kalshi's entry fee");
-      await expect(basis).toContainText("payout multiple at the buyable ask");
+      await expect(basis).toContainText("Kalshi's fee");
+      await expect(basis).toContainText("payout multiple at the ask");
       // pre-kickoff there is nothing to warn about
       await expect(page.getByTestId("edge-vs-repriced-book"))
         .toHaveCount(0);

@@ -42,9 +42,9 @@ export const failedRead = (why?: unknown): FailedRead =>
  *  refusal asks (lib/usePoll). */
 export const feedDown = (f: FailedRead, feed: string) =>
   f.offline
-    ? `${OFFLINE_DETAIL} — ${feed} feed not read, asking again by itself`
+    ? `${OFFLINE_DETAIL} — ${feed} feed not read, asking again`
     : `${feed} feed unavailable${f.why ? ` — ${f.why}` : ""}`
-      + " — retrying, less often while it keeps failing";
+      + " — retrying";
 
 type AnyRead = { s: "loading" | "ok" | "error" };
 
@@ -61,8 +61,8 @@ export function slateHeading(
     live: " · live data",
     title: allToday ? "Today's slate" : "Next matchday",
     note: beside.some((r) => r.s === "error")
-      ? `· ${feed}, read less often while another read fails`
-      : `· ${feed}, 60s poll`,
+      ? `· ${feed}`
+      : `· ${feed}`,
   };
 }
 
@@ -72,7 +72,7 @@ export function slateHeading(
 export function noTable(d: unknown): string {
   const why = (d as { empty_reason?: unknown } | null)?.empty_reason;
   return typeof why === "string" && why.trim() && why.length <= 200
-    ? why.trim() : "the standings feed carried no table";
+    ? why.trim() : "no table sent";
 }
 
 /** What to say above a table the backend served from earlier, because its

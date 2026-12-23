@@ -82,11 +82,11 @@ export default function AskAnalyst({ league, eventId, demo }: {
         </div>
       )}
       <p data-testid="ask-honesty" className="mt-4 text-[12px] leading-relaxed text-ink-low">
-        An AI writes the answer and can be wrong; only the numbers are checked. Your question is sent
-        to the AI&apos;s provider, so leave personal details out of it.
+        An AI answers and can be wrong; only the numbers are checked. Your question goes to
+        the AI&apos;s provider: leave out personal details.
       </p>
       <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
-        questions are capped per hour · answers use only Trivela&apos;s numbers · not betting advice
+        limited questions per hour · not betting advice
       </p>
     </section>
   );

@@ -193,9 +193,9 @@ export default function MarketVsRead({ d, s }: {
         );
       })()}
       <p className="mt-2 font-mono text-[10px] leading-relaxed text-ink-faint">
-        three segments, vig removed — win, draw, win.{" "}
+        win, draw, win; margin removed.{" "}
         {d.read_three_way
-          ? `Our own three-way sits beside it: ${d.read_three_way.basis}.`
+          ? `Ours: ${d.read_three_way.basis}.`
           : d.read_is_two_way?.why}
       </p>
 
@@ -325,9 +325,8 @@ export default function MarketVsRead({ d, s }: {
         return (
           <p data-testid="raw-elo-refused" data-missing-side={hasH ? "away" : "home"}
             className="mt-3 font-mono text-[10px] leading-relaxed text-ink-faint">
-            no elo pair — {src} rates {rated} and carries no rating for{" "}
-            {missing}. One side&rsquo;s number is not a comparison, so
-            neither is printed here.
+            no elo pair — {src} rates {rated}, not{" "}
+            {missing}.
           </p>
         );
       })()}
@@ -377,8 +376,7 @@ export default function MarketVsRead({ d, s }: {
             ))}
             <p className="pt-1 font-mono text-[10px] text-ink-faint">
               vig {((d.market_vig ?? 0) * 100).toFixed(1)}pts, removed
-              proportionally — an assumption about how the exchange spreads
-              it, not a measurement
+              proportionally (an assumption)
             </p>
           </div>
         </details>

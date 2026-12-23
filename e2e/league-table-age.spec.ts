@@ -55,8 +55,8 @@ for (const l of LEAGUES) {
       const main = await open(page, l, json({ error: "league_table_unavailable",
         reason: "league_table_unavailable", league: l.id, detail: WHY }, 503));
       await expect(main).toContainText(
-        `${l.feed} feed unavailable — ${WHY} — retrying, less often while it keeps failing`);
-      await expect(main).not.toContainText(/carried no table|no standings yet/);
+        `${l.feed} feed unavailable — ${WHY} — retrying`);
+      await expect(main).not.toContainText(/no table sent|no standings yet/);
     });
 }
 
@@ -71,14 +71,14 @@ for (const { l, none, why } of [
   test(`${l.id}: an empty table gives the backend's reason`, async ({ page }) => {
     const main = await open(page, l, json({ ...none, empty_reason: why }));
     await expect(main).toContainText(why);
-    await expect(main).not.toContainText(/carried no table/);
+    await expect(main).not.toContainText(/no table sent/);
   });
 
   test(`${l.id}: an empty table without a reason says only that`,
     async ({ page }) => {
       for (const odd of [undefined, "", 7, "x".repeat(201)]) {
         const main = await open(page, l, json({ ...none, empty_reason: odd }));
-        await expect(main).toContainText("the standings feed carried no table");
+        await expect(main).toContainText("no table sent");
         await page.unrouteAll({ behavior: "ignoreErrors" });
       }
     });

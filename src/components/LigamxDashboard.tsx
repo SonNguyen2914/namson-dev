@@ -141,8 +141,7 @@ export default function LigamxDashboard() {
           </h2>
           {odds.s === "error" && (
             <Empty>
-              liga mx shadow-odds read failed — no model number is shown on
-              any fixture below, and that is not the same as no run existing
+              liga mx shadow odds not read; runs may exist
             </Empty>
           )}
           {today.s === "loading" ? (
@@ -184,8 +183,7 @@ export default function LigamxDashboard() {
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
             Raw exchange prices.{" "}
             <ModelStateNote state={modelState} version="liga-mx-2026-v0" />{" "}
-            Nothing here is a recommendation, and real-money signals are
-            disabled server-side.
+            Not a recommendation.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
@@ -242,11 +240,8 @@ export default function LigamxDashboard() {
           </Eyebrow>
           <h2 className="mb-2 text-lg font-medium text-ink-hi">Standings</h2>
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
-            Liga MX plays two tournaments a season — Apertura (Jul–Dec)
-            and Clausura (Jan–May), each with its own table and its own
-            Liguilla. Every table below is labelled with the tournament
-            ESPN itself names; a tournament that has not kicked off shows
-            no table at all.
+            Two tournaments a season, each with its own table: Apertura
+            (Jul–Dec) and Clausura (Jan–May). No table before kick-off.
           </p>
           {aged && (
             <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>

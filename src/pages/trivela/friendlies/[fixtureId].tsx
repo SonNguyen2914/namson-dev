@@ -155,7 +155,7 @@ function MarketVsStrength({ books, strength }: {
     <section className="mt-10">
       <Eyebrow tone="accent">market · kalshi</Eyebrow>
       <h2 className="mt-3 text-lg text-ink-hi">
-        What the exchange charges, and how the clubs compare
+        Prices and strength
       </h2>
 
       {(!rows.length) && (
@@ -163,15 +163,15 @@ function MarketVsStrength({ books, strength }: {
           className="mt-4 rounded-xl border border-line bg-elev px-4 py-4 font-mono text-[11px] uppercase leading-relaxed tracking-wide text-ink-faint">
           {unavailable && (
             <span data-testid="friendly-book-unavailable"
-              title="The exchange's markets for this fixture could not be read; asked again on the next poll. This is not “no book exists”."
+              title="Markets not read; asking again. A book may exist."
               className={`${FLAG_TAG} mr-2 align-[1px]`}>
               unavailable
             </span>
           )}
           {books?.means
             || (books?.status === "no_event_bridged"
-              ? "no tradeable kalshi event bridges to this fixture"
-              : "the book could not be read — not “no book exists”")}
+              ? "no open kalshi market for this match"
+              : "the book was not read; it may exist")}
         </p>
       )}
 
@@ -181,7 +181,7 @@ function MarketVsStrength({ books, strength }: {
           {thin && (
             <p data-testid="friendly-book-thin" className="mb-2 flex items-center gap-2 font-mono text-[10px] leading-relaxed text-ink-low">
               <ThinTag reasons={books?.book?.thin_reasons} askSum={books?.book?.ask_sum} />
-              <span>too thin to read as a probability — the cents are the exchange&apos;s own; implied % is withheld</span>
+              <span>too thin for a probability; implied % withheld</span>
             </p>
           )}
           <table className="w-full min-w-[30rem] border-collapse text-sm">
@@ -224,9 +224,7 @@ function MarketVsStrength({ books, strength }: {
             </tbody>
           </table>
           <p className="mt-2 font-mono text-[10px] leading-relaxed text-ink-faint">
-            implied % contains the exchange&apos;s spread — it is not a
-            de-vigged fair value. Fees from the canonical exact-decimal
-            helper, not an approximation.
+            implied % includes the exchange&apos;s spread; not a fair value.
           </p>
         </div>
       )}
@@ -279,7 +277,7 @@ function MarketVsStrength({ books, strength }: {
         ) : (
           <p className="mt-3 font-mono text-[11px] leading-relaxed text-ink-faint">
             {strength?.unavailable_reason
-              || "no strength read for this pairing"}
+              || "no strength read"}
             {strength?.home?.rated === false && strength.home.reason_words
               ? ` · home: ${strength.home.reason_words}`
               : ""}
@@ -298,7 +296,7 @@ function MarketVsStrength({ books, strength }: {
           <div className="mt-4 rounded-lg border border-line/70 p-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-mono text-[10px] uppercase tracking-wide text-ink-faint">
-                calibrated on our own measurement
+                our calibration
               </span>
               <span className="font-mono text-[9px] uppercase tracking-wide text-ink-faint">
                 shrink {strength.calibrated.shrink_k} · {strength.calibrated.measured_at}
@@ -342,11 +340,8 @@ function MarketVsStrength({ books, strength }: {
       </div>
 
       <p className="mt-4 font-mono text-[10px] leading-relaxed text-ink-faint">
-        THE TWO NUMBERS ARE NOT THE SAME KIND OF QUANTITY AND ARE NOT
-        SUBTRACTED. The market column is a three-way price carrying a
-        spread; the strength read is a two-way expected points share with
-        draws counted as half. No difference between them is computed, and
-        none should be read as value.
+        DO NOT SUBTRACT THESE TWO NUMBERS: one is a price with a spread, the
+        other a points share (a draw counts half).
       </p>
     </section>
   );
@@ -462,8 +457,7 @@ export default function FriendlyMatchPage() {
         {err && !d && (
           <p data-testid="feed-failed" role="status"
             className="font-mono text-[11px] leading-relaxed text-warn">
-            the match feed read failed: {err}. Nothing below is a claim about
-            this fixture. Retrying — less often while it keeps failing.
+            the match could not be loaded: {err}. Retrying.
           </p>
         )}
         {/* A REFRESH THAT FAILED IS NOT A PAGE THAT IS UP TO DATE — the
@@ -472,9 +466,8 @@ export default function FriendlyMatchPage() {
         {err && d && (
           <p data-testid="feed-stale" role="status"
             className="mb-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
-            the last refresh FAILED ({err}) — every number below is held
-            from the previous successful fetch, not current. Retrying —
-            less often while it keeps failing.
+            the last refresh FAILED ({err}) — the numbers below are old, not
+            current. Retrying.
           </p>
         )}
         {f && (
@@ -519,7 +512,7 @@ export default function FriendlyMatchPage() {
                   {f.league_name || "club friendly"}
                 </span>
                 <span className="rounded-md border border-line px-2 py-0.5 text-ink-faint">
-                  no model · friendlies are not modelled here
+                  no model for friendlies
                 </span>
               </div>
             </section>
@@ -539,32 +532,24 @@ export default function FriendlyMatchPage() {
                 claim below is still made — just once, and briefly. */}
             <details className="mt-10 rounded-xl border border-line bg-elev">
               <summary className="cursor-pointer px-4 py-3 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
-                what these numbers are, and are not
+                about these numbers
               </summary>
               <div className="space-y-2 px-4 pb-4 font-mono text-[10px] leading-relaxed text-ink-faint">
                 <p>
-                  The strength read is an EXTERNAL, unevaluated orientation
-                  figure — not a forecast, not a model output, and below
-                  every evidence class an approved model here is judged
-                  against. No home-field term is applied.
+                  The strength read is EXTERNAL and untested: not a forecast, not
+                  our model. It ignores home advantage.
                 </p>
                 <p>
-                  It is an expected POINTS share with draws counted as half,
-                  not a win probability, and carries no draw number.
+                  It is a POINTS share (a draw counts half), not a win
+                  probability.
                 </p>
                 <p>
-                  The market table above still shows no difference column:
-                  a raw three-way price and a points share are not the same
-                  quantity. The block beneath it computes one only after
-                  converting the book onto the SAME scale — P(win) plus half
-                  P(draw), vig removed — which is what makes subtraction
-                  mean anything.
+                  The difference shown first puts the prices on the SAME scale:
+                  P(win) plus half P(draw), margin removed.
                 </p>
                 <p>
-                  That difference is a DISAGREEMENT between two sources, not
-                  a verified mispricing. Our read beats a coin flip only
-                  narrowly, and the market&apos;s own accuracy on friendlies
-                  is unmeasured here.
+                  It is a DISAGREEMENT between two sources, not a wrong price.
+                  Our read beats a coin flip only narrowly.
                 </p>
                 {d?.strength?.attribution && <p>{d.strength.attribution}</p>}
                 {d?.strength?.as_of && <p>ratings as of {d.strength.as_of}.</p>}

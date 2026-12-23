@@ -90,7 +90,7 @@ test.describe("deterministic contract tests (recorded payloads)", () => {
     await expect(page.getByText(/no player-strength feed for liga-mx-2026/i)
       .first()).toBeVisible();
     // ...and it is explicitly NOT read as "nobody is missing"
-    await expect(page.getByText(/not a statement that nobody is missing/i)
+    await expect(page.getByText(/players may be missing/i)
       .first()).toBeVisible();
   });
 
@@ -137,7 +137,7 @@ test.describe("deterministic contract tests (recorded payloads)", () => {
       expect(body).toMatch(/no completed prediction run/i);
       expect(body).not.toMatch(/\b0\.0%|\b0%\s*draw/i);
       // and the shadow framing survives the empty state
-      expect(body).toMatch(/shadow mode|not advice|recommendations disabled/i);
+      expect(body).toMatch(/shadow mode|not advice/i);
     });
 
   test("scouting rows: the result letter always matches its own scoreline",

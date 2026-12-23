@@ -127,8 +127,7 @@ export default function MlsDashboard() {
           </h2>
           {odds.s === "error" && (
             <Empty>
-              mls shadow-odds read failed — no model number is shown on any
-              fixture below, and that is not the same as no run existing
+              mls shadow odds not read; runs may exist
             </Empty>
           )}
           {today.s === "loading" ? (
@@ -168,10 +167,8 @@ export default function MlsDashboard() {
             </span>
           </h2>
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
-            Raw exchange prices. Where a fixture shows model numbers they
-            come from mls-2026-v0 running in <em>shadow mode</em> —
-            observational output logged for prospective validation, never
-            a recommendation. Real-money signals are disabled server-side.
+            Raw exchange prices. Model numbers come from mls-2026-v0 in{" "}
+            <em>shadow mode</em>: never a recommendation. Real-money signals are disabled.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>

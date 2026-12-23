@@ -72,7 +72,7 @@ const SuggestionCard = dynamic(loadSuggestionCard, {
         </span>
       </div>
       <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
-        {error ? "card unavailable — reload the page to try again"
+        {error ? "card unavailable — reload the page"
           : "assembling card…"}
       </p>
     </section>
@@ -310,56 +310,43 @@ function VenueLine({ v, source, m, slug }: {
   let text: string;
   switch (cls) {
     case "NEUTRAL":
-      text = "neutral ground — neither side's country hosts, so “home” "
-        + "and “away” here are only ESPN's listing order; no side is "
-        + "treated as host";
+      text = "neutral ground — no side hosts; “home” is only ESPN's order";
       break;
     case "TRUE_HOME":
       text = nation
-        ? `${home} hosts — the venue is in the listed home side's country`
-        : `${home} hosts — the venue is in the country where the listed `
-          + "home side's league plays, and the away side's league does not";
+        ? `${home} hosts, in its own country`
+        : `${home} hosts, in its league's country`;
       break;
     case "OPPONENT_COUNTRY":
       text = (nation
-        ? `${away} hosts — the venue is in the listed away side's country`
-        : `${away} hosts — the venue is in the country where the listed `
-          + "away side's league plays")
-        + `; ESPN lists ${home} first, which is only its listing order`;
+        ? `${away} hosts, in its own country`
+        : `${away} hosts, in its league's country`)
+        + `; ESPN lists ${home} first`;
       break;
     case "DOMESTIC":
-      text = `${home} hosts — both clubs' league plays in the venue's `
-        + "country, so the listed home side is taken as host (the board's "
-        + "rule; the ground itself is not placed)";
+      text = `${home} hosts — listed home side; the ground itself is not checked`;
       break;
     case "UNKNOWN":
-      text = "venue not placed — the venue could not be resolved to a "
-        + "country, so no side is treated as host"
+      text = "venue not placed — its country is not known, so no side is host"
         + (why ? ` (${why})` : "");
       break;
     case "unrecognised":
-      text = "the venue class sent is not one this page knows, so the "
-        + "ground is not read as home or as neutral";
+      text = "unknown venue type — not read as home or neutral";
       break;
     default:
       text = (m.neutral_site === true
-        ? "ESPN flags this ground as a neutral site — the provider's flag, "
-          + "not a derived class. " : "")
-        + "venue class not on this page — "
+        ? "ESPN calls this ground neutral. " : "")
+        + "venue not known — "
         + (source === "hub_route"
-          ? "this hub's match route sent a venue class with no class in it"
+          ? "an empty answer came back"
           : source === "frozen_read" ? VENUE_GAP_WORDS.read_without_class
             : VENUE_GAP_WORDS[source])
         + (nation
-          ? ". ESPN's own neutral-site flag is not read as a measurement "
-            + "(it was false on every recorded national summary, neutral "
-            + "grounds included), so “home” here is only ESPN's listing "
-            + "order"
+          ? "; “home” is only ESPN's order"
             + (slug === "afcon"
-              ? "; at the AFCON finals, two non-host nations meet on "
-                + "neutral ground" : "")
-          : ", so “home” is ESPN's listing and this page does not "
-            + "classify the ground");
+              ? ". AFCON finals matches without the host are on neutral "
+                + "ground" : "")
+          : "; “home” is only ESPN's order");
   }
   return (
     <p data-testid="venue-class" data-class={cls} data-source={source}
@@ -426,9 +413,7 @@ function Guard({ name, k, children }: {
     <ErrorBoundary resetKey={k} fallback={() => (
       <p data-testid="section-down" data-section={name}
         className="mt-6 rounded-xl border border-dashed border-line px-4 py-3 font-mono text-[10px] leading-relaxed text-ink-faint">
-        {name} — this section could not be drawn from the payload received.
-        Nothing here is a claim about the match; the rest of the page does
-        not depend on it.
+        {name} — this section failed to load. The rest of the page still works.
       </p>
     )}>
       {children}
@@ -511,7 +496,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
     const d = await r.json();
     if (signal.aborted) return "stop";
     if (!d?.match || typeof d.match !== "object") {
-      setErr("the backend answered with no match block");
+      setErr("no match in the answer");
       return "failed";
     }
     setM(normalMatch(d.match)); setBook(d.book ?? null);
@@ -580,8 +565,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
         {err && !m && (
           <p data-testid="feed-failed" role="status"
             className="mt-10 rounded-2xl border border-dashed border-warn/40 px-4 py-8 text-center font-mono text-[11px] leading-relaxed text-warn">
-            the match feed read failed: {err}. Nothing below is a claim about
-            this match. Retrying — less often while it keeps failing.
+            the match could not be loaded: {err}. Retrying.
           </p>
         )}
         {/* A REFRESH THAT FAILED IS NOT A PAGE THAT IS UP TO DATE. The
@@ -596,9 +580,8 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
         {err && m && (
           <p data-testid="feed-stale" role="status"
             className="mt-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
-            the last refresh FAILED ({err}) — every number below is held
-            from the previous successful fetch, not current. Retrying —
-            less often while it keeps failing.
+            the last refresh FAILED ({err}) — the numbers below are old, not
+            current. Retrying.
           </p>
         )}
 
@@ -707,8 +690,8 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
                               : leadWords(boardRead.captured_seconds_before_kickoff)
                                 ? ` · ${leadWords(boardRead.captured_seconds_before_kickoff)}` : ""}
                             {" · "}{boardRead.origin_note} · a read, not a signal</>
-                        : <>no board read on record · {boardRead?.origin_note
-                            ?? "the payload carried no board read, so whether one was frozen is not known here"}</>}
+                        : <>no board read · {boardRead?.origin_note
+                            ?? "not known whether one was saved"}</>}
                     </p>
                     {/* A LEAGUE'S `not_frozen` CARRIES THE ARCHIVE'S OWN
                         ANSWER beside it: no snapshot, and what the match
@@ -728,9 +711,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
                       && boardRead.state?.refused === true && (
                       <p data-testid="board-read-refused"
                         className="mt-1 font-mono text-[10px] leading-relaxed text-ink-low">
-                        frozen before kickoff, the board refused this
-                        pairing and named no favourite — what it said, not
-                        a pick
+                        before kickoff the board refused this pairing: no favourite
                       </p>
                     )}
                     {boardRead?.origin === "captured" && (() => {
@@ -741,10 +722,10 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
                       return (
                         <p data-testid="board-read-favourite"
                           className="mt-1 font-mono text-[10px] leading-relaxed text-ink-low">
-                          frozen before kickoff, the board named{" "}
-                          <span className="text-ink-mid">{fav}</span> the
-                          favourite over <span className="text-ink-mid">{opp}</span>{" "}
-                          — what it said, not a pick
+                          before kickoff the board had{" "}
+                          <span className="text-ink-mid">{fav}</span> as
+                          favourite over <span className="text-ink-mid">{opp}</span>;{" "}
+                          not a pick
                         </p>
                       );
                     })()}
@@ -899,21 +880,17 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
                   {!book && (
                     <p data-testid="book-vs-chart"
                       className="mt-1 font-mono text-[10px] leading-relaxed text-ink-faint">
-                      this panel reads Kalshi&apos;s CURRENT open list; the
-                      model vs market chart above draws the Kalshi quotes
-                      stored while the book was open, when any were
+                      prices now; the chart above shows stored prices
                     </p>
                   )}
                   {!book && books.length === 0 && (
                     <p data-testid="families-none"
                       className="mt-1 font-mono text-[10px] leading-relaxed text-ink-faint">
                       {bookMeta?.families_not_read_because
-                        ? <>no Kalshi family is on this page for this match
-                            — {plainWords(bookMeta.families_not_read_because)}</>
-                        : <>no Kalshi family is on this page for this match —
-                            every other family is read off the winner book,
-                            which is not here, so no price is implied for any
-                            of them</>}
+                        ? <>no Kalshi markets shown —{" "}
+                            {plainWords(bookMeta.families_not_read_because)}</>
+                        : <>no Kalshi markets shown: they are read with the
+                            winner market, which is missing</>}
                     </p>
                   )}
                   <OtherSeries list={bookMeta?.other_series} />
@@ -946,7 +923,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
                           {trader.title ?? "trader's model (untested)"} · shadow · not advice
                         </Eyebrow>
                         <TripleBar m={m} probs={traderProbs(trader)} hex={cfg.accentHex}
-                          caption={`${trader.model ?? "trader's model"} · ${trader.label ?? "experimental, unproven"} · the trading agent's own pre-match read, not an approved shadow model`}
+                          caption={`${trader.model ?? "trader's model"} · ${trader.label ?? "experimental, unproven"} · the trader's own pre-match read`}
                           emptyText={cfg.modelEmptyText} />
                       </div>
                     ) : (
@@ -1183,8 +1160,7 @@ function InputQuality({ run }: { run?: ModelRun }) {
       <div className="mt-4 border-t border-line pt-3">
         <p data-testid="input-quality-absent"
           className="font-mono text-[9px] uppercase leading-relaxed tracking-[0.14em] text-ink-faint">
-          input quality at run time — not recorded on this run. This is
-          NOT a statement that the inputs were complete.
+          input quality — not recorded; inputs may be incomplete
         </p>
       </div>
     );
@@ -1194,7 +1170,7 @@ function InputQuality({ run }: { run?: ModelRun }) {
   return (
     <div className="mt-4 border-t border-line pt-3">
       <p className="mb-2 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">
-        input quality at run time
+        input quality
       </p>
       <div data-testid="input-quality" className="flex flex-wrap gap-1.5">
         {keys.map((key) => {
@@ -1312,7 +1288,7 @@ function TemporalBasis({ model, run, fetchedAt, version }: {
     value: `live · ${fmtTime(fetchedAt || undefined)}`, active: true });
   return (
     <div className="mb-4 rounded-xl border border-line bg-elev2 p-3">
-      <Eyebrow className="mb-2">temporal basis</Eyebrow>
+      <Eyebrow className="mb-2">times</Eyebrow>
       <div className="grid gap-1.5 sm:grid-cols-2">
         {rows.map((r) => (
           <div key={r.label}
@@ -1330,8 +1306,8 @@ function TemporalBasis({ model, run, fetchedAt, version }: {
       </div>
       <p className="mt-2.5 font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-ink-faint">
         {run
-          ? `edge below = ${modelUsed} model (${fmtTime(run?.captured_at)}) vs the CURRENT market ask (${fmtTime(fetchedAt || undefined)}) — two different moments. the T-10 frozen book is recorded (in the corpus) but is not the comparator shown here.`
-          : `no model exists to compare — ${version} is dark, so the market bar below stands alone as raw exchange prices.`}
+          ? `edge below = ${modelUsed} model (${fmtTime(run?.captured_at)}) vs the CURRENT market ask (${fmtTime(fetchedAt || undefined)}) — two different moments.`
+          : `no model to compare — ${version} is dark; the bar below is market prices only.`}
       </p>
     </div>
   );
@@ -1345,7 +1321,7 @@ function MarketBar({ m, book, run, hex }: {
     ? `implied % — normalized ${probs.method}; contains the exchange's spread`
     : undefined;
   return <TripleBar m={m} probs={probs} caption={caption} hex={hex}
-    emptyText="no open kalshi book for this fixture right now" />;
+    emptyText="no open kalshi book right now" />;
 }
 
 function TripleBar({ m, probs, caption, emptyText, hex }: {
@@ -1608,17 +1584,13 @@ function MarketsTable({ m, run, book, families, cfg, familyReport }: {
               className="space-y-0.5 border-b border-line px-4 py-2.5 font-mono text-[9px] leading-relaxed text-ink-faint">
               <p>likelihood — {cfg.likelihoodTooltip}</p>
               <p>net edge — {cfg.netEdgeTooltip}</p>
-              <p>mult — payout multiple at the buyable ask price</p>
+              <p>mult — payout multiple at the ask</p>
               {started && (
                 <p data-testid="edge-vs-repriced-book" className="text-warn">
-                  THIS MATCH HAS STARTED. The suggestion card above
-                  refuses a fee-inclusive edge on a started fixture by
-                  name (<span className="font-mono">repriced_book</span>)
-                  and computes none, because no in-play edge has been
-                  measured. The net edge column below still subtracts a
-                  CURRENT ask from a model frozen before kickoff, against
-                  a book this match has already repriced — so it is not
-                  the same claim the card makes, and it is not an edge.
+                  THIS MATCH HAS STARTED. Net edge compares a CURRENT ask with
+                  a model frozen before kickoff
+                  (<span className="font-mono">repriced_book</span>): it is
+                  not an edge.
                 </p>
               )}
             </div>
@@ -1749,11 +1721,9 @@ function ScenarioSection({ book }: { book: Book | null }) {
   return (
     <div>
       <p className="mb-4 text-xs leading-relaxed text-ink-low">
-        Stake any mix of outcomes at the real ask plus Kalshi&apos;s
-        general taker fee — ceil-to-centicent of 0.07·C·P·(1−P), charged
-        once on the whole order, exactly as the backend&apos;s fee policy
-        computes it. Pure execution arithmetic — this table does not
-        opine on which outcome is likely. Not modelled: {FEE_NOT_MODELED}.
+        Stake any mix of outcomes at the ask plus Kalshi&apos;s taker fee,
+        0.07·C·P·(1−P). Arithmetic only, not a view on the outcome. Not
+        modelled: {FEE_NOT_MODELED}.
       </p>
       <div className="space-y-2">
         {legs.map((l) => (
@@ -1885,9 +1855,8 @@ function StatBar({ s, m, hex }: { s: StatRow; m: Match; hex: string }) {
         <p data-testid={`stat-unreadable-${s.key}`}
           className="font-mono text-[9px] leading-relaxed text-ink-faint">
           no bar — {Number.isFinite(h) || Number.isFinite(a)
-            ? "one side of this stat is not on the feed, and a share "
-              + "cannot be formed from one number"
-            : "neither side of this stat is on the feed"}.
+            ? "one side is missing"
+            : "not on the feed"}.
         </p>
       )}
     </div>
@@ -1954,8 +1923,7 @@ function SideXi({ side, team, rich }: {
       {!side ? (
         <p data-testid="xi-side-absent"
           className="rounded-xl border border-dashed border-line px-3 py-4 text-center font-mono text-[10px] leading-relaxed tracking-[0.1em] text-ink-faint">
-          no lineup record for this side — the feed carried nothing to
-          read. This is NOT a statement that the XI is unannounced.
+          no line-up here; it may already be announced
         </p>
       ) : !side.released ? (
         <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center font-mono text-[10px] uppercase tracking-[0.15em] text-ink-faint">
@@ -1964,9 +1932,7 @@ function SideXi({ side, team, rich }: {
       ) : side.starters.length === 0 ? (
         <p data-testid="xi-released-empty"
           className="rounded-xl border border-dashed border-line px-3 py-4 text-center font-mono text-[10px] leading-relaxed tracking-[0.1em] text-ink-faint">
-          the feed reports this XI as released and carried no players in
-          it — an empty list where eleven names should be, not eleven
-          names we chose not to show.
+          line-up released, but the names were not sent
         </p>
       ) : (
         <>
@@ -1998,8 +1964,7 @@ function SideXi({ side, team, rich }: {
           </p>
           <p className="font-mono text-[10px] leading-relaxed text-ink-low">
             not available — {side?.key_absences_reason
-              || "the backend did not compute absences for this fixture"}.
-            This is NOT a statement that nobody is missing.
+              || "absences not checked"}. Players may be missing.
           </p>
         </div>
       )}
@@ -2017,8 +1982,7 @@ function SideXi({ side, team, rich }: {
           </p>
           <p data-testid="absences-none"
             className="font-mono text-[10px] leading-relaxed text-ink-low">
-            computed — nobody of note is missing from this XI. This is a
-            measured result, not an absent read.
+            checked — nobody of note is missing
           </p>
         </div>
       )}
@@ -2229,11 +2193,7 @@ function ScoutingSection({ m, note }: { m: Match; note: string }) {
                           {g.result ?? "?"}
                         </span>
                         <span className="min-w-0 flex-1 leading-relaxed text-ink-faint">
-                          {g.home_score}–{g.away_score} vs {g.opponent} —
-                          the payload carried no home/away orientation for
-                          this meeting, so the two scores are NOT
-                          attributed to a side here. Shown in the
-                          provider&apos;s own order.
+                          {g.home_score}–{g.away_score} vs {g.opponent} {" "}(home and away not known)
                         </span>
                         <span className="shrink-0 text-ink-faint">
                           {fmtShortDate(g.date)}
@@ -2313,8 +2273,7 @@ function TradersModelLine({ t, home, away }: {
     return (
       <p data-testid="traders-model-missing"
         className="mt-3 font-mono text-[10px] leading-relaxed text-ink-faint">
-        trader&apos;s model · not in this payload, so whether the trader has a
-        read of this match is not known here
+        trader&apos;s model · not sent
       </p>
     );
   }
@@ -2344,7 +2303,7 @@ function TradersModelLine({ t, home, away }: {
       ) : (
         <p data-testid="traders-model-absent"
           className="mt-1 text-[12px] leading-relaxed text-ink-faint">
-          the trader has no pre-match read of this match
+          no pre-match read
           {t.why ? ` (${t.why})` : ""}
         </p>
       )}
@@ -2361,13 +2320,13 @@ function SofascoreMomentum({ hubKey, eventId }: { hubKey: string; eventId: strin
   if (id == null) return null;
   return (
     <section data-testid="sofascore-momentum" className="mt-8">
-      <Eyebrow className="mb-2">attack momentum · sofascore&apos;s widget, not ours</Eyebrow>
+      <Eyebrow className="mb-2">attack momentum · by sofascore</Eyebrow>
       <iframe title="Sofascore attack momentum" src={sofascoreMomentumUrl(id)}
         className="h-[286px] w-full rounded-2xl border border-line"
         loading="lazy" referrerPolicy="no-referrer"
         sandbox="allow-scripts allow-same-origin" />
       <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
-        embedded from sofascore · their data and their drawing · display only
+        data and drawing: sofascore · display only
       </p>
     </section>
   );

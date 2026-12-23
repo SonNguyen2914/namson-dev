@@ -184,8 +184,7 @@ export default function LaligaDashboard() {
   const modelState: ModelState = odds.s === "loading" ? "loading"
     : dark ? "dark" : modelStateOf(model?.model_state);
   const stateNote = status?.model_dark_note || (dark
-    ? "No odds render until an approval is earned through the evaluation "
-      + "ladder on real results." : null);
+    ? "No odds until the model is approved." : null);
   const blockers = status?.counts?.blockers ?? [];
   const nr = model?.no_runs_reason;
   // A FAILED ODDS READ IS NOT AN ABSENT PREDICTION. The map is handed
@@ -210,18 +209,14 @@ export default function LaligaDashboard() {
               className="mb-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
               The{" "}
               {stateReadFailed.odds && stateReadFailed.status
-                ? "shadow-odds and model-status reads"
-                : stateReadFailed.odds ? "shadow-odds read" : "model-status read"}
-              {" "}did not land. Whatever this section does not say about
-              the model below — its state, its blockers, its xG note — is
-              unread rather than unstated, and the version above it is
-              this page&apos;s own default, not something the backend
-              confirmed on this poll.
+                ? "shadow odds and model status were"
+                : stateReadFailed.odds ? "shadow odds were" : "model status was"}
+              {" "}not read. The version above is not confirmed.
             </p>
           )}
           <h2 className="mb-2 text-lg font-medium text-ink-hi">
             {dark
-              ? "Dark — no approval decision exists"
+              ? "Dark — not approved"
               : model?.model_state === "approved_no_runs"
                 ? "Approved, no runs yet"
                 : model?.model_state === "approved"
@@ -284,8 +279,7 @@ export default function LaligaDashboard() {
           </h2>
           {odds.s === "error" && (
             <Empty>
-              la liga shadow-odds read failed — no model number is shown on
-              any fixture below, and that is not the same as no run existing
+              la liga shadow odds not read; runs may exist
             </Empty>
           )}
           {today.s === "loading" ? (
@@ -327,7 +321,7 @@ export default function LaligaDashboard() {
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
             Raw exchange prices.{" "}
             <ModelStateNote state={modelState} version="laliga-2026-v0" />{" "}
-            Real-money signals are disabled server-side.
+            
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
@@ -389,17 +383,14 @@ export default function LaligaDashboard() {
           ) : standings.d.preseason || standings.d.tables.length === 0 ? (
             <Empty>
               {standings.d.preseason
-                ? "no standings yet — no match has been played this season. "
-                  + "ESPN serves 20 all-zero rows ranked alphabetically "
-                  + "here, and rendering that would fabricate an order"
+                ? "no standings yet — no match has been played this season"
                 // AN ANSWERED EMPTY READ MUST NOT BORROW THE FAILURE'S
                 // WORD. This branch said "standings unavailable", which
                 // is what the `error` branch two lines up says about a
                 // read that never landed — the same collapse pointing
                 // the other way. The feed answered here; it carried no
                 // table, and it did not say the season had not started.
-                : "the standings feed answered and carried no table — "
-                  + "not preseason, and not a failed read"}
+                : "no table sent"}
             </Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6">

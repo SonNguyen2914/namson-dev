@@ -348,7 +348,7 @@ test("the page says how old the numbers are, that the words can be wrong, and wh
   await page.goto("/trivela/var");
   await expect(page.getByTestId("analyst-age")).toContainText("model run 2026-10-24 02:22 UTC");
   await expect(page.getByTestId("analyst-honesty")).toContainText("can be wrong; only the numbers are checked");
-  await expect(page.getByTestId("ask-honesty")).toContainText("sent to the AI's provider");
+  await expect(page.getByTestId("ask-honesty")).toContainText("goes to the AI's provider");
   await page.getByRole("button", { name: "How likely is a draw?" }).click();
   await expect(page.getByTestId("ask-age")).toContainText("2026-10-24 04:31 UTC");
 });

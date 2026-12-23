@@ -114,7 +114,7 @@ for (const key of SEVEN) {
       await expect(refusal).not.toContainText("`");
       await expect(refusal).not.toContainText("board_read");
       await expect(page.getByTestId("board-read")).toHaveAttribute("data-origin", "unavailable");
-      await expect(page.getByTestId("board-read")).toContainText("no board read on record");
+      await expect(page.getByTestId("board-read")).toContainText("no board read");
       await expect(page.getByText("NTH vs STH").first()).toBeVisible();
       if (state !== "pre") {
         await expect(page.locator("body")).toContainText("2");
@@ -177,9 +177,9 @@ test("a hub whose payload is missing sections draws what it has and names what i
   delete (thin as Record<string, unknown>).board_read;
   const errors = await openHub(page, "unl", thin, WHEN.in.clock);
   await expect(page.getByTestId("model-refusal")).toBeVisible();
-  await expect(page.getByTestId("board-read")).toContainText("no board read on record");
+  await expect(page.getByTestId("board-read")).toContainText("no board read");
   // the page is still a page: its footer drew
-  await expect(page.locator("body")).toContainText("no shadow model · trader's model where served");
+  await expect(page.locator("body")).toContainText("no shadow model · a read, not a signal");
   expect(errors, "a section's throw escaped its boundary").toEqual([]);
 });
 
@@ -209,7 +209,7 @@ test("an absent trader's read is named, never an empty bar", async ({ page }) =>
 
 test("a payload with no match block is a named failure, not a crash", async ({ page }) => {
   const errors = await openHub(page, "afcon", { model: null, model_refusal: REFUSAL }, WHEN.pre.clock);
-  await expect(page.locator("body")).toContainText("no match block");
+  await expect(page.locator("body")).toContainText("no match in the answer");
   expect(errors).toEqual([]);
 });
 

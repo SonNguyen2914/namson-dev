@@ -15,9 +15,9 @@ test("the slate's heading claims a day and a pace only of a scoreboard that was 
     expect(slateHeading({ s }, [ok], true, "F")).toEqual({ live: "", title: "Matches", note: null });
   }
   expect(slateHeading(ok, [ok, { s: "loading" }], true, "F"))
-    .toEqual({ live: " · live data", title: "Today's slate", note: "· F, 60s poll" });
+    .toEqual({ live: " · live data", title: "Today's slate", note: "· F" });
   expect(slateHeading(ok, [ok, bad], false, "F")).toEqual({ live: " · live data",
-    title: "Next matchday", note: "· F, read less often while another read fails" });
+    title: "Next matchday", note: "· F" });
 });
 
 test("a failed feed names no pace, and an outage is the outage", () => {
@@ -42,7 +42,7 @@ for (const [league, shown] of [["epl", "Premier League"], ["laliga", "La Liga"],
 test("the friendlies hub names the outage, whole and by section", async ({ page }) => {
   await page.route("**/api/**", (r) => r.fulfill(json(OFFLINE_ANSWER, 503)));
   await page.goto("/trivela/friendlies");
-  await expect(page.getByText(/The server is offline right now — no fixtures or books/)).toBeVisible();
+  await expect(page.getByText(/The server is offline right now — no matches to show/)).toBeVisible();
   await page.route("**/api/friendlies/scoreboard", (r) => r.fulfill(json({ fixtures: [] })));
   await page.reload();
   await expect(page.getByText(/server is offline right now — friendlies schedule feed not read/i))

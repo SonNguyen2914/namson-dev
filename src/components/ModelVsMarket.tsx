@@ -548,7 +548,7 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
   const pill = b.mode === "held"
     ? { text: `held · ${b.lastStep}${PRIME}, not current`, cls: "border-warn/50 text-warn" }
     : b.mode === "post" ? { text: "full time · recorded", cls: "border-line text-ink-low" }
-    : b.mode === "pre" ? { text: anchored ? "no model · Kalshi steps only" : series.lock ? `model locked T${MINUS}10` : "model not locked yet", cls: "border-line text-ink-low" }
+    : b.mode === "pre" ? { text: anchored ? "no model · Kalshi only" : series.lock ? `model locked T${MINUS}10` : "model not locked yet", cls: "border-line text-ink-low" }
     : { text: "live", cls: "" };
 
   const score = rd.score ? `${rd.score.home}–${rd.score.away}` : null;
@@ -563,10 +563,10 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
               ? (closest.short <= 0
                 ? `${names[closest.o]} sits ${signed(closest.g as number)} against its fee floor of +${f1(closest.fl as number)}.`
                 : `No outcome clears its fee floor. Closest: ${names[closest.o]}, gap ${signed(closest.g as number)} against +${f1(closest.fl as number)}, ${f1(closest.short)} short.`)
-              : "Model runs and market captures before kickoff, as steps.")
+              : "Model and market before kickoff.")
             : anchored
-              ? "The market already knows the score; the engine reads minute and score off the T−10 Kalshi book."
-              : "The market already knows the score; the model reads minute and score."}
+              ? "Both know the score. The line is an engine on T−10 Kalshi prices."
+              : "Both know the score."}
         </p>
 
         {/* ===== the time row ===== */}
@@ -600,8 +600,8 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
         {staleErr && (
           <p data-testid="mvm-stale" role="status"
             className="mt-2 rounded-lg border border-warn/50 px-3 py-2 font-mono text-[12px] leading-relaxed text-warn">
-            The last refresh failed: {staleErr}. What is drawn is the read
-            received {wall(new Date(readAtMs).toISOString()) ?? "earlier"}, not a current one.
+            The last refresh failed: {staleErr}. This is the read
+            of {wall(new Date(readAtMs).toISOString()) ?? "earlier"}, not current.
           </p>
         )}
         {!live && (
@@ -705,20 +705,18 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
               ? bothOld ? `Not live: the ${lw} and Kalshi are both from ${rd.modelAt}. `
                 : `Not live: the ${lw} was read at ${rd.modelAt}. `
             : rd.stale && rd.modelFrom != null
-              ? `Missed tape refresh: the ${lw} is held from ${rd.modelFrom}${PRIME}. `
+              ? `Missed refresh: the ${lw} is from ${rd.modelFrom}${PRIME}. `
               : ""}
           {b.mode === "held" && atNow
-            ? `Last reading before the feed went late${wall(latestAt) ? `, ${wall(latestAt)}` : ""}: not current.`
+            ? `Last reading before the feed stopped${wall(latestAt) ? `, ${wall(latestAt)}` : ""}: not current.`
             : "A read, not a signal."}
         </p>
         <p className="mt-2 text-[12px] leading-relaxed text-ink-low">
-          One axis for all three outcomes, {b.lo}–{b.hi}%, fixed for this match.
-          Gap = {lw} {MINUS} Kalshi. Beside each name at the line end, the gap
-          at the cursor: <span style={{ color: "var(--up)" }}>green</span> when
-          the {lw} is above the market (+), <span style={{ color: "var(--neg)" }}>red</span> when
-          it is below ({MINUS}).
-          {b.mode === "pre" ? " The shaded band is the fee floor stacked on the market." : ""}
-          {b.mode === "held" ? " Hatched: no data since the feed went late." : ""}
+          Gap = {lw} {MINUS} Kalshi:{" "}
+          <span style={{ color: "var(--up)" }}>green</span> above the
+          market (+), <span style={{ color: "var(--neg)" }}>red</span> below ({MINUS}).
+          {b.mode === "pre" ? " Shaded: the fee floor." : ""}
+          {b.mode === "held" ? " Hatched: no data." : ""}
         </p>
         {/* WHERE EACH LINE COMES FROM, in words (hub-champ-fix), under the
             key so the R5 order (time row, chart, rows) is unchanged. The
@@ -730,27 +728,18 @@ function Board({ series, match, readAtMs, nowMs, staleErr }: {
           className="mt-1 text-[12px] leading-relaxed text-ink-low">
           Dashed: <span className="text-ink-mid">Kalshi</span>
           {ticker ? <> <span className="font-mono">{ticker}</span></> : null},
-          the three-way book as stored while it was open, overround
-          removed — not the current open book.{" "}
+          stored prices, margin removed.{" "}
           {anchored
-            ? <>Solid: <span className="text-ink-mid">no model</span> is
-                fitted for this competition, so the line is the in-play
-                engine run on the T{MINUS}10 Kalshi book, not a model{"’"}s
-                belief. The trader{"’"}s model line above is a separate
-                pre-match read.</>
+            ? <>Solid: <span className="text-ink-mid">no model</span> for this
+                competition; an engine on T{MINUS}10 Kalshi prices.</>
             : <>Solid: the shadow model.</>}
         </p>
         <details className="mt-2 text-[12px] text-ink-low">
           <summary className="cursor-pointer text-ink-mid">How to read it</summary>
           <p className="mt-1 leading-relaxed">
-            Solid lines are the {anchored ? "in-play engine on the T−10 Kalshi book (no model is fitted here)" : "model"},
-            dashed lines the Kalshi market with its overround removed; colour
-            says which outcome. Drag across the
-            chart, tap it, use ‹ › or the arrow keys: one cursor reads all six
-            lines at that minute, and the rows below read the same minute. A
-            dimmed model reading is held from the minute it names. Shadow, not
-            advice: the gap is a difference between two readings, not a claim
-            that either is right.
+            Colour is the outcome. Drag, tap, or use ‹ › or the arrow keys to
+            pick a minute. A dimmed reading is from the minute it names.
+            Shadow, not advice: the gap does not say which is right.
           </p>
         </details>
       </div>
@@ -799,7 +788,7 @@ function Section({ api, eventId, match }: { api: string; eventId: string; match:
 
   if (!series) {
     return err
-      ? <Absent state="failed" why={`The read failed: ${err}. This is not an empty record.`} />
+      ? <Absent state="failed" why={`The read failed: ${err}.`} />
       : (
         <Shell testState="loading">
           <p className="mt-3 font-mono text-[12px] text-ink-low">reading the minute-by-minute record…</p>
@@ -807,15 +796,15 @@ function Section({ api, eventId, match }: { api: string; eventId: string; match:
       );
   }
   if (!series.available) {
-    return <Absent state="refused" why={series.reason ? `${series.reason[0].toUpperCase()}${series.reason.slice(1)}.` : "Nothing was recorded for it."} />;
+    return <Absent state="refused" why={series.reason ? `${series.reason[0].toUpperCase()}${series.reason.slice(1)}.` : "Nothing recorded."} />;
   }
   const hasPre = (series.pre?.runs?.length ?? 0) > 0 || (series.pre?.market?.length ?? 0) > 0;
   const hasMin = (series.minutes?.length ?? 0) > 0;
   const started = match.state === "in" || match.state === "post";
   if (!hasMin && (started || !hasPre)) {
     return <Absent state="empty" why={started
-      ? "The state tape holds no reading for it, so there is nothing to draw — not a flat line."
-      : "Nothing was recorded for it yet."} />;
+      ? "No readings were recorded."
+      : "Nothing recorded yet."} />;
   }
   return <Board series={series} match={match} readAtMs={readAtMs}
     nowMs={Math.max(nowMs, readAtMs)} staleErr={err} />;
@@ -824,7 +813,7 @@ function Section({ api, eventId, match }: { api: string; eventId: string; match:
 export default function ModelVsMarket(props: { api: string; eventId: string; match: MvmMatch }) {
   return (
     <ErrorBoundary resetKey={props.eventId} fallback={() => (
-      <Absent state="crashed" why="This section could not be drawn from the record received; the rest of the page does not depend on it." />
+      <Absent state="crashed" why="This section failed to load. The rest of the page still works." />
     )}>
       <Section {...props} />
     </ErrorBoundary>

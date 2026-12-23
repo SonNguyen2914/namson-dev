@@ -67,7 +67,7 @@ test("when the model fails, the panel falls back to Trivela's raw numbers", asyn
   await openEpl(page, await failedPreviewFor("arsenal-everton"));
   const panel = page.getByTestId("analyst-panel");
   await expect(panel).toHaveAttribute("data-state", "fallback");
-  await expect(panel.getByTestId("analyst-headline")).toContainText("written read is unavailable");
+  await expect(panel.getByTestId("analyst-headline")).toContainText("No written read");
   // the reason is one short sentence, never a dump
   await expect(panel.getByTestId("analyst-headline")).toContainText("did not answer");
   await panel.getByTestId("analyst-toggle").click();
