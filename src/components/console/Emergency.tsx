@@ -26,12 +26,12 @@
 import { useEffect, useRef, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
-import { SEND_MS } from "../../lib/consoleSend";
-import { PENDING_HALT_WORDS, killUnread, pendingStop, shorterWords } from "../../lib/consoleModel";
-import { LIFT_UNSURE, liftUnsure } from "../TradingKillLift";
+import { SEND_MS, cannotBeSent } from "../../lib/consoleSend";
+import { PENDING_HALT_WORDS, STATUS_OLD_MS, killUnread, pendingStop, shorterWords } from "../../lib/consoleModel";
+import { ConfirmLift, LIFT_UNSURE, liftUnsure } from "../TradingKillLift";
 import { Info, when, whenShort } from "./primitives";
 import { useTradingSecret } from "../OperatorToken";
-import { secondFactorHeader, secondFactorRefusal } from "../../lib/tradingSecondFactor";
+import { secondFactorHeader, secondFactorRefusal, secretNotSent } from "../../lib/tradingSecondFactor";
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (isObj(v) ? v : null);
@@ -50,7 +50,10 @@ export interface Outcome {
  *  controls move between the Safety panel and the rail's menu as the
  *  status changes, and the answer must not vanish with the move */
 export interface EmergencyMemory {
-  said: Outcome | null; setSaid: (o: Outcome | null, about: Action) => void;
+  said: Outcome | null; setSaid: (o: Outcome, about: Action) => void;
+  /** a KILL that is not known to hold, while `said` is about the HALT: a
+   *  calm HALT answer must not take its place */
+  killOpen: Outcome | null;
   /** a kill lift worked, or may have: what a KILL press said is over */
   dropKillAnswer: () => void;
   haltMissing: boolean; setHaltMissing: (b: boolean) => void;
@@ -58,7 +61,9 @@ export interface EmergencyMemory {
    *  on screen, beside the Safety panel's own copy while that is open. What
    *  is armed, what is being sent and how long for live here, so both draw
    *  the same thing and a press in one cannot be sent again from the other */
-  armed: { action: Action; at: number } | null; setArmed: (a: { action: Action; at: number } | null) => void;
+  armed: { action: Action; at: number } | null; arm: (action: Action, at: number) => void;
+  /** its send is answered; the other stop, armed since, stays armed */
+  disarm: (action: Action) => void;
   pending: ReadonlySet<Flight>;
   /** claims a send; false when that send is already out */
   begin: (k: Flight) => boolean; end: (k: Flight) => void;
@@ -71,6 +76,9 @@ export interface EmergencyMemory {
 type Flight = Action | "halt-lift" | "kill-lift";
 /** the last answer, when it came, and whether a later status showed its stop */
 export interface Said extends Outcome { at: number; seen: boolean; about?: Action }
+/** the newest answer about each stop, and which of the two came last */
+interface Answers { kill: Said | null; halt: Said | null; newest: Action }
+const NO_ANSWERS: Answers = { kill: null, halt: null, newest: "kill" };
 /** when a lift was asked, and the end of the stop it was asked of */
 interface Question { at: number; until: string }
 interface Ask { asking: boolean; setAsking: (b: boolean) => void }
@@ -91,24 +99,38 @@ export const NO_STATUS: Obj = { operator_halt: null };
 /** The one memory, held by the page (pages/ops/trading.tsx) above every copy:
  *  a stop pressed before the console could open keeps its answer when it does. */
 export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): EmergencyMemory {
-  const [last, setLast] = useState<Said | null>(null);
-  const setSaid = (o: Outcome | null, about: Action) => setLast(o ? { ...o, about, at: Date.now(), seen: false } : null);
-  const dropKillAnswer = () => setLast((l) => (l?.about === "halt" ? l : null));
-  if (last?.stop && !last.seen && statusAt > last.at && stopInForce(last.stop.action, d, serverMs) === true) {
-    setLast({ ...last, seen: true });
+  const [answers, setAnswers] = useState<Answers>(NO_ANSWERS);
+  const setSaid = (o: Outcome, about: Action) =>
+    setAnswers((a) => ({ ...a, [about]: { ...o, about, at: Date.now(), seen: false }, newest: about }));
+  const dropKillAnswer = () => setAnswers((a) => ({ ...a, kill: null }));
+  for (const k of ["kill", "halt"] as const) {
+    const a = answers[k];
+    if (a && !a.seen && statusAt > a.at && ((a.stop && stopInForce(k, d, serverMs) === true)
+      || (a.unsaved && recordedUntil(a.unsaved, d)))) {
+      setAnswers({ ...answers, [k]: { ...a, seen: true } });
+    }
   }
-  if (last?.unsaved && !last.seen && statusAt > last.at && recordedUntil(last.unsaved, d)) {
-    setLast({ ...last, seen: true });
-  }
-  const said = answerNow(last, d, statusAt, serverMs);
+  const said = answerNow(answers[answers.newest], d, statusAt, serverMs);
+  const killSaid = answers.newest === "halt" ? answerNow(answers.kill, d, statusAt, serverMs) : null;
+  // settled once a later status shows a kill that is saved
+  const killHolds = answers.kill !== null && statusAt > answers.kill.at
+    && d.kill === true && !killUnread(d) && !pendingStop(d, "kill");
+  const killOpen = killSaid && !killSaid.ok && !killHolds ? killSaid : null;
   const [lifted, setLifted] = useState<Outcome | null>(null);
   // A 404 ON THE HALT LASTS ONLY UNTIL THE NEXT GOOD STATUS READ: HALT must
   // come back with the app
-  const [haltMissingAt, setHaltMissingAt] = useState<number | null>(null);
+  const [haltMissingAt, setHaltMissingAt] = useState<{ statusAt: number; ms: number } | null>(null);
   const [armed, setArmed] = useState<{ action: Action; at: number } | null>(null);
   const [dur, setDur] = useState<Dur>("day");
   const [askHalt, setAskHalt] = useState<Question | null>(null);
   const [askKill, setAskKill] = useState<Question | null>(null);
+  // PRESSING A STOP TAKES A LIFT'S QUESTION BACK: no "Confirm lift" may stay
+  // beside the button that is being pressed. One already sent is left alone
+  const arm = (action: Action, at: number) => {
+    setArmed({ action, at });
+    if (!out.current.has("halt-lift")) setAskHalt(null);
+    if (!out.current.has("kill-lift")) setAskKill(null);
+  };
   // A LIFT'S QUESTION IS ABOUT THE STOP IT WAS ASKED OF (2026-12-22): a new
   // end time is another stop, and the question goes with the old one
   const killUntil = String(d.kill_until ?? "");
@@ -146,13 +168,16 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
     document.addEventListener("visibilitychange", onHide);
     return () => { clearTimeout(t); document.removeEventListener("visibilitychange", onHide); };
   }, [asked, oldest]);
-  return { said, setSaid, dropKillAnswer, armed, setArmed, pending, begin, end, dur, setDur,
-    // with no status read at all, nothing could bring HALT back: never held then
-    haltMissing: statusAt > 0 && haltMissingAt !== null && haltMissingAt === statusAt,
-    setHaltMissing: (b) => setHaltMissingAt(b ? statusAt : null),
+  return { said, setSaid, killOpen, dropKillAnswer, armed, arm,
+    disarm: (action) => setArmed((a) => (a?.action === action ? null : a)), pending, begin, end, dur, setDur,
+    // with no status read at all, nothing could bring HALT back: never held
+    // then, and never for longer than a status read counts as new
+    haltMissing: statusAt > 0 && haltMissingAt !== null && haltMissingAt.statusAt === statusAt
+      && serverMs - haltMissingAt.ms < STATUS_OLD_MS,
+    setHaltMissing: (b) => setHaltMissingAt(b ? { statusAt, ms: serverMs } : null),
     haltLift: { asking: askHalt !== null && askHalt.until === haltUntil,
       setAsking: (b) => setAskHalt(b ? { at: Date.now(), until: haltUntil } : null) },
-    reset: () => { setLast(null); setLifted(null); setArmed(null); setAskHalt(null); setAskKill(null); },
+    reset: () => { setAnswers(NO_ANSWERS); setLifted(null); setArmed(null); setAskHalt(null); setAskKill(null); },
     lift: { recorded: "pending_stops" in d, outcome: lifted, setOutcome: setLifted, asking: askKill !== null && askKill.until === killUntil,
       setAsking: (b) => setAskKill(b ? { at: Date.now(), until: killUntil } : null),
       busy: pending.has("kill-lift"), begin: () => begin("kill-lift"), end: () => end("kill-lift") } };
@@ -162,10 +187,11 @@ const ARM_MS = 5_000;
 /** a lift's "Confirm lift" stays on screen this long */
 const ASK_MS = 15_000;
 
-/** minutes until the trading day ends, 1..1440; null when not sent */
+/** minutes until the trading day ends, 1..1440; null when not sent, or when
+ *  that end has passed (an old status): never a stop of one minute */
 export function minutesToDayEnd(d: Obj, now: number): number | null {
   const ends = Date.parse(String(obj(d.trading_day)?.ends_at ?? ""));
-  if (!Number.isFinite(ends)) return null;
+  if (!Number.isFinite(ends) || ends <= now) return null;
   return Math.min(1440, Math.max(1, Math.ceil((ends - now) / 60_000)));
 }
 
@@ -182,8 +208,11 @@ export function operatorHalt(d: Obj, now: number): { served: boolean; active: bo
 const RAILWAY = "set TRADING_KILL = true on Railway";
 /** NOBODY KNOWS WHETHER IT WENT THROUGH. The pill alone is no proof: it also
  *  turns for a stop that is not saved, and then this page says "not saved" */
-const unsure = (NAME: string, why: string) => `${NAME} NOT CONFIRMED: ${why}. Look at the first pill. If it is not ${
+const LOOK = (NAME: string) => `Look at the first pill. If it is not ${
   NAME === "KILL" ? "KILL SET or KILLED" : "HALTED"}, or this page says 'not saved', press ${NAME} again.`;
+/** the same before any status was read: there is no pill to look at */
+const BLIND = (NAME: string) => `This page cannot show whether it holds. Press ${NAME} again, or ${RAILWAY}.`;
+const unsure = (NAME: string, why: string) => `${NAME} NOT CONFIRMED: ${why}. ${LOOK(NAME)}`;
 
 const offlineWords = (what: string) => `${what} NOT SENT: the trading app is offline, so nothing was changed. An order already resting on Kalshi stays there. Press again when the app is back.`;
 
@@ -219,6 +248,10 @@ export function describeHaltLift(status: number, body: unknown, recorded = false
  *  before, it is over and nothing is said; if no read ever showed it, that is
  *  said, because a stop that never took is not one that ended. */
 export function answerNow(said: Said | null, d: Obj, statusAt: number, serverMs: number): Outcome | null {
+  if (said && statusAt === 0) {
+    const NAME = said.about === "halt" ? "HALT" : "KILL";
+    if (said.text.includes(LOOK(NAME))) return { ok: false, text: said.text.replace(LOOK(NAME), BLIND(NAME)) };
+  }
   if (said?.unsaved) return unsavedNow(said, said.unsaved, d, statusAt, serverMs);
   if (!said || !said.ok || !said.stop) return said;
   const { action, until } = said.stop;
@@ -346,12 +379,12 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid, 
       o = { ok: false, text: unsure(NAME, "no answer came back") };
     }
     memory.end(action);
-    memory.setArmed(null);
+    memory.disarm(action);
     onDone(o);
   };
   const press = () => {
     if (busy || disabledWhy || minutes === null) return;
-    if (armedAt === null) { const n = Date.now(); memory.setArmed({ action, at: n }); setNow(n); return; }
+    if (armedAt === null) { const n = Date.now(); memory.arm(action, n); setNow(n); return; }
     void send();
   };
   const armed = armedAt !== null;
@@ -375,6 +408,8 @@ function HaltLift({ token, onDone, memory, idp }: {
   // KILL and HALT themselves lower it and never carry it
   const [secret] = useTradingSecret();
   const lift = async () => {
+    const unsent = secretNotSent(secret);
+    if (unsent) { setAsking(false); onDone({ ok: false, text: unsent }); return; }
     if (!memory.begin("halt-lift")) return;
     let o: Outcome;
     try {
@@ -405,10 +440,7 @@ function HaltLift({ token, onDone, memory, idp }: {
   ) : (
     <span className="inline-flex flex-wrap items-center gap-2">
       <span className="text-[12.5px] text-ink-hi">Lift the operator halt?</span>
-      <button type="button" data-testid={`${idp}halt-lift-confirm`} disabled={busy} onClick={() => void lift()}
-        className={`${TALL} rounded-md border border-warn/60 bg-warn/10 px-2.5 py-1 text-[12.5px] font-medium text-warn outline-none hover:bg-warn/20 focus-visible:ring-2 focus-visible:ring-accent`}>
-        {busy ? "Sending…" : "Confirm lift"}
-      </button>
+      <ConfirmLift testid={`${idp}halt-lift-confirm`} busy={busy} onConfirm={() => void lift()} />
       <button type="button" disabled={busy} onClick={() => setAsking(false)}
         className={`${TALL} rounded-md border border-tc-line-strong px-2.5 py-1 text-[12.5px] text-ink-mid outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent`}>
         Cancel
@@ -426,12 +458,16 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
   idp?: string;
   d: Obj; token: string; onDone: () => void; now: number; memory: EmergencyMemory;
 }) {
-  const { said, setSaid, haltMissing, setHaltMissing, dur, setDur } = memory;
+  const { said, setSaid, killOpen, haltMissing, setHaltMissing, setDur } = memory;
   const today = minutesToDayEnd(d, now);
+  // "until end of today" chosen before, and no such time now: 24 hours, never
+  // a KILL that is held back without a word
+  const dur = memory.dur === "today" && today === null ? "day" : memory.dur;
   const minutes = dur === "hour" ? 60 : dur === "day" ? 1440 : today;
   const halt = operatorHalt(d, now);
   const haltWhy = !halt.served || haltMissing ? "not on this backend yet" : null;
-  const tokenWhy = token.trim() === "" ? "no operator token" : null;
+  const tokenWhy = token.trim() === "" ? "no operator token"
+    : cannotBeSent(token) ? `the operator token has a character that cannot be sent: clear the field and paste it again, or ${RAILWAY}` : null;
   const done = (o: Outcome & { missing?: boolean }, action: Action) => {
     if (o.missing && action === "halt") setHaltMissing(true);
     setSaid(o, action);
@@ -495,7 +531,7 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
       {(["kill", "halt"] as const).map((k) => {
         const p = pendingStop(d, k);
         // not while the last answer, just below, says the same
-        if (!p || said?.unsaved?.action === k) return null;
+        if (!p || said?.unsaved?.action === k || (k === "kill" && killOpen?.unsaved)) return null;
         const NAME = k === "kill" ? "KILL" : "HALT";
         return (
           <p key={k} data-testid={`${idp}emergency-${k}-pending`} className="text-[12.5px] leading-snug text-warn">
@@ -504,6 +540,12 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
           </p>
         );
       })}
+      {killOpen && (
+        <p data-testid={`${idp}emergency-kill-open`} role="alert"
+          className="rounded-md border border-warn/40 px-3 py-1.5 text-[12.5px] leading-snug text-warn">
+          {killOpen.text}
+        </p>
+      )}
       {said && (
         <p data-testid={`${idp}emergency-result`} data-ok={said.ok ? "true" : "false"} role={said.ok ? "status" : "alert"}
           className={`rounded-md border px-3 py-1.5 text-[12.5px] leading-snug ${said.ok ? "border-tc-line-strong text-ink-hi" : "border-warn/40 text-warn"}`}>

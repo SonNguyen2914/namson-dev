@@ -13,13 +13,14 @@
 // CONFIRMATION IS INLINE (Confirm / Cancel), never window.confirm. The
 // answer is said in plain words; `onDone` asks the page to read the
 // status again at once.
+import { useEffect, useState } from "react";
 import { saysBackendOffline } from "../lib/backendOffline";
 import { SEND_MS } from "../lib/consoleSend";
 import { when } from "../lib/consoleTime";
 import type { LiftMemory } from "./console/Emergency";
 import { Info } from "./console/primitives";
 import { useTradingSecret } from "./OperatorToken";
-import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
+import { secondFactorHeader, secondFactorRefusal, secretNotSent } from "../lib/tradingSecondFactor";
 
 type Obj = Record<string, unknown>;
 export interface Outcome {
@@ -86,6 +87,24 @@ export function describeLift(status: number, body: unknown, recorded = false): O
 
 const BTN = "min-h-11 min-w-11 whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
 
+/** ONE HURRIED DOUBLE TAP MUST NOT LIFT A STOP (2026-12-22): on a phone
+ *  "Confirm lift" may be drawn where "Lift" was, so it takes no press for
+ *  its first half second. Both lifts. */
+const SETTLE_MS = 500;
+export function ConfirmLift({ testid, busy, onConfirm }: { testid: string; busy: boolean; onConfirm: () => void }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setReady(true), SETTLE_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <button type="button" data-testid={testid} disabled={busy || !ready} onClick={onConfirm}
+      className={`${BTN} border-warn/60 bg-warn/10 font-medium text-warn hover:bg-warn/20`}>
+      {busy ? "Sending…" : "Confirm lift"}
+    </button>
+  );
+}
+
 export function TradingKillLift({ token, onDone, active = false, memory, idp = "" }: {
   token: string; onDone: (o: Outcome) => void;
   /** the answer, held ABOVE this control (2026-12-21): a lift that works
@@ -102,6 +121,8 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
   const [secret] = useTradingSecret();
 
   const lift = async () => {
+    const unsent = secretNotSent(secret);
+    if (unsent) { setAsking(false); setOutcome({ ok: false, text: unsent }); return; }
     if (!begin()) return;
     let o: Outcome;
     try {
@@ -151,11 +172,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
               Lift the operator kill? If TRADING_KILL is not set and no halt
               holds, the trader may place on its next tick.
             </span>
-            <button type="button" data-testid={`${idp}kill-lift-confirm`} disabled={busy}
-              onClick={() => void lift()}
-              className={`${BTN} border-warn/60 bg-warn/10 font-medium text-warn hover:bg-warn/20`}>
-              {busy ? "Sending…" : "Confirm lift"}
-            </button>
+            <ConfirmLift testid={`${idp}kill-lift-confirm`} busy={busy} onConfirm={() => void lift()} />
             <button type="button" data-testid={`${idp}kill-lift-cancel`} disabled={busy}
               onClick={() => setAsking(false)}
               className={`${BTN} border-tc-line-strong text-ink-mid hover:bg-tc-hover`}>
