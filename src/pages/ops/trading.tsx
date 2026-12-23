@@ -44,6 +44,7 @@ import { NavChip, RouteProgress, TopBar } from "../../components/chrome";
 import { useOperatorToken, useTradingSecret } from "../../components/OperatorToken";
 import { ConsoleApp } from "../../components/console/ConsoleApp";
 import { EmergencyControls, NO_STATUS, useEmergencyMemory } from "../../components/console/Emergency";
+import { cannotBeSent } from "../../lib/consoleSend";
 import { clockTime, serverNow } from "../../lib/consoleTime";
 import { ago } from "../../components/console/primitives";
 import { unreadWords, useNow, useStatusRead } from "../../components/console/useConsoleData";
@@ -95,17 +96,30 @@ export default function TradingConsole() {
     const t = setTimeout(() => setSlow(true), SLOW_MS);
     return () => { clearTimeout(t); setSlow(false); };
   }, [waiting]);
-  const stopsOnly = armed !== "" && !last
-    && (read.kind === "error" || read.kind === "not_ready" || (waiting && slow));
+  // THE PAGE DOES NOT CHANGE UNDER A FINGER: a status that comes back between
+  // the two presses, or while one is sent, opens the console after the answer
+  const pressing = emergency.armed !== null || emergency.pending.size > 0;
+  const [opened, setOpened] = useState(false);
+  if (last ? !opened && !pressing : opened) setOpened(last !== null);
+  const shown = last !== null && opened ? last : null;
+  // (a token no header can carry would make them dead: that is said instead)
+  const stopsOnly = armed !== "" && !cannotBeSent(armed) && (last ? !opened
+    : read.kind === "error" || read.kind === "not_ready" || (waiting && slow));
 
+  const refused = read.kind === "refused";
+  const { clear } = status;
   // A REAL DEBOUNCE: every keystroke restarts the clock, so a half-typed
   // token is never sent. Clearing the field disarms at once and drops what
   // was read with the old token.
   useEffect(() => {
-    if (typed === "") return;
-    const t = setTimeout(() => setArmed(typed), TOKEN_DEBOUNCE_MS);
+    if (typed === "" || typed === armed) return;
+    const t = setTimeout(() => {
+      // another token: the refusal was the old one's, and would hold KILL back
+      if (refused) clear();
+      setArmed(typed);
+    }, TOKEN_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [typed]);
+  }, [typed, armed, refused, clear]);
   const onToken = (v: string) => {
     setToken(v);
     if (v.trim() === "") {
@@ -186,8 +200,8 @@ export default function TradingConsole() {
         <NavChip href="/trivela/ratings">field</NavChip>
       </TopBar>
 
-      {last ? (
-        <ConsoleApp d={last.data} statusAt={last.at} statusRead={read}
+      {shown ? (
+        <ConsoleApp d={shown.data} statusAt={shown.at} statusRead={read}
           statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
           tokenField={tokenField} emergency={emergency} />
       ) : (

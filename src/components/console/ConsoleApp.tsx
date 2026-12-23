@@ -54,6 +54,10 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   const srv = serverNow(d.generated_at, statusAt, now);
   const unread = now - statusAt > STATUS_OLD_MS;
 
+  // A STOP PRESSED BEFORE THIS OPENED (pages/ops/trading.tsx): its answer is
+  // in the Controls menu, which then starts open, not behind a calm pill
+  const [stopSaid] = useState(() => emergency.said !== null || emergency.killOpen !== null);
+
   // ---- UI state that outlives every refresh and every view switch
   // THE CANDIDATES' SORT rides in the hash (deep links) and is remembered
   // per viewer like every other table's (./sorting.tsx)
@@ -175,7 +179,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   return (
     <div data-testid="ops-console" data-stale={statusStale || undefined}>
       <div className="sticky top-[var(--topbar-h,48px)] z-40">
-        <OperatorStatusBar d={d} now={srv} unread={unread} attention={items} freshness={statusFresh} controls={controls} />
+        <OperatorStatusBar d={d} now={srv} unread={unread} attention={items} freshness={statusFresh} controls={controls} controlsOpen={stopSaid} />
       </div>
       <div className="border-b border-tc-line bg-tc-app">
         <div className="mx-auto flex max-w-[1760px] flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-6">

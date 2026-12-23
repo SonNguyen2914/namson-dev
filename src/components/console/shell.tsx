@@ -127,8 +127,11 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
  *  small disclosure, apart from the filters and the nav. Always drawn, the
  *  open Safety panel or not: on a phone that panel's buttons are a scroll
  *  away. The two copies share one memory (./Emergency.tsx). */
-function ControlsMenu({ children }: { children: ReactNode }) {
+function ControlsMenu({ children, startOpen }: { children: ReactNode; startOpen: boolean }) {
   const ref = useRef<HTMLDetailsElement | null>(null);
+  // open on arrival only: the operator closes it like any other time
+  const first = useRef(startOpen);
+  useEffect(() => { if (first.current && ref.current) ref.current.open = true; }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape" && ref.current?.open) ref.current.open = false; };
     const onDown = (e: MouseEvent) => {
@@ -150,10 +153,12 @@ function ControlsMenu({ children }: { children: ReactNode }) {
   );
 }
 
-export function OperatorStatusBar({ d, now, unread = false, attention, freshness, controls }: {
+export function OperatorStatusBar({ d, now, unread = false, attention, freshness, controls, controlsOpen = false }: {
   d: Obj; now: number; /** the last good status read is over 45 s old */ unread?: boolean; attention: AttentionItem[]; freshness: ReactNode;
   /** the safety controls, in the menu at the rail's end */
   controls?: ReactNode;
+  /** a stop was pressed before the console could open: its answer is there */
+  controlsOpen?: boolean;
 }) {
   const items = railItems(d, now, unread);
   const crit = attention.filter((a) => a.severity === "critical").length;
@@ -171,7 +176,7 @@ export function OperatorStatusBar({ d, now, unread = false, attention, freshness
             </span>
           ))}
         </div>
-        {controls && <ControlsMenu>{controls}</ControlsMenu>}
+        {controls && <ControlsMenu startOpen={controlsOpen}>{controls}</ControlsMenu>}
         <div className="flex shrink-0 basis-full items-center gap-2 lg:basis-auto">
           <a href={hrefOf("overview", { focus: "attention" })} data-testid="rail-attention"
             className={`hidden items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-[12px] outline-none lg:flex hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent ${
