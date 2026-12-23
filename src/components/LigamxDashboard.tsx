@@ -183,7 +183,7 @@ export default function LigamxDashboard() {
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
             Raw exchange prices.{" "}
             <ModelStateNote state={modelState} version="liga-mx-2026-v0" />{" "}
-            Not a recommendation.
+            Not a recommendation. Real-money signals are disabled.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>

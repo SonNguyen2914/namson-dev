@@ -209,7 +209,8 @@ export default function EplDashboard() {
               <>
                 Model numbers are epl-2026-v0 shadow output, never advice.
               </>
-            )}
+            )}{" "}
+            Real-money signals are disabled.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>

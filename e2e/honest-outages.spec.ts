@@ -196,6 +196,7 @@ for (const league of ["epl", "laliga", "mls", "ligamx"]) {
       await expect(main).toContainText(/no (mls )?fixtures (in the next|inside) seven days/);
       await expect(main).toContainText(/no table sent/);
       await expect(main).toContainText(/no open .* books right now/i);
+      await expect(main).toContainText("Real-money signals are disabled.");
       await expect(main).not.toContainText(
         /season starts|not started|2026-27 events|kicks off mid|tonight|produced a result yet|don't exist yet/i);
     });
