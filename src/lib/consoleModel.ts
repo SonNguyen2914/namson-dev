@@ -328,6 +328,18 @@ export const KILL_UNREAD_WORDS = "Nobody pressed it: the trader could not read t
   + " so it cancels its own orders and places nothing. It clears by itself on the first tick that can read it;"
   + " lifting the kill does not help.";
 
+/** A KILL THE APP HAS NOT READ AGAIN YET (2026-12-22). `kill` is what the
+ *  process holds in memory, and that is empty after a start until the first
+ *  tick reads the journal; `kill_until` is read from the journal for every
+ *  status. So `kill: false` beside an end still ahead is a kill that is set,
+ *  never "off" or "live". (The operator halt has no such gap: the status reads
+ *  it from the journal each time.) `now`: the backend's clock. */
+export function killRereads(d: Obj, now: number): boolean {
+  return d.kill === false && Date.parse(String(d.kill_until ?? "")) > now;
+}
+export const KILL_REREAD_WORDS = "A kill is set, but this app has not read it yet: usually it has just started."
+  + " The trader's next tick reads it before it does anything else.";
+
 /** A KILL SET IS NOT A KILL OBEYED (2026-12-22). `kill` turns true the
  *  moment the kill is written; the trader's orders are cancelled by the next
  *  tick that ends `killed`. Until then one may still rest, or go out. */
@@ -479,7 +491,7 @@ export function tickHold(d: Obj, now: number): TickHold | null {
 /** the hold that answers "why is nothing placed", or null when the kill, a
  *  halt or the switch already does */
 export function holdInForce(d: Obj, now: number): TickHold | null {
-  if (d.enabled !== true || d.kill === true || obj(d.halt)?.active === true) return null;
+  if (d.enabled !== true || d.kill === true || killRereads(d, now) || obj(d.halt)?.active === true) return null;
   return tickHold(d, now);
 }
 
@@ -560,6 +572,10 @@ export function attention(i: AttentionInput): AttentionItem[] {
       push({ id: "kill", severity: "critical", subsystem: "safety",
         title: `Stopped to be safe: the kill switch could not be read${old}`, detail: KILL_UNREAD_WORDS,
         link: { view: "overview", params: { focus: "safety" } } });
+    } else if (killRereads(d, i.now)) {
+      push({ id: "kill", severity: "critical", subsystem: "safety",
+        title: `Kill set, being read again${old}`, detail: KILL_REREAD_WORDS,
+        at: str(d.kill_until), link: { view: "overview", params: { focus: "safety" } } });
     } else if (d.kill === true) {
       // the detail is cut to one line on a phone: the title says it too
       const waits = pendingWords(d, "kill");
@@ -788,6 +804,7 @@ export function safetyTriggers(d: Obj, o: {
   };
   if (killUnread(d)) out.push(`kill switch not read${old}`);
   else if (d.kill === true) out.push(`kill on${old}`);
+  else if (killRereads(d, o.now)) out.push(`kill set, being read${old}`);
   else if (d.kill !== false) out.push("kill not stated");
   const halt = obj(d.halt);
   if (halt?.active === true) out.push(`halt hit${old}`);

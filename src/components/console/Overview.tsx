@@ -8,7 +8,7 @@
 import type { ReactNode } from "react";
 import {
   BADGES, DRAWDOWN_FIRST, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, type AttentionItem, type Severity,
-  drawdownMissing, holdInForce, killObeyed, killUnread, pendingWords, rearmTokenWords, tickSummary,
+  drawdownMissing, holdInForce, killObeyed, killRereads, KILL_REREAD_WORDS, killUnread, pendingWords, rearmTokenWords, tickSummary,
   WAITS_FOR_RESULTS, waitsForResults,
 } from "../../lib/consoleModel";
 import { compLabel, isObj, liveTotals, num, str } from "../../lib/tradingConsole";
@@ -100,7 +100,9 @@ export function SafetyPanel({ d, srv, unread, token, bumpStatus, triggers, emerg
   const day = obj(d.trading_day);
   const ip = obj(d.in_play_trading);
   const opHalt = operatorHalt(d, srv).active;
-  const stopped = killed || halted;
+  // set, and not read again by this app yet: as loud as a kill
+  const rereads = killRereads(d, srv);
+  const stopped = killed || rereads || halted;
   // an old read's kill or halt may have ended since: said, and not in red
   const loud = stopped && !unread;
   const old = unread ? " (old)" : "";
@@ -128,19 +130,20 @@ export function SafetyPanel({ d, srv, unread, token, bumpStatus, triggers, emerg
       <div id="safety-body">
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 px-4 py-2.5 lg:grid-cols-6">
         <SafetyCell testid="safety-trading" label="Real trading"
-          value={unread ? "Not confirmed" : waiting ? (d.enabled === false ? "Kill set, trading off" : "Kill set, waiting")
+          value={unread ? "Not confirmed" : rereads ? "Kill set, being read" : waiting ? (d.enabled === false ? "Kill set, trading off" : "Kill set, waiting")
             : stopped ? "Blocked" : opHalt ? "Buys halted" : d.enabled === true ? (d.paper_only === true ? "Paper only" : hold ? (hold.code === "locked_by_another_process" ? "Other copy may be trading" : "On, not trading") : "Enabled")
             : d.enabled === false ? "Disabled" : "Not stated"}
           state={unread ? "warn" : stopped || opHalt ? "bad" : d.enabled === false || d.paper_only === true || hold ? "warn" : d.enabled === true ? "info" : "warn"}
           sub={unread ? "The status has not been read for over 45 seconds: a kill or a halt below may have ended since."
+            : rereads ? KILL_REREAD_WORDS
             : waiting ? (d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS)
             : stopped ? `${killed ? "the kill" : "a loss halt"} holds; TRADING_ENABLED is ${d.enabled === true ? "on" : "off"}`
             : d.paper_only === true ? (str(d.mode_banner) ?? "no real orders are sent")
             : d.enabled === false ? "TRADING_ENABLED is not true: cancel-first pass only" : "TRADING_ENABLED"} />
         <SafetyCell testid="safety-kill" label="Kill switch"
-          value={`${killUnread(d) ? "Could not be read" : killed ? "ACTIVE" : d.kill === false ? "Off" : "Not stated"}${old}`}
-          state={killed ? (unread ? "warn" : "bad") : d.kill === false ? "info" : "warn"}
-          inline={killUnread(d) ? KILL_UNREAD_WORDS : killed && (waiting || killWaits || (typeof d.kill_until === "string" && d.kill_until !== "")) ? <>
+          value={`${killUnread(d) ? "Could not be read" : killed ? "ACTIVE" : rereads ? "Set, being read" : d.kill === false ? "Off" : "Not stated"}${old}`}
+          state={killed || rereads ? (unread ? "warn" : "bad") : d.kill === false ? "info" : "warn"}
+          inline={killUnread(d) ? KILL_UNREAD_WORDS : rereads ? <>until {when(d.kill_until, true)}</> : killed && (waiting || killWaits || (typeof d.kill_until === "string" && d.kill_until !== "")) ? <>
             {typeof d.kill_until === "string" && d.kill_until !== "" ? <>until {when(d.kill_until, true)}</> : null}
             {killWaits && <span data-testid="kill-pending" className="block text-warn">{killWaits}</span>}
             {waiting && <span data-testid="kill-waiting" className="block text-warn">{d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS}</span>}
@@ -167,7 +170,7 @@ export function SafetyPanel({ d, srv, unread, token, bumpStatus, triggers, emerg
         <EmergencyControls d={d} token={token} onDone={bumpStatus} now={srv} memory={emergency} unread={unread} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-tc-line px-4 py-2">
-        <TradingKillLift token={token} onDone={onKillLift} active={killed} memory={emergency.lift} />
+        <TradingKillLift token={token} onDone={onKillLift} active={killed || rereads} memory={emergency.lift} />
         <StopHowTo />
       </div>
       </div>
