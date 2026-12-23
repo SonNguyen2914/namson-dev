@@ -153,12 +153,15 @@ function ControlsMenu({ children, startOpen }: { children: ReactNode; startOpen:
   );
 }
 
-export function OperatorStatusBar({ d, now, unread = false, attention, freshness, controls, controlsOpen = false }: {
+export function OperatorStatusBar({ d, now, unread = false, attention, freshness, controls, controlsOpen = false, alerts = [], onAck }: {
   d: Obj; now: number; /** the last good status read is over 45 s old */ unread?: boolean; attention: AttentionItem[]; freshness: ReactNode;
   /** the safety controls, in the menu at the rail's end */
   controls?: ReactNode;
   /** a stop was pressed before the console could open: its answer is there */
   controlsOpen?: boolean;
+  /** answers to KILL, HALT or a lift that need him: on every view, whatever
+   *  menu or panel they were pressed in has closed since */
+  alerts?: string[]; onAck?: () => void;
 }) {
   const items = railItems(d, now, unread);
   const crit = attention.filter((a) => a.severity === "critical").length;
@@ -187,6 +190,17 @@ export function OperatorStatusBar({ d, now, unread = false, attention, freshness
           {freshness}
         </div>
       </div>
+      {alerts.length > 0 && (
+        <div data-testid="rail-stop-alert" className="mx-auto flex max-w-[1760px] items-center gap-3 border-t border-warn/40 px-4 py-1 sm:px-6">
+          <div className="min-w-0 flex-1 space-y-1 text-[12.5px] leading-snug text-warn">
+            {alerts.map((t) => <p key={t}>◆ {t}</p>)}
+          </div>
+          <button type="button" data-testid="rail-stop-alert-ok" onClick={onAck} aria-label="I have read this: hide it here"
+            className="min-h-11 min-w-11 shrink-0 touch-manipulation rounded-md border border-tc-line-strong px-2.5 text-[12.5px] text-ink-mid outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
+            OK
+          </button>
+        </div>
+      )}
       <span className="sr-only">experimental, unproven · {str(d.label) ?? ""} · strategy {str(d.strategy) ?? "not stated"}</span>
     </div>
   );

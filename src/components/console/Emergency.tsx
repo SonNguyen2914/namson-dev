@@ -13,9 +13,9 @@
 // (TradingKillLift); the halt gets its own lift, shown while one holds.
 //
 // TWO PRESSES, IN THE PAGE (never window.confirm): the first press arms the
-// button — "Confirm KILL · 5" counting down — and a second press within
+// button — "Confirm KILL 24 h · 5" counting down — and a second press within
 // five seconds sends; otherwise it disarms. The duration is chosen first:
-// 24 hours unless another is chosen (2026-12-22), one hour, or
+// 24 hours unless another is chosen for this one press (2026-12-22), one hour, or
 // until the end of the trading day (from the status route's
 // `trading_day.ends_at`, America/Los_Angeles).
 //
@@ -28,6 +28,7 @@ import { isObj } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
 import { SEND_MS, cannotBeSent } from "../../lib/consoleSend";
 import { PENDING_HALT_WORDS, STATUS_OLD_MS, killUnread, pendingStop, shorterWords } from "../../lib/consoleModel";
+import { steadyNow } from "../../lib/consoleTime";
 import { ConfirmLift, LIFT_UNSURE, liftUnsure } from "../TradingKillLift";
 import { Info, when, whenShort } from "./primitives";
 import { useTradingSecret } from "../OperatorToken";
@@ -62,6 +63,11 @@ export interface EmergencyMemory {
    *  is armed, what is being sent and how long for live here, so both draw
    *  the same thing and a press in one cannot be sent again from the other */
   armed: { action: Action; at: number } | null; arm: (action: Action, at: number) => void;
+  /** every answer that needs the operator, for the rail on every view, until
+   *  another answer comes or he says he has read it */
+  alerts: string[]; ack: () => void;
+  /** for a screen reader: what is armed, sent or answered, in one place */
+  spoken: string;
   /** its send is answered; the other stop, armed since, stays armed */
   disarm: (action: Action) => void;
   pending: ReadonlySet<Flight>;
@@ -79,8 +85,9 @@ export interface Said extends Outcome { at: number; seen: boolean; about?: Actio
 /** the newest answer about each stop, and which of the two came last */
 interface Answers { kill: Said | null; halt: Said | null; newest: Action }
 const NO_ANSWERS: Answers = { kill: null, halt: null, newest: "kill" };
-/** when a lift was asked, and the end of the stop it was asked of */
-interface Question { at: number; until: string }
+/** THE ONE LIFT BEING ASKED, and the stop it was asked of, by the end the
+ *  operator saw when he asked */
+interface Question { of: Action; until: string }
 interface Ask { asking: boolean; setAsking: (b: boolean) => void }
 /** the kill lift's question, its send and its answer (../TradingKillLift) */
 export interface LiftMemory extends Ask {
@@ -100,8 +107,11 @@ export const NO_STATUS: Obj = { operator_halt: null };
  *  a stop pressed before the console could open keeps its answer when it does. */
 export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): EmergencyMemory {
   const [answers, setAnswers] = useState<Answers>(NO_ANSWERS);
-  const setSaid = (o: Outcome, about: Action) =>
-    setAnswers((a) => ({ ...a, [about]: { ...o, about, at: Date.now(), seen: false }, newest: about }));
+  const [acked, setAcked] = useState<string[]>([]);
+  const setSaid = (o: Outcome, about: Action) => {
+    setAcked([]);
+    setAnswers((a) => ({ ...a, [about]: { ...o, about, at: steadyNow(), seen: false }, newest: about }));
+  };
   const dropKillAnswer = () => setAnswers((a) => ({ ...a, kill: null }));
   for (const k of ["kill", "halt"] as const) {
     const a = answers[k];
@@ -116,26 +126,26 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
   const killHolds = answers.kill !== null && statusAt > answers.kill.at
     && d.kill === true && !killUnread(d) && !pendingStop(d, "kill");
   const killOpen = killSaid && !killSaid.ok && !killHolds ? killSaid : null;
-  const [lifted, setLifted] = useState<Outcome | null>(null);
+  const [lifted, setLiftedRaw] = useState<Outcome | null>(null);
+  const setLifted = (o: Outcome | null) => { setLiftedRaw(o); if (o) setAcked([]); };
+  const open = [killOpen, said && !said.ok ? said : null, lifted && !lifted.ok && lifted.mayHaveLifted ? lifted : null]
+    .flatMap((o) => (o ? [o.text] : []));
+  const alerts = [...new Set(open)].filter((t) => !acked.includes(t));
   // A 404 ON THE HALT LASTS ONLY UNTIL THE NEXT GOOD STATUS READ: HALT must
   // come back with the app
   const [haltMissingAt, setHaltMissingAt] = useState<{ statusAt: number; ms: number } | null>(null);
   const [armed, setArmed] = useState<{ action: Action; at: number } | null>(null);
   const [dur, setDur] = useState<Dur>("day");
-  const [askHalt, setAskHalt] = useState<Question | null>(null);
-  const [askKill, setAskKill] = useState<Question | null>(null);
+  const [ask, setAsk] = useState<Question | null>(null);
   // PRESSING A STOP TAKES A LIFT'S QUESTION BACK: no "Confirm lift" may stay
   // beside the button that is being pressed. One already sent is left alone
   const arm = (action: Action, at: number) => {
     setArmed({ action, at });
-    if (!out.current.has("halt-lift")) setAskHalt(null);
-    if (!out.current.has("kill-lift")) setAskKill(null);
+    setAsk(null);
   };
   // A LIFT'S QUESTION IS ABOUT THE STOP IT WAS ASKED OF (2026-12-22): a new
   // end time is another stop, and the question goes with the old one
-  const killUntil = String(d.kill_until ?? "");
-  const haltUntil = String(obj(d.operator_halt)?.until ?? "");
-  const asked = askHalt !== null || askKill !== null;
+  const until: Record<Action, string> = { kill: String(d.kill_until ?? ""), halt: String(obj(d.operator_halt)?.until ?? "") };
   const [pending, setPending] = useState<ReadonlySet<Flight>>(() => new Set());
   const out = useRef(new Set<Flight>());
   const begin = (k: Flight) => {
@@ -151,40 +161,52 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
   // it disarms by itself, whichever copy (if any) is still drawn
   useEffect(() => {
     if (armed === null) return;
-    const t = setTimeout(() => setArmed(null), Math.max(0, armed.at + ARM_MS - Date.now()));
+    // counted from here, not from a time of day: a clock that is set must
+    // not keep it armed
+    const t = setTimeout(() => setArmed(null), ARM_MS);
     return () => clearTimeout(t);
   }, [armed]);
-  // and it lapses: after 15 seconds, or when the page is put away
-  const oldest = Math.min(askHalt?.at ?? Infinity, askKill?.at ?? Infinity);
+  // and so does a lift's question
   useEffect(() => {
-    if (!asked) return;
-    const lapse = (all: boolean) => {
-      const over = (q: Question | null) => (q && (all || Date.now() - q.at >= ASK_MS) ? null : q);
-      if (!out.current.has("halt-lift")) setAskHalt(over);
-      if (!out.current.has("kill-lift")) setAskKill(over);
+    if (ask === null) return;
+    const t = setTimeout(() => setAsk(null), ASK_MS);
+    return () => clearTimeout(t);
+  }, [ask]);
+  // THE PAGE PUT AWAY: nothing half pressed waits for him, and a length
+  // chosen for one press is not the length of the next
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState !== "hidden") return;
+      setArmed(null); setAsk(null); setDur("day");
     };
-    const t = setTimeout(() => lapse(false), Math.max(0, oldest + ASK_MS - Date.now()));
-    const onHide = () => { if (document.visibilityState === "hidden") lapse(true); };
     document.addEventListener("visibilitychange", onHide);
-    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", onHide); };
-  }, [asked, oldest]);
-  return { said, setSaid, killOpen, dropKillAnswer, armed, arm,
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
+  // ONE QUESTION AT A TIME: asking one lift closes the other. A lift that is
+  // out keeps its line, "Sending…", until it is answered
+  const question = (of: Action): Ask => ({
+    asking: pending.has(`${of}-lift`) || (ask?.of === of && ask.until === until[of]),
+    setAsking: (b) => setAsk((a) => (b ? { of, until: until[of] } : a?.of === of ? null : a)),
+  });
+  const sending = (["kill", "halt"] as const).filter((k) => pending.has(k)).map((k) => `Sending ${k.toUpperCase()}.`);
+  const spoken = armed && !pending.has(armed.action) ? `${armed.action.toUpperCase()} armed. Press again within 5 seconds to send.`
+    : sending.length > 0 ? sending.join(" ")
+      : [...new Set([killOpen?.text, said?.text, lifted?.text])].filter(Boolean).join(" ");
+  return { said, setSaid, killOpen, alerts, ack: () => setAcked(open), spoken, dropKillAnswer, armed, arm,
     disarm: (action) => setArmed((a) => (a?.action === action ? null : a)), pending, begin, end, dur, setDur,
     // with no status read at all, nothing could bring HALT back: never held
     // then, and never for longer than a status read counts as new
     haltMissing: statusAt > 0 && haltMissingAt !== null && haltMissingAt.statusAt === statusAt
       && serverMs - haltMissingAt.ms < STATUS_OLD_MS,
     setHaltMissing: (b) => setHaltMissingAt(b ? { statusAt, ms: serverMs } : null),
-    haltLift: { asking: askHalt !== null && askHalt.until === haltUntil,
-      setAsking: (b) => setAskHalt(b ? { at: Date.now(), until: haltUntil } : null) },
-    reset: () => { setAnswers(NO_ANSWERS); setLifted(null); setArmed(null); setAskHalt(null); setAskKill(null); },
-    lift: { recorded: "pending_stops" in d, outcome: lifted, setOutcome: setLifted, asking: askKill !== null && askKill.until === killUntil,
-      setAsking: (b) => setAskKill(b ? { at: Date.now(), until: killUntil } : null),
+    haltLift: question("halt"),
+    reset: () => { setAnswers(NO_ANSWERS); setLifted(null); setArmed(null); setAsk(null); setDur("day"); },
+    lift: { recorded: "pending_stops" in d, outcome: lifted, setOutcome: setLifted, ...question("kill"),
       busy: pending.has("kill-lift"), begin: () => begin("kill-lift"), end: () => end("kill-lift") } };
 }
 
 const ARM_MS = 5_000;
-/** a lift's "Confirm lift" stays on screen this long */
+/** a lift's question stays on screen this long */
 const ASK_MS = 15_000;
 
 /** minutes until the trading day ends, 1..1440; null when not sent, or when
@@ -212,6 +234,8 @@ const LOOK = (NAME: string) => `Look at the first pill. If it is not ${
   NAME === "KILL" ? "KILL SET or KILLED" : "HALTED"}, or this page says 'not saved', press ${NAME} again.`;
 /** the same before any status was read: there is no pill to look at */
 const BLIND = (NAME: string) => `This page cannot show whether it holds. Press ${NAME} again, or ${RAILWAY}.`;
+/** an answer's words where no pill is drawn */
+const blindWords = (t: string) => ["KILL", "HALT"].reduce((x, n) => x.replace(LOOK(n), BLIND(n)), t);
 const unsure = (NAME: string, why: string) => `${NAME} NOT CONFIRMED: ${why}. ${LOOK(NAME)}`;
 
 const offlineWords = (what: string) => `${what} NOT SENT: the trading app is offline, so nothing was changed. An order already resting on Kalshi stays there. Press again when the app is back.`;
@@ -245,22 +269,23 @@ export function describeHaltLift(status: number, body: unknown, recorded = false
 /** WHAT IS STILL TRUE OF THE LAST ANSWER (2026-12-22). "KILL set — until
  *  14:42" is said only while it is: not past its end, and not once a status
  *  read made after the answer says otherwise. If that read had shown the stop
- *  before, it is over and nothing is said; if no read ever showed it, that is
- *  said, because a stop that never took is not one that ended. */
+ *  before, it ended early (lifted elsewhere, or lost), and that is said; if no
+ *  read ever showed it, that is said too: it never took. */
 export function answerNow(said: Said | null, d: Obj, statusAt: number, serverMs: number): Outcome | null {
-  if (said && statusAt === 0) {
-    const NAME = said.about === "halt" ? "HALT" : "KILL";
-    if (said.text.includes(LOOK(NAME))) return { ok: false, text: said.text.replace(LOOK(NAME), BLIND(NAME)) };
-  }
+  if (said && statusAt === 0 && blindWords(said.text) !== said.text) return { ok: false, text: blindWords(said.text) };
   if (said?.unsaved) return unsavedNow(said, said.unsaved, d, statusAt, serverMs);
   if (!said || !said.ok || !said.stop) return said;
   const { action, until } = said.stop;
   if (Date.parse(until) <= serverMs) return null;
   if (statusAt <= said.at || stopInForce(action, d, serverMs) !== false) return said;
-  if (said.seen) return null;
+  if (said.seen) return endedEarly(action);
   const NAME = action === "kill" ? "KILL" : "HALT";
   return { ok: false, text: `${NAME} NOT CONFIRMED: the newest status does not show it. Press ${NAME} again, or ${RAILWAY}.` };
 }
+const endedEarly = (action: Action): Outcome => {
+  const NAME = action.toUpperCase();
+  return { ok: false, text: `${NAME} HAS ENDED EARLY: the newest status no longer shows it. If you did not lift it, press ${NAME} again.` };
+};
 /** the end of a SAVED stop that lasts at least as long as `stop`, by this
  *  status; null when it shows none, or the stop still waits to be saved */
 function recordedUntil(stop: { action: Action; until: string }, d: Obj): string | null {
@@ -279,7 +304,8 @@ function unsavedNow(said: Said, stop: { action: Action; until: string }, d: Obj,
   const NAME = stop.action === "kill" ? "KILL" : "HALT";
   const held = recordedUntil(stop, d);
   if (held) return { ok: true, text: `${NAME} is saved now. It holds until ${whenShort(held, serverMs)}.` };
-  if (said.seen) return null;                 // saved once, and over
+  // saved once: over early, unless another one holds
+  if (said.seen) return stopInForce(stop.action, d, serverMs) === false ? endedEarly(stop.action) : null;
   // a kill that cannot be read is no proof either way
   if (killUnread(d) || typeof d.kill !== "boolean") return said;
   if (d.kill) {
@@ -338,12 +364,12 @@ export function describeEmergency(action: Action, status: number, body: unknown)
 }
 
 /** a real 44 px target, not only a wider hit area around a small one */
-const TALL = "min-h-11 min-w-11";
-const RED = "min-h-11 min-w-16 rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40";
+const TALL = "min-h-11 min-w-11 touch-manipulation";
+const RED = "min-h-11 min-w-16 touch-manipulation rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40";
 
-function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid, memory }: {
+function EmergencyButton({ action, minutes, length, token, onDone, disabledWhy, testid, memory }: {
   memory: EmergencyMemory;
-  action: Action; minutes: number | null; token: string; onDone: (o: Outcome & { missing?: boolean }) => void;
+  action: Action; minutes: number | null; /** how long, on the button itself */ length: string; token: string; onDone: (o: Outcome & { missing?: boolean }) => void;
   disabledWhy: string | null; testid: string;
 }) {
   const NAME = action === "kill" ? "KILL" : "HALT";
@@ -352,7 +378,7 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid, 
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (armedAt === null) return;
-    const t = setInterval(() => setNow(Date.now()), 200);
+    const t = setInterval(() => setNow(performance.now()), 200);
     return () => clearInterval(t);
   }, [armedAt]);
   const left = armedAt === null ? 0 : Math.min(5, Math.max(1, Math.ceil((ARM_MS - (now - armedAt)) / 1000)));
@@ -384,16 +410,16 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid, 
   };
   const press = () => {
     if (busy || disabledWhy || minutes === null) return;
-    if (armedAt === null) { const n = Date.now(); memory.arm(action, n); setNow(n); return; }
+    if (armedAt === null) { const n = performance.now(); memory.arm(action, n); setNow(n); return; }
     void send();
   };
   const armed = armedAt !== null;
   return (
     <button type="button" data-testid={testid} data-armed={armed || undefined}
-      disabled={busy || !!disabledWhy || minutes === null} onClick={press}
+      disabled={!busy && (!!disabledWhy || minutes === null)} aria-disabled={busy || undefined} onClick={press}
       aria-describedby={`${testid}-what`}
       className={`${RED} ${armed ? "border-neg bg-neg text-white hover:bg-neg/90" : "border-neg/70 bg-neg/10 text-neg hover:bg-neg/20"}`}>
-      {busy ? `Sending ${NAME}…` : armed ? `Confirm ${NAME} · ${left}` : NAME}
+      {busy ? `Sending ${NAME}…` : armed ? `Confirm ${NAME} ${length} · ${left}` : NAME}
     </button>
   );
 }
@@ -406,7 +432,7 @@ function HaltLift({ token, onDone, memory, idp }: {
   const busy = memory.pending.has("halt-lift");
   // ending a halt RAISES risk: the second factor rides along (2026-12-20);
   // KILL and HALT themselves lower it and never carry it
-  const [secret] = useTradingSecret();
+  const [secret, setSecret] = useTradingSecret();
   const lift = async () => {
     const unsent = secretNotSent(secret);
     if (unsent) { setAsking(false); onDone({ ok: false, text: unsent }); return; }
@@ -430,6 +456,8 @@ function HaltLift({ token, onDone, memory, idp }: {
     }
     memory.end("halt-lift");
     setAsking(false);
+    // used once: the next lift asks for it again
+    if (o.ok) setSecret("");
     onDone(o);
   };
   return !asking ? (
@@ -440,7 +468,7 @@ function HaltLift({ token, onDone, memory, idp }: {
   ) : (
     <span className="inline-flex flex-wrap items-center gap-2">
       <span className="text-[12.5px] text-ink-hi">Lift the operator halt?</span>
-      <ConfirmLift testid={`${idp}halt-lift-confirm`} busy={busy} onConfirm={() => void lift()} />
+      <ConfirmLift of="HALT" testid={`${idp}halt-lift-confirm`} busy={busy} onConfirm={() => void lift()} />
       <button type="button" disabled={busy} onClick={() => setAsking(false)}
         className={`${TALL} rounded-md border border-tc-line-strong px-2.5 py-1 text-[12.5px] text-ink-mid outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent`}>
         Cancel
@@ -450,13 +478,16 @@ function HaltLift({ token, onDone, memory, idp }: {
 }
 
 /** KILL and HALT with their duration, their answers and the halt's lift */
-export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unread = false }: {
+export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unread = false, bare = false }: {
+  /** no console around it: KILL and HALT first, the lengths below them, and
+   *  no word about a pill that is not drawn */
+  bare?: boolean;
   /** the last good status read is over 45 s old: words only, no control */
   unread?: boolean;
   /** what this copy's ids start with: "" in the Safety panel, "menu-" in
    *  the rail's menu, so no id is on the page twice */
   idp?: string;
-  d: Obj; token: string; onDone: () => void; now: number; memory: EmergencyMemory;
+  d: Obj; token: string; onDone: () => void; /** the backend's clock */ now: number; memory: EmergencyMemory;
 }) {
   const { said, setSaid, killOpen, haltMissing, setHaltMissing, setDur } = memory;
   const today = minutesToDayEnd(d, now);
@@ -471,17 +502,20 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
   const done = (o: Outcome & { missing?: boolean }, action: Action) => {
     if (o.missing && action === "halt") setHaltMissing(true);
     setSaid(o, action);
-    // a lift's old answer ("no kill is in force") must not sit beside a new stop
-    memory.lift.setOutcome(null);
+    // a lift's old "no kill is in force" must not sit beside a new stop; that
+    // the kill's lift is NOT CONFIRMED stays, unless a new KILL answers it
+    if (action === "kill" || memory.lift.outcome?.ok) memory.lift.setOutcome(null);
+    // the length was for this press
+    setDur("day");
     onDone();
   };
+  const length = dur === "hour" ? "1 h" : dur === "day" ? "24 h" : `${Math.floor((today ?? 0) / 60)} h ${(today ?? 0) % 60} m`;
   const opts: [Dur, string, boolean][] = [
     ["hour", "1 hour", true],
     ["today", today === null ? "until end of today (day not sent)" : `until end of today (${Math.floor(today / 60)}h ${today % 60}m)`, today !== null],
     ["day", "24 hours", true],
   ];
-  return (
-    <div data-testid={`${idp}emergency`} className="space-y-2">
+  const lengths = (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-low">
           Emergency
@@ -497,7 +531,7 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
             // as too small): the radio is visually hidden, still focused and
             // read; the label wears the choice and the focus ring
             <label key={k} data-testid={`${idp}emergency-dur-${k}`} data-checked={dur === k || undefined}
-              className={`relative flex min-h-11 cursor-pointer items-center rounded-md border px-2 py-0.5 text-[11.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
+              className={`relative flex min-h-11 touch-manipulation cursor-pointer items-center rounded-md border px-2 py-0.5 text-[11.5px] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${
               dur === k ? "border-accent/60 text-ink-hi" : "border-tc-line text-ink-mid"} ${ok ? "" : "cursor-not-allowed opacity-40"}`}>
               <input type="radio" name={`${idp}emergency-duration`} value={k}
                 checked={dur === k} disabled={!ok} onChange={() => setDur(k)}
@@ -507,14 +541,18 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
           ))}
         </fieldset>
       </div>
+  );
+  return (
+    <div data-testid={`${idp}emergency`} className="space-y-2">
+      {!bare && lengths}
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1.5">
-          <EmergencyButton action="kill" minutes={minutes} token={token} testid={`${idp}emergency-kill`} memory={memory}
+          <EmergencyButton action="kill" minutes={minutes} length={length} token={token} testid={`${idp}emergency-kill`} memory={memory}
             disabledWhy={tokenWhy} onDone={(o) => done(o, "kill")} />
           <span className="text-[11.5px] text-ink-low">stop everything</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <EmergencyButton action="halt" minutes={minutes} token={token} testid={`${idp}emergency-halt`} memory={memory}
+          <EmergencyButton action="halt" minutes={minutes} length={length} token={token} testid={`${idp}emergency-halt`} memory={memory}
             disabledWhy={haltWhy ?? tokenWhy} onDone={(o) => done(o, "halt")} />
           <span data-testid={`${idp}emergency-halt-note`} className={`text-[11.5px] ${haltWhy ? "text-warn" : "text-ink-low"}`}>
             {haltWhy ? `◆ HALT ${haltWhy}` : "stop buying, keep protecting"}
@@ -540,18 +578,31 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
           </p>
         );
       })}
+      <StopAnswers memory={memory} idp={idp} bare={bare} />
+      {bare && lengths}
+    </div>
+  );
+}
+
+/** what the last presses answered. Read out by the page's one live region
+ *  (pages/ops/trading.tsx), not by each copy */
+export function StopAnswers({ memory, idp = "", bare = false }: { memory: EmergencyMemory; idp?: string; bare?: boolean }) {
+  const { said, killOpen } = memory;
+  const words = (t: string) => (bare ? blindWords(t) : t);
+  return (
+    <>
       {killOpen && (
-        <p data-testid={`${idp}emergency-kill-open`} role="alert"
+        <p data-testid={`${idp}emergency-kill-open`}
           className="rounded-md border border-warn/40 px-3 py-1.5 text-[12.5px] leading-snug text-warn">
-          {killOpen.text}
+          {words(killOpen.text)}
         </p>
       )}
       {said && (
-        <p data-testid={`${idp}emergency-result`} data-ok={said.ok ? "true" : "false"} role={said.ok ? "status" : "alert"}
+        <p data-testid={`${idp}emergency-result`} data-ok={said.ok ? "true" : "false"}
           className={`rounded-md border px-3 py-1.5 text-[12.5px] leading-snug ${said.ok ? "border-tc-line-strong text-ink-hi" : "border-warn/40 text-warn"}`}>
-          {said.text}
+          {words(said.text)}
         </p>
       )}
-    </div>
+    </>
   );
 }

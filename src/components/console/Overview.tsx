@@ -89,8 +89,8 @@ export function StopHowTo({ idp = "" }: { idp?: string }) {
  *  (consoleModel.safetyTriggers) — otherwise its states are the rail's
  *  pills and its controls the rail's Controls menu. `triggers` says why
  *  it is open, in a word or two each. */
-export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, emergency, onKillLift }: {
-  d: Obj; /** this device's clock */ now: number; /** the backend's */ srv: number;
+export function SafetyPanel({ d, srv, unread, token, bumpStatus, triggers, emergency, onKillLift }: {
+  d: Obj; /** the backend's clock */ srv: number;
   /** the last good status read is over 45 s old */ unread: boolean; token: string; bumpStatus: () => void; triggers: string[]; emergency: EmergencyMemory;
   onKillLift: (o: Outcome) => void;
 }) {
@@ -164,7 +164,7 @@ export function SafetyPanel({ d, now, srv, unread, token, bumpStatus, triggers, 
           sub={day ? <>{str(day.tz) ?? "zone not sent"}{day.valid === false ? " (zone unreadable: UTC)" : ""} · ends {when(day.ends_at)}</> : undefined} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-tc-line px-4 py-2">
-        <EmergencyControls d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} unread={unread} />
+        <EmergencyControls d={d} token={token} onDone={bumpStatus} now={srv} memory={emergency} unread={unread} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t border-tc-line px-4 py-2">
         <TradingKillLift token={token} onDone={onKillLift} active={killed} memory={emergency.lift} />
@@ -699,7 +699,7 @@ export function Overview({ d, now, srv, unread, token, reads, attention, bumpSta
   return (
     <div className="grid grid-cols-12 gap-3">
       {safety.length > 0 && (
-        <div className="col-span-12"><SafetyPanel d={d} now={now} srv={srv} unread={unread} token={token} bumpStatus={bumpStatus} triggers={safety} emergency={emergency} onKillLift={onKillLift} /></div>
+        <div className="col-span-12"><SafetyPanel d={d} srv={srv} unread={unread} token={token} bumpStatus={bumpStatus} triggers={safety} emergency={emergency} onKillLift={onKillLift} /></div>
       )}
       <div className="col-span-12 xl:col-span-8"><CapitalPanel d={d} now={now} srv={srv} stale={statusStale} statusAt={statusAt} /></div>
       <div className="col-span-12 xl:col-span-4"><AttentionPanel items={attention} go={go} /></div>

@@ -85,22 +85,23 @@ export function describeLift(status: number, body: unknown, recorded = false): O
   return { ok: false, text: `Lift failed: ${why}.` };
 }
 
-const BTN = "min-h-11 min-w-11 whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
+const BTN = "min-h-11 min-w-11 touch-manipulation whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 aria-disabled:opacity-40";
 
 /** ONE HURRIED DOUBLE TAP MUST NOT LIFT A STOP (2026-12-22): on a phone
- *  "Confirm lift" may be drawn where "Lift" was, so it takes no press for
+ *  the confirming button may be drawn where "Lift" was, so it takes no press for
  *  its first half second. Both lifts. */
 const SETTLE_MS = 500;
-export function ConfirmLift({ testid, busy, onConfirm }: { testid: string; busy: boolean; onConfirm: () => void }) {
+export function ConfirmLift({ of, testid, busy, onConfirm }: { /** the stop it ends, on the button itself */ of: "KILL" | "HALT"; testid: string; busy: boolean; onConfirm: () => void }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setReady(true), SETTLE_MS);
     return () => clearTimeout(t);
   }, []);
   return (
-    <button type="button" data-testid={testid} disabled={busy || !ready} onClick={onConfirm}
+    <button type="button" data-testid={testid} disabled={!busy && !ready} aria-disabled={busy || undefined}
+      onClick={() => { if (!busy) onConfirm(); }}
       className={`${BTN} border-warn/60 bg-warn/10 font-medium text-warn hover:bg-warn/20`}>
-      {busy ? "Sending…" : "Confirm lift"}
+      {busy ? "Sending…" : `Confirm: lift ${of}`}
     </button>
   );
 }
@@ -118,7 +119,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
   // shared with the other copy on the page: one question, one send, one answer
   const { asking, setAsking, busy, begin, end, outcome, setOutcome } = memory;
   // ending a kill RAISES risk: the second factor rides along (2026-12-20)
-  const [secret] = useTradingSecret();
+  const [secret, setSecret] = useTradingSecret();
 
   const lift = async () => {
     const unsent = secretNotSent(secret);
@@ -145,6 +146,8 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
     }
     end();
     setAsking(false);
+    // used once: the next lift asks for it again
+    if (o.ok) setSecret("");
     setOutcome(o);
     onDone(o);
   };
@@ -172,7 +175,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
               Lift the operator kill? If TRADING_KILL is not set and no halt
               holds, the trader may place on its next tick.
             </span>
-            <ConfirmLift testid={`${idp}kill-lift-confirm`} busy={busy} onConfirm={() => void lift()} />
+            <ConfirmLift of="KILL" testid={`${idp}kill-lift-confirm`} busy={busy} onConfirm={() => void lift()} />
             <button type="button" data-testid={`${idp}kill-lift-cancel`} disabled={busy}
               onClick={() => setAsking(false)}
               className={`${BTN} border-tc-line-strong text-ink-mid hover:bg-tc-hover`}>
@@ -183,7 +186,6 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
       </div>
       {outcome && (
         <p data-testid={`${idp}kill-lift-result`} data-ok={outcome.ok ? "true" : "false"}
-          role={outcome.ok ? "status" : "alert"}
           className={`mt-2 rounded-md border px-3 py-2 text-[12.5px] leading-snug ${
             outcome.ok ? "border-tc-line-strong text-ink-hi" : "border-warn/40 text-warn"}`}>
           {outcome.text}

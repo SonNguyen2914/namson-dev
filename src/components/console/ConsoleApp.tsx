@@ -49,8 +49,8 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   const { route, go, replaceParams } = useHashRoute();
   const view = route.view;
   // THE STATUS IS READ AGAINST THE BACKEND'S OWN CLOCK (2026-12-22): `srv`
-  // for the ages of what it carries, `now` (this device's) for how long ago
-  // this page read something, and for what KILL and HALT send
+  // for the ages of what it carries and for how long KILL and HALT are sent,
+  // `now` (this device's) for how long ago this page read something
   const srv = serverNow(d.generated_at, statusAt, now);
   const unread = now - statusAt > STATUS_OLD_MS;
 
@@ -140,6 +140,13 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
     statusStale, readsFailed: [...readsFailed],
   });
   // "KILL set — until 17:45" is over once the kill is lifted, or may be
+  // AND IT STAYS while a stop is armed or being sent, or its answer needs him
+  // (2026-12-22): the panel must not fold away between two presses on it
+  const holding = emergency.armed !== null || emergency.pending.size > 0 || emergency.alerts.length > 0;
+  const [unfolded, setUnfolded] = useState(false);
+  const drawn = safety.length > 0 || (unfolded && holding);
+  if (drawn !== unfolded) setUnfolded(drawn);
+  const why = safety.length > 0 ? safety : drawn ? ["your last press"] : [];
   const onKillLift = (o: Outcome) => {
     if (o.ok || o.mayHaveLifted) emergency.dropKillAnswer();
     bumpStatus();
@@ -149,7 +156,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   // scroll away on a phone, and an emergency is when it is open
   const controls = (
     <>
-      <EmergencyControls idp="menu-" d={d} token={token} onDone={bumpStatus} now={now} memory={emergency} unread={unread} />
+      <EmergencyControls idp="menu-" d={d} token={token} onDone={bumpStatus} now={srv} memory={emergency} unread={unread} />
       <TradingKillLift idp="menu-" token={token} onDone={onKillLift} active={d.kill === true} memory={emergency.lift} />
       <div className="flex items-center justify-between gap-3">
         <StopHowTo idp="menu-" />
@@ -179,7 +186,8 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   return (
     <div data-testid="ops-console" data-stale={statusStale || undefined}>
       <div className="sticky top-[var(--topbar-h,48px)] z-40">
-        <OperatorStatusBar d={d} now={srv} unread={unread} attention={items} freshness={statusFresh} controls={controls} controlsOpen={stopSaid} />
+        <OperatorStatusBar d={d} now={srv} unread={unread} attention={items} freshness={statusFresh} controls={controls} controlsOpen={stopSaid}
+          alerts={emergency.alerts} onAck={emergency.ack} />
       </div>
       <div className="border-b border-tc-line bg-tc-app">
         <div className="mx-auto flex max-w-[1760px] flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-6">
@@ -227,7 +235,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
         <div className="-mt-1 mb-2 flex justify-end"><CollapseAllControls /></div>
         {view === "overview" && (
           <Overview d={d} now={now} srv={srv} unread={unread} token={token} reads={reads} attention={items}
-            bumpStatus={bumpStatus} go={go} statusStale={statusStale} statusAt={statusAt} safety={safety}
+            bumpStatus={bumpStatus} go={go} statusStale={statusStale} statusAt={statusAt} safety={why}
             emergency={emergency} onKillLift={onKillLift} />
         )}
         {view === "trading" && (
