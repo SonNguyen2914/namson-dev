@@ -29,7 +29,7 @@ import { saysBackendOffline } from "../../lib/backendOffline";
 import { SEND_MS, cannotBeSent, liftBody } from "../../lib/consoleSend";
 import { PENDING_HALT_WORDS, STATUS_OLD_MS, killUnread, pendingStop, shorterWords, stopIds } from "../../lib/consoleModel";
 import { steadyNow } from "../../lib/consoleTime";
-import { liftAll, ConfirmLift, LIFT_UNSURE, liftUnsure, stopChanged } from "../TradingKillLift";
+import { liftAll, ConfirmLift, LIFT_UNSURE, NO_LIFT_NOW, liftUnsure, stopChanged } from "../TradingKillLift";
 import { Info, when, whenShort } from "./primitives";
 import { useTradingSecret } from "../OperatorToken";
 import { secondFactorHeader, secondFactorRefusal, secretNotSent } from "../../lib/tradingSecondFactor";
@@ -94,10 +94,14 @@ const NO_ANSWERS: Answers = { kill: null, halt: null, newest: "kill" };
 interface Question { of: Action; ids: string[] | null; shown: string }
 interface Ask {
   asking: boolean; setAsking: (b: boolean) => void;
+  /** false while no status is held (a read was refused, and the console is
+   *  still drawn from the one before): nothing says which stops hold now */
+  can: boolean;
   /** what a confirmed lift names: null = a backend without ids, so no body;
    *  undefined = no question is open, so nothing may be sent */
   ids: string[] | null | undefined;
-  /** how many stops of this kind are in force, and the longest one's end */
+  /** how many stops of this kind are in force, and the longest one's end
+   *  where that is known to be an operator's */
   count: number; until: string | null;
 }
 /** the kill lift's question, its send and its answer (../TradingKillLift) */
@@ -141,7 +145,7 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
   const otherOpen = otherSaid && !otherSaid.ok ? { ...otherSaid, about: other } : null;
   const [lifted, setLiftedRaw] = useState<Outcome | null>(null);
   const setLifted = (o: Outcome | null) => { setLiftedRaw(o); if (o) setAcked([]); };
-  const open = [otherOpen, said && !said.ok ? said : null, lifted && !lifted.ok && lifted.mayHaveLifted ? lifted : null]
+  const open = [otherOpen, said && !said.ok ? said : null, lifted && !lifted.ok ? lifted : null]
     .flatMap((o) => (o ? [o.text] : []));
   const alerts = [...new Set(open)].filter((t) => !acked.includes(t));
   // A 404 ON THE HALT LASTS ONLY UNTIL THE NEXT GOOD STATUS READ: HALT must
@@ -211,11 +215,17 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
   // ONE QUESTION AT A TIME: asking one lift closes the other. A lift that is
   // out keeps its line, "Sending…", until it is answered
   const question = (of: Action): Ask => {
-    const mine = ask?.of === of && ask.shown === shown(of) ? ask : null;
+    // THE IDS COME FROM A STATUS OR THERE IS NO QUESTION: without one the lift
+    // would go out without names, and end stops nobody was shown
+    const can = statusAt > 0;
+    const mine = can && ask?.of === of && ask.shown === shown(of) ? ask : null;
+    // under TRADING_KILL `kill_until` is five minutes from now, at every read:
+    // such an end is not said to be an operator's
+    const echo = of === "kill" && !(Date.parse(until.kill) > serverMs + 6 * 60_000);
     return {
-      asking: pending.has(`${of}-lift`) || mine !== null,
-      setAsking: (b) => setAsk((a) => (b ? { of, ids: ids[of], shown: shown(of) } : a?.of === of ? null : a)),
-      ids: mine?.ids, count: ids[of]?.length ?? 0, until: until[of] || null,
+      can, asking: pending.has(`${of}-lift`) || mine !== null,
+      setAsking: (b) => setAsk((a) => (b ? !can ? a : { of, ids: ids[of], shown: shown(of) } : a?.of === of ? null : a)),
+      ids: mine?.ids, count: ids[of]?.length ?? 0, until: echo ? null : until[of] || null,
     };
   };
   const sending = (["kill", "halt"] as const).filter((k) => pending.has(k)).map((k) => `Sending ${k.toUpperCase()}.`);
@@ -288,11 +298,11 @@ function describeLiftFailure(status: number, body: unknown): string {
   return `Halt lift refused: HTTP ${status}.`;
 }
 
-/** what the halt lift's answer says. `recorded` and `named` as in describeLift
+/** what the halt lift's answer says. `recorded` and `names` as in describeLift
  *  (../TradingKillLift). Exported for tests. */
-export function describeHaltLift(status: number, body: unknown, recorded = false, named = false): Outcome {
+export function describeHaltLift(status: number, body: unknown, recorded = false, names: readonly string[] | null = null): Outcome {
   const b = obj(body) ?? {};
-  const other = stopChanged("HALT", status, body);
+  const other = stopChanged("HALT", status, body, names);
   if (other) return other;
   if (status === 404 && b.available === false) return { ok: false, text: "Lifting the halt is not on this backend yet." };
   if (status < 200 || status >= 300 || typeof b.lifted !== "boolean") return { ok: false, text: describeLiftFailure(status, body) };
@@ -302,7 +312,7 @@ export function describeHaltLift(status: number, body: unknown, recorded = false
   }
   return { ok: true, text: b.lifted
     ? "Operator halt lifted. Buying is allowed again only where nothing else holds it (the kill, a loss halt, TRADING_KILL)."
-    : named ? "No operator HALT was in force here. A stop this page did not show is not lifted."
+    : names ? "No operator HALT was in force here. A stop this page did not show is not lifted."
     : recorded ? "No operator halt was in force here. The lift was saved, and ends any earlier halt another copy of the app still holds."
       : "Nothing to lift — no operator halt was in force." };
 }
@@ -482,7 +492,7 @@ function EmergencyButton({ action, minutes, now: serverMs, length, token, onDone
 function HaltLift({ token, onDone, memory, idp }: {
   token: string; onDone: (o: Outcome) => void; memory: EmergencyMemory; idp: string;
 }) {
-  const { asking, setAsking, ids, count, until } = memory.haltLift;
+  const { asking, setAsking, can, ids, count, until } = memory.haltLift;
   const busy = memory.pending.has("halt-lift");
   // ending a halt RAISES risk: the second factor rides along (2026-12-20);
   // KILL and HALT themselves lower it and never carry it
@@ -504,7 +514,7 @@ function HaltLift({ token, onDone, memory, idp }: {
            e2e/missing-is-not-zero.spec.ts with its closes_when. */
       }
       const sf = secondFactorRefusal(r.status, body, secret.trim() !== "");
-      o = sf ? { ok: false, text: sf } : describeHaltLift(r.status, body, memory.lift.recorded, ids !== null);
+      o = sf ? { ok: false, text: sf } : describeHaltLift(r.status, body, memory.lift.recorded, ids);
     } catch {
       /* SWALLOWED(emergency:lift-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
@@ -517,8 +527,8 @@ function HaltLift({ token, onDone, memory, idp }: {
     onDone(o);
   };
   return !asking ? (
-    <button type="button" data-testid={`${idp}halt-lift`} onClick={() => setAsking(true)}
-      className={`${TALL} rounded-md border border-warn/60 px-2.5 py-1 text-[12.5px] text-warn outline-none hover:bg-warn/10 focus-visible:ring-2 focus-visible:ring-accent`}>
+    <button type="button" data-testid={`${idp}halt-lift`} disabled={!can} title={can ? undefined : NO_LIFT_NOW} onClick={() => setAsking(true)}
+      className={`${TALL} rounded-md border border-warn/60 px-2.5 py-1 text-[12.5px] text-warn disabled:opacity-40 outline-none hover:bg-warn/10 focus-visible:ring-2 focus-visible:ring-accent`}>
       Lift operator halt
     </button>
   ) : (
@@ -620,6 +630,7 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
           ■ {memory.lift.count} KILLS ACTIVE{memory.lift.until ? `, the longest · until ${when(memory.lift.until, true)}` : ""}{unread ? " (old)" : ""}
         </p>
       )}
+      {!memory.lift.can && !bare && <p data-testid={`${idp}lift-needs-status`} className="text-[12px] text-ink-low">{NO_LIFT_NOW}</p>}
       {halt.active && (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <span data-testid={`${idp}emergency-halt-active`} className="text-neg">■ {memory.haltLift.count > 1 ? `${memory.haltLift.count} HALTS ACTIVE` : "HALT ACTIVE"}{memory.haltLift.count > 1 && halt.until ? ", the longest" : ""}{halt.until ? ` · until ${when(halt.until, true)}` : ""}{unread ? " (old)" : ""}</span>

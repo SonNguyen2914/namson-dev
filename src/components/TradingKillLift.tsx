@@ -43,14 +43,19 @@ export const liftUnsure = (status: number, body: unknown): boolean =>
   !saysBackendOffline(status, body) && (status >= 500 || (status >= 200 && status < 300 && typeof (isObj(body) ? body.lifted : null) !== "boolean"));
 
 /** THE BACKEND LIFTED NOTHING (409 `stop_changed`): a stop is in force that
- *  the question did not name. Never sent again by itself. Both lifts. */
-export function stopChanged(NAME: "KILL" | "HALT", status: number, body: unknown): Outcome | null {
+ *  the question did not name. Never sent again by itself. An empty list was
+ *  sent when the status named none, or its list could not be read: then it is
+ *  not claimed that the page had not shown the stop. Both lifts. */
+export function stopChanged(NAME: "KILL" | "HALT", status: number, body: unknown, names: readonly string[] | null): Outcome | null {
   const b = isObj(body) ? body : {};
   if (status !== 409 || b.error !== "stop_changed") return null;
   const until = typeof b.until === "string" && b.until !== "" ? ` until ${whenShort(b.until)}` : "";
-  return { ok: false, mayHaveLifted: false, text: `Nothing was lifted. Another ${NAME} is in force${until} that this page had not shown. `
-    + "Look at it, then press Lift again if you still want to." };
+  return { ok: false, mayHaveLifted: false, text: names?.length
+    ? `Nothing was lifted. Another ${NAME} is in force${until} that this page had not shown. Look at it, then press Lift again if you still want to.`
+    : `Nothing was lifted. A ${NAME} is in force${until}, but the status did not name it. After the next status, press Lift again if you still want to.` };
 }
+/** why a lift is not offered just now */
+export const NO_LIFT_NOW = "Lifting waits until the status can be read again.";
 /** the question when it is about more than one stop */
 export const liftAll = (NAME: "KILL" | "HALT", count: number, until: string | null): string =>
   `Lift all ${count} operator ${NAME}s?${until ? ` The longest holds until ${whenShort(until)}.` : ""}`;
@@ -58,9 +63,9 @@ export const liftAll = (NAME: "KILL" | "HALT", count: number, until: string | nu
 /** What the backend's answer says, in plain words. Exported for tests.
  *  `recorded`: this backend saves a lift even with nothing to lift
  *  here (an older one writes nothing then, and that must not be claimed).
- *  `named`: the lift named its stops, and so ends no other. */
-export function describeLift(status: number, body: unknown, recorded = false, named = false): Outcome {
-  const other = stopChanged("KILL", status, body);
+ *  `names`: what the lift named; it ends no other. null = it named none. */
+export function describeLift(status: number, body: unknown, recorded = false, names: readonly string[] | null = null): Outcome {
+  const other = stopChanged("KILL", status, body, names);
   if (other) return other;
   const b = isObj(body) ? body : {};
   const until = typeof b.kill_until === "string" && b.kill_until !== ""
@@ -83,7 +88,7 @@ export function describeLift(status: number, body: unknown, recorded = false, na
       ? { ok: true, text: "Operator kill lifted: no kill is in force now. "
           + "The trader may place on its next tick, but only where nothing else holds it "
           + "(a loss halt, trading off, paper-only)." }
-      : named ? { ok: true, text: "No operator KILL was in force here. A stop this page did not show is not lifted." }
+      : names ? { ok: true, text: "No operator KILL was in force here. A stop this page did not show is not lifted." }
       : recorded ? { ok: true, text: "No operator kill was in force here. The lift was saved, "
           + "and ends any earlier kill another copy of the app still holds." }
       : { ok: true, text: "Nothing to lift — no operator kill was in force." };
@@ -134,7 +139,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
   active?: boolean;
 }) {
   // shared with the other copy on the page: one question, one send, one answer
-  const { asking, setAsking, ids, count, until, busy, begin, end, outcome, setOutcome } = memory;
+  const { asking, setAsking, can, ids, count, until, busy, begin, end, outcome, setOutcome } = memory;
   // ending a kill RAISES risk: the second factor rides along (2026-12-20)
   const [secret, setSecret] = useTradingSecret();
 
@@ -158,7 +163,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
            e2e/missing-is-not-zero.spec.ts with its closes_when. */
       }
       const sf = secondFactorRefusal(r.status, body, secret.trim() !== "");
-      o = sf ? { ok: false, text: sf } : describeLift(r.status, body, memory.recorded, ids !== null);
+      o = sf ? { ok: false, text: sf } : describeLift(r.status, body, memory.recorded, ids);
     } catch {
       /* SWALLOWED(killlift:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
@@ -184,7 +189,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
           </Info>
         </span>
         {!asking ? (
-          <button type="button" disabled={busy}
+          <button type="button" disabled={busy || !can}
             onClick={() => { setOutcome(null); setAsking(true); }}
             className={`${BTN} ${active ? "border-warn/60 text-warn hover:bg-warn/10" : "border-tc-line-strong text-ink-mid hover:bg-tc-hover hover:text-ink-hi"}`}>
             Lift operator kill

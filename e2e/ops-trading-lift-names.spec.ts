@@ -77,15 +77,21 @@ test("words, and what is sent", () => {
   for (const bad of [null, {}, { kill: null }, { kill: [1] }, { kill: id(1) }]) expect(stopIds({ stop_ids: bad }, "kill")).toEqual([]);
   expect(liftBody(null)).toEqual({ headers: {} });
   expect(liftBody([]).body).toBe('{"stop_ids":[]}');
-  for (const [NAME, o] of [["KILL", describeLift(409, CHANGED("kill"), true, true)], ["HALT", describeHaltLift(409, CHANGED("halt"), true, true)]] as const) {
+  for (const [NAME, o] of [["KILL", describeLift(409, CHANGED("kill"), true, [id(1)])], ["HALT", describeHaltLift(409, CHANGED("halt"), true, [id(1)])]] as const) {
     expect(o).toMatchObject({ ok: false, mayHaveLifted: false });
     expect(o.text).toMatch(new RegExp(`^Nothing was lifted\\. Another ${NAME} is in force until .* PT that this page had not shown\\. `
       + "Look at it, then press Lift again if you still want to\\.$"));
     expect(o.text.length).toBeLessThanOrEqual(170);
   }
-  expect(describeLift(200, { lifted: false, kill_until: null, env_kill: false }, true, true).text)
+  // the status named none, or its list could not be read
+  for (const o of [describeLift(409, CHANGED("kill"), true, []), describeHaltLift(409, CHANGED("halt"), true, [])]) {
+    expect(o.text).toMatch(/^Nothing was lifted\. A (KILL|HALT) is in force until .* PT, but the status did not name it\./);
+    expect(o.text).not.toContain("had not shown");
+    expect(o.text.length).toBeLessThanOrEqual(170);
+  }
+  expect(describeLift(200, { lifted: false, kill_until: null, env_kill: false }, true, []).text)
     .toBe("No operator KILL was in force here. A stop this page did not show is not lifted.");
-  expect(describeHaltLift(200, { lifted: false, operator_halt: null }, true, true).text)
+  expect(describeHaltLift(200, { lifted: false, operator_halt: null }, true, []).text)
     .toBe("No operator HALT was in force here. A stop this page did not show is not lifted.");
 });
 
@@ -154,6 +160,8 @@ test.describe("on a phone", () => {
       await page.getByTestId(`${kind}-lift-confirm`).click();
       await expect(result(page, kind)).toContainText("Nothing was lifted. Another");
       await expect(result(page, kind)).toHaveAttribute("data-ok", "false");
+      // both kinds in the rail, whatever has closed since
+      await expect(page.getByTestId("rail-stop-alert")).toContainText("Nothing was lifted. Another");
       await expect.poll(() => seen.reads).toBeGreaterThan(reads);
       await expect(page.getByTestId(`${kind}-lift-confirm`)).toHaveCount(0);
       expect(seen.sent).toEqual([{ kind, body: JSON.stringify({ stop_ids: [id(1)] }) }]);
@@ -173,4 +181,47 @@ test.describe("on a phone", () => {
       expect(seen.sent.map((s) => s.body)).toEqual([null, '{"stop_ids":[]}']);
     });
   }
+
+  test("a 403 while a KILL is sending: the console stays, and no lift goes out of it", async ({ page }) => {
+    const seen = await open(page, () => st([id(1)]), () => [200, { ok: true, lifted: true, kill_until: null }]);
+    let answer: () => void = () => {};
+    await page.route("**/api/ops/trading-kill", async (r) => {
+      await new Promise<void>((ok) => { answer = ok; });
+      await r.fulfill(json(504, { error: "backend_timeout" }));
+    });
+    // a question already open goes with the status it was asked on
+    const press = page.getByTestId("emergency-kill");
+    await press.click();
+    await press.click();
+    await expect(press).toHaveText("Sending KILL…");
+    await ask(page, "kill");
+    await expect(page.getByTestId("kill-lift-confirm")).toBeVisible();
+    await page.route("**/api/ops/trading-status", (r) => r.fulfill(json(403, { detail: "operator credentials required" })));
+    await readAgain(page, 2);
+    await expect(page.getByTestId("kill-lift-confirm")).toHaveCount(0);
+    await expect(page.getByTestId("ops-console")).toBeVisible();
+    await expect(page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" })).toBeDisabled();
+    await expect(page.getByTestId("halt-lift")).toBeDisabled();
+    await expect(page.getByTestId("lift-needs-status")).toBeVisible();
+    // not even by a press that gets past the disabled button
+    await page.evaluate(() => {
+      for (const b of document.querySelectorAll<HTMLButtonElement>('[data-testid="halt-lift"], [data-testid="kill-lift"] button')) { b.disabled = false; b.click(); }
+    });
+    await expect(page.locator('[data-testid$="-lift-confirm"]')).toHaveCount(0);
+    answer();
+    await expect(page.getByTestId("ops-refused")).toBeVisible();
+    expect(seen.sent).toEqual([]);
+  });
+
+  test("the end of TRADING_KILL is not said to be a kill's longest", async ({ page }) => {
+    let d: Obj = { ...st([id(1), id(2)]), kill_until: at(5) };
+    await open(page, () => d, () => [200, {}]);
+    await ask(page, "kill");
+    await expect(page.getByTestId("kill-lift")).toContainText("Lift all 2 operator KILLs?");
+    await expect(page.getByTestId("kill-lift")).not.toContainText("The longest holds until");
+    await expect(page.getByTestId("emergency-kill-count")).toHaveText("■ 2 KILLS ACTIVE");
+    d = st([id(1), id(2)]);
+    await readAgain(page, 2);
+    await expect(page.getByTestId("kill-lift")).toContainText("The longest holds until");
+  });
 });
