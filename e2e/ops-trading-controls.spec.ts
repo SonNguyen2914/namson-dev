@@ -1,7 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { hydrated, view } from "./operator-console";
 import { at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
-import { SEND_MS } from "../src/lib/consoleSend";
+import { SEND_MS, cannotBeSent } from "../src/lib/consoleSend";
+import { secretNotSent } from "../src/lib/tradingSecondFactor";
+import { answerNow, describeEmergency, minutesToDayEnd } from "../src/components/console/Emergency";
 
 // THE CONTROLS THEMSELVES (2026-12-22, for the owner's yes): KILL and HALT
 // without a status, 24 hours first and 44 px tall; a lift's question that
@@ -102,8 +104,10 @@ test.describe("the stops do not wait for the status (H6)", () => {
     status = { body: st() };
     await page.clock.runFor(61_000);
     await expect(page.getByTestId("ops-console")).toBeVisible();
-    await page.getByTestId("rail-controls").locator("summary").click();
+    // its Controls menu is open by itself: a calm pill must not be all he sees
+    await expect(page.getByTestId("menu-emergency-result")).toBeVisible();
     await expect(page.getByTestId("menu-emergency-result")).toContainText("KILL NOT CONFIRMED");
+    await expect(page.getByTestId("menu-emergency-result")).toContainText("Look at the first pill");
     // clearing the token clears it
     status = { status: 403, body: { detail: "operator credentials required" } };
     await page.locator("#watch-token").fill("");
@@ -217,4 +221,152 @@ test("leaving the page drops the second factor and keeps the token", async ({ pa
   await page.goBack();
   await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
   await expect(page.locator("#trading-secret")).toHaveValue("");
+});
+
+// ONE PERSON, AT NIGHT, ON A PHONE (2026-12-22): the five parts read together.
+test.describe("the joined page in an emergency", () => {
+  test("words: no pill is named where there is none; no stop of one minute; what cannot be sent", () => {
+    for (const kind of ["kill", "halt"] as const) {
+      const NAME = kind.toUpperCase();
+      const said = { ...describeEmergency(kind, 504, null), about: kind, at: 1_000, seen: false };
+      const blind = answerNow(said, {}, 0, 2_000)!;
+      expect(blind).toEqual({ ok: false, text: `${NAME} NOT CONFIRMED: no answer in time. This page cannot show whether it holds. Press ${NAME} again, or set TRADING_KILL = true on Railway.` });
+      expect(blind.text.length).toBeLessThanOrEqual(165);
+      // once a status was read there is a pill
+      expect(answerNow(said, st(), 2_000, 3_000)!.text).toContain("Look at the first pill");
+    }
+    const now = Date.now();
+    const day = (ms: number) => ({ trading_day: { ends_at: new Date(now + ms).toISOString() } });
+    expect(minutesToDayEnd(day(90 * 60_000), now)).toBe(90);
+    expect(minutesToDayEnd(day(-60_000), now), "an old status: that day is over").toBeNull();
+    for (const bad of ["\u201cabc\u201d", "ab\u200bc", "a\nb"]) {
+      expect(cannotBeSent(bad)).toBe(true);
+      expect(secretNotSent(bad)).toContain("Nothing was changed");
+    }
+    for (const good of ["", " abc ", "a b~!"]) {
+      expect(cannotBeSent(good)).toBe(false);
+      expect(secretNotSent(good)).toBeNull();
+    }
+  });
+
+  test("a status that comes back between the two presses does not move the page away", async ({ page }) => {
+    let status: Answer | "hang" = { status: 502, body: {} };
+    await type(page, () => status);
+    const sent = await capture(page, "trading-kill", () => ({ status: 503,
+      body: { ok: false, error: "not_confirmed", pending: { until: at(1440) } } }));
+    const kill = page.getByTestId("emergency-kill");
+    await expect(kill).toBeEnabled();
+    let served = 0;
+    await page.route("**/api/ops/trading-status", (r) => { served += 1; return r.fulfill(json({ body: st() })); });
+    status = { body: st() };
+    // another token of the same operator: the status is asked at once
+    await page.locator("#watch-token").fill(`${TOKEN}-2`);
+    await kill.click();
+    await expect.poll(() => served).toBeGreaterThan(0);
+    await expect(kill).toHaveText(/^Confirm KILL/);
+    await expect(page.getByTestId("ops-console")).toHaveCount(0);
+    await kill.click();
+    await expect.poll(() => sent.length).toBe(1);
+    // then the console, with what the press answered in sight
+    await expect(page.getByTestId("ops-console")).toBeVisible();
+    await expect(page.getByTestId("menu-emergency-result")).toBeVisible();
+    await expect(page.getByTestId("menu-emergency-result")).toHaveAttribute("data-ok", "false");
+  });
+
+  test("a HALT that is set does not hide a KILL that is not saved", async ({ page }) => {
+    await type(page, () => ({ status: 502, body: {} }));
+    let kill: Answer = { status: 503, body: { ok: false, error: "not_confirmed", pending: { until: at(1440) } } };
+    await capture(page, "trading-kill", () => kill);
+    await capture(page, "trading-halt", () => ({ body: { ok: true, until: at(1440) } }));
+    const press = async (n: string) => { for (let i = 0; i < 2; i++) await page.getByTestId(`emergency-${n}`).click(); };
+    await press("kill");
+    await expect(page.getByTestId("emergency-result")).toContainText("KILL IS NOT SAVED");
+    await press("halt");
+    await expect(page.getByTestId("emergency-result")).toContainText("HALT set — until");
+    await expect(page.getByTestId("emergency-kill-open")).toContainText("KILL IS NOT SAVED");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    kill = { body: { ok: true, until: at(1440) } };
+    await press("kill");
+    await expect(page.getByTestId("emergency-result")).toContainText("KILL set — until");
+    await expect(page.getByTestId("emergency-kill-open")).toHaveCount(0);
+  });
+
+  test("'until end of today' chosen, then no status: KILL still works, for 24 hours", async ({ page }) => {
+    let status: Answer = { body: st() };
+    await type(page, () => status);
+    await page.getByTestId("rail-controls").locator("summary").click();
+    await page.getByTestId("menu-emergency-dur-today").click();
+    status = { status: 403, body: { detail: "operator credentials required" } };
+    await page.locator("#watch-token").fill("wrong");
+    await expect(page.getByTestId("ops-refused")).toBeVisible();
+    status = { status: 502, body: {} };
+    await page.locator("#watch-token").fill(TOKEN);
+    const sent = await capture(page, "trading-kill", () => ({ body: { ok: true, until: at(1440) } }));
+    await expect(page.getByTestId("emergency-dur-day")).toHaveAttribute("data-checked", "true");
+    await page.getByTestId("emergency-kill").click();
+    await page.getByTestId("emergency-kill").click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0].body).toEqual({ minutes: 1440 });
+  });
+
+  test("a refused token corrected while the status hangs: the stops after five seconds", async ({ page }) => {
+    await page.clock.install();
+    let status: Answer | "hang" = { status: 403, body: { detail: "operator credentials required" } };
+    await type(page, () => status, true);
+    await expect(page.getByTestId("ops-refused")).toBeVisible();
+    status = "hang";
+    await page.locator("#watch-token").fill(`${TOKEN}-2`);
+    await page.clock.runFor(700);
+    await expect(page.getByTestId("ops-refused")).toHaveCount(0);
+    await page.clock.runFor(5_500);
+    await expect(page.getByTestId("emergency-kill")).toBeEnabled();
+  });
+
+  test("HALT answered 404, then no status at all: it is offered again within a minute", async ({ page }) => {
+    await page.clock.install();
+    let status: Answer = { body: st() };
+    await type(page, () => status, true);
+    await expect(page.getByTestId("ops-console")).toBeVisible();
+    await page.getByTestId("rail-controls").locator("summary").click();
+    await capture(page, "trading-halt", () => ({ status: 404, body: { available: false } }));
+    status = { status: 404, body: {} };
+    const halt = page.getByTestId("menu-emergency-halt");
+    await halt.click();
+    await halt.click();
+    await expect(page.getByTestId("menu-emergency-result")).toContainText("HALT was NOT set");
+    await expect(halt).toBeDisabled();
+    await page.clock.runFor(50_000);
+    await expect(halt).toBeEnabled();
+  });
+
+  test("one double tap on a lift sends nothing; pressing a stop takes the question back", async ({ page }) => {
+    await page.clock.install();
+    await type(page, () => ({ body: st({ kill: true, kill_until: at(300), operator_halt: { until: at(300), set_at: at(-5) } }) }), true);
+    await expect(page.getByTestId("ops-console")).toBeVisible();
+    // the page's clock stands still: the half second has not passed
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 10_000);
+    const lifts = [await capture(page, "trading-kill-lift", () => ({})), await capture(page, "trading-halt-lift", () => ({}))];
+    await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
+    await page.getByTestId("halt-lift").click();
+    for (const id of ["kill-lift-confirm", "halt-lift-confirm"]) {
+      await expect(page.getByTestId(id)).toBeDisabled();
+      await page.getByTestId(id).click({ force: true });
+    }
+    await page.clock.runFor(600);
+    for (const id of ["kill-lift-confirm", "halt-lift-confirm"]) await expect(page.getByTestId(id)).toBeEnabled();
+    await page.getByTestId("emergency-kill").click();
+    await expect(page.getByTestId("emergency-kill")).toHaveText(/^Confirm KILL/);
+    for (const id of ["kill-lift-confirm", "halt-lift-confirm"]) await expect(page.getByTestId(id)).toHaveCount(0);
+    expect(lifts.flat()).toEqual([]);
+  });
+
+  test("a secret that cannot be sent: the lift says so, and not that the trader may be running", async ({ page }) => {
+    await type(page, () => ({ body: st({ kill: true, kill_until: at(300) }) }));
+    const sent = await capture(page, "trading-kill-lift", () => ({}));
+    await page.locator("#trading-secret").fill("\u201cmade-up\u201d");
+    await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
+    await page.getByTestId("kill-lift-confirm").click();
+    await expect(page.getByTestId("kill-lift-result")).toContainText("Not sent: the trading secret has a character");
+    expect(sent).toEqual([]);
+  });
 });
