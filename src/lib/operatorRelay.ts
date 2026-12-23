@@ -17,7 +17,7 @@
 //   * ONE HEADER CROSSES, `x-admin-token`, byte for byte as the caller
 //     sent it — save the writes that RAISE risk, which also carry
 //     `x-trading-operator-secret` (2026-12-20; `writeHeaders` below). This layer holds no credential and logs nothing — not the
-//     token, not the body. (The hand-over route also sets its own
+//     token, not the body. (A route that sends a body sets its own
 //     `content-type: application/json` on the body IT wrote; that is this
 //     layer describing its own bytes, not a caller's header passed on.)
 //   * THE STATUS AND THE BODY PASS THROUGH UNEDITED, with one exception:
@@ -26,7 +26,7 @@
 //     yet, and is answered `404 {"available":false}` so the console can
 //     say "not available yet" instead of an error.
 //   * THE ONLY OTHER ANSWERS AUTHORED HERE are 405 for a verb a route
-//     does not have, 400 for a body the hand-over route will not send,
+//     does not have, 400 for a body a route will not send,
 //     504 for a backend that did not answer in time, and 502 when the
 //     backend was never reached or its body could not be read.
 import type { NextApiRequest, NextApiResponse } from "next";
@@ -193,6 +193,50 @@ export function parseMinutesBody(body: unknown):
   return { ok: true, payload: { minutes: m } };
 }
 
+/** at most this many ids: the backend's own limit */
+export const LIFT_NAMES_MAX = 100;
+/** A LIFT'S BODY: the ids of the stops the operator was shown, `{stop_ids}`,
+ *  checked and REBUILT; or nothing at all, for a backend that sends no ids.
+ *  Nothing is dropped and passed on: a lift that lost its ids would end every
+ *  stop, so `{}` (a list that was undefined), an unknown field or a bad id is
+ *  a 400 and no request. */
+export function parseLiftBody(body: unknown):
+  { ok: true; payload: { stop_ids: string[] } | null } | { ok: false; detail: string } {
+  if (body === undefined || body === "") return { ok: true, payload: null };
+  let b = body;
+  if (typeof b === "string") {
+    try { b = JSON.parse(b); } catch { return { ok: false, detail: "the body is not JSON" }; }
+  }
+  if (typeof b !== "object" || b === null || Array.isArray(b)) {
+    return { ok: false, detail: "the body must be a JSON object, or absent" };
+  }
+  const o = b as Record<string, unknown>;
+  const extra = Object.keys(o).filter((k) => k !== "stop_ids");
+  if (extra.length) return { ok: false, detail: `unexpected field(s): ${extra.join(", ")}` };
+  const ids = o.stop_ids;
+  if (!Array.isArray(ids) || ids.length > LIFT_NAMES_MAX
+    || !ids.every((i) => typeof i === "string" && /^operator:[0-9a-f]{16}$/.test(i))) {
+    return { ok: false, detail: `stop_ids must be a list of at most ${LIFT_NAMES_MAX} stop ids` };
+  }
+  return { ok: true, payload: { stop_ids: [...ids] as string[] } };
+}
+
+/** Relay a lift with its ids, or answer the 400. The second factor goes with
+ *  it: ending a stop raises risk (writeHeaders). */
+export async function relayLift(req: NextApiRequest, res: NextApiResponse,
+  path: string, what: string): Promise<void> {
+  const p = parseLiftBody(req.body);
+  if (!p.ok) {
+    res.status(400).json({ ok: false, error: "bad_request", detail: `${p.detail}. Nothing was lifted` });
+    return;
+  }
+  const headers = writeHeaders(req, path);
+  return relayOperator(res, `${OPERATOR_BACKEND}${path}`, p.payload === null
+    ? { method: "POST", headers }
+    : { method: "POST", headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify(p.payload) }, what);
+}
+
 /** An emergency write with no token is refused HERE (401), never sent:
  *  a press that reaches the backend unauthenticated must not be what the
  *  operator learns a missing token from. */
@@ -204,7 +248,7 @@ export function refuseWithoutToken(req: NextApiRequest, res: NextApiResponse): b
 }
 
 /** The emergency POST routes' one handler: POST only, a token, the body
- *  rebuilt (or none), one literal backend path. */
+ *  rebuilt (minutes for a stop, ids for a lift), one literal backend path. */
 export async function emergencyRoute(req: NextApiRequest, res: NextApiResponse,
   path: string, what: string, withMinutes: boolean): Promise<void> {
   res.setHeader("Cache-Control", "private, no-store");
@@ -227,7 +271,5 @@ export async function emergencyRoute(req: NextApiRequest, res: NextApiResponse,
       body: JSON.stringify(p.payload),
     }, what);
   }
-  return relayOperator(res, `${OPERATOR_BACKEND}${path}`, {
-    method: "POST", headers: writeHeaders(req, path),
-  }, what);
+  return relayLift(req, res, path, what);
 }
