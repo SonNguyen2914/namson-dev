@@ -208,6 +208,9 @@ test.describe("the console sends the second factor on the risk-raising presses o
     await lift.getByTestId("kill-lift-confirm").click();
     await expect.poll(() => seen.length).toBe(1);
 
+    // used once: a lift that worked drops it
+    await expect(page.getByTestId("trading-secret")).toHaveValue("");
+    await page.getByTestId("trading-secret").fill(SECRET);
     const safety = page.getByTestId("ops-safety");
     await safety.getByTestId("halt-lift").click();
     await safety.getByTestId("halt-lift-confirm").click();

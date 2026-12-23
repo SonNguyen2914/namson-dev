@@ -177,7 +177,7 @@ test.describe("what a press of KILL or HALT answers", () => {
       expect(answerNow(said, st({ kill: true, kill_until: at(5) }), 2_000, now), "TRADING_KILL and a redeploy").toMatchObject({ ok: false,
         text: `Your ${NAME} press was not saved, but a kill is in force now (TRADING_KILL or another press). If you set TRADING_KILL, you are done.` });
       expect(answerNow(said, st({ kill: true, kill_until: null, kill_unreadable: true }), 2_000, now), "an unread kill proves nothing").toBe(said);
-      expect(answerNow({ ...said, seen: true }, st(), 2_000, now), "saved once, then lifted").toBeNull();
+      expect(answerNow({ ...said, seen: true }, st(), 2_000, now)!.text, "saved once, then over").toContain(`${NAME} HAS ENDED EARLY`);
       expect(answerNow(said, st(), 2_000, now + 61 * 60_000), "past its end").toBeNull();
     }
   });
