@@ -597,8 +597,14 @@ test.describe("the answer finds him", () => {
     await kill(page).click();
     await expect.poll(() => sent.length).toBe(1);
     await expect(page.getByTestId("emergency-result")).toContainText("This page cannot show whether it holds");
+    // tried again by itself once; after that only by his own press
+    await expect(page.getByTestId("stops-only")).toContainText("could not be drawn twice");
     await page.evaluate(() => { (window as unknown as { breakIt: boolean }).breakIt = false; });
     await readAgain(page, 3);
+    await page.waitForTimeout(1_500);
+    await expect(kill(page)).toBeVisible();
+    await expect(page.getByTestId("ops-console")).toHaveCount(0);
+    await page.getByTestId("ops-redraw").click();
     await expect(page.getByTestId("ops-console")).toBeVisible();
   });
 
@@ -679,5 +685,79 @@ test.describe("the answer finds him", () => {
       await expect(page.getByTestId(id)).toContainText("This page cannot show whether it holds");
       await expect(page.getByTestId(id)).not.toContainText("first pill");
     }
+  });
+
+  test("an app that has just started does not say that a kill is over", () => {
+    const now = Date.now();
+    const said = { ...describeEmergency("kill", 200, { until: at(300) }), about: "kill" as const, at: 1_000, seen: true };
+    expect(answerNow(said, st({ kill: false, kill_until: at(300) }), 2_000, now)?.text).toContain("KILL set — until");
+    expect(answerNow({ ...said, seen: false }, st({ kill: false, kill_until: at(300) }), 2_000, now)?.text).toContain("KILL set — until");
+    expect(answerNow(said, st({ kill: false, kill_until: null }), 2_000, now)?.text).toContain("KILL HAS ENDED EARLY");
+    expect(answerNow(said, st({ kill: false, kill_until: at(-1) }), 2_000, now)?.text).toContain("KILL HAS ENDED EARLY");
+  });
+
+  test("a press that lapses is said as not sent, and the old answer is not read again", async ({ page }) => {
+    await page.clock.install();
+    await type(page, () => ({ status: 502, body: {} }), true);
+    const sent = await capture(page, "trading-halt", () => ({ body: { ok: true, until: at(1440) } }));
+    const halt = page.getByTestId("emergency-halt");
+    const spoken = page.getByTestId("stop-spoken");
+    await halt.click();
+    await halt.click();
+    await expect(spoken).toContainText("HALT set — until");
+    await kill(page).click();
+    await expect(spoken).toHaveText("KILL armed. Press again within 5 seconds to send.");
+    await page.clock.runFor(5_500);
+    await expect(spoken).toHaveText("KILL not sent.");
+    expect(sent).toHaveLength(1);
+  });
+
+  test("a failed HALT stays known after a KILL that is set", async ({ page }) => {
+    await type(page, () => ({ status: 502, body: {} }));
+    await capture(page, "trading-halt", () => ({ status: 504, body: { error: "backend_timeout" } }));
+    await capture(page, "trading-kill", () => ({ body: { ok: true, until: at(1440) } }));
+    for (const id of ["emergency-halt", "emergency-halt", "emergency-kill", "emergency-kill"]) await page.getByTestId(id).click();
+    await expect(page.getByTestId("emergency-result")).toContainText("KILL set — until");
+    await expect(page.getByTestId("emergency-halt-open")).toContainText("HALT NOT CONFIRMED");
+  });
+
+  test("an answer that arrives does not change the length of the stop armed since", async ({ page }) => {
+    await type(page, () => ({ status: 502, body: {} }));
+    let answer: () => void = () => {};
+    await page.route("**/api/ops/trading-kill", async (r) => {
+      await new Promise<void>((ok) => { answer = ok; });
+      await r.fulfill(json({ body: { ok: true, until: at(60) } }));
+    });
+    const halts = await capture(page, "trading-halt", () => ({ body: { ok: true, until: at(60) } }));
+    const halt = page.getByTestId("emergency-halt");
+    await page.getByTestId("emergency-dur-hour").click();
+    await kill(page).click();
+    await kill(page).click();
+    await expect(kill(page)).toHaveText("Sending KILL…");
+    await halt.click();
+    answer();
+    await expect(page.getByTestId("emergency-result")).toContainText("KILL set — until");
+    await expect(halt).toHaveText(/^Confirm HALT 1 h · \d$/);
+    await halt.click();
+    await expect.poll(() => halts.map((h) => h.body)).toEqual([{ minutes: 60 }]);
+    await expect(page.getByTestId("emergency-dur-day")).toHaveAttribute("data-checked", "true");
+  });
+
+  test("the rail's answer waits for the finger: nothing moves within a second of a touch", async ({ page }) => {
+    await page.clock.install();
+    await type(page, () => ({ body: odd() }), true);
+    await capture(page, "trading-kill", () => ({ status: 504, body: { error: "backend_timeout" } }));
+    await expect(page.getByTestId("ops-safety")).toBeVisible();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 2_000);
+    await kill(page).click();
+    await kill(page).click();
+    await expect(page.getByTestId("emergency-result")).toContainText("KILL NOT CONFIRMED");
+    const y = (await kill(page).boundingBox())!.y;
+    await expect(page.getByTestId("rail-stop-alert")).toHaveCount(0);
+    await page.clock.runFor(800);
+    await expect(page.getByTestId("rail-stop-alert")).toHaveCount(0);
+    expect((await kill(page).boundingBox())!.y).toBe(y);
+    await page.clock.runFor(400);
+    await expect(page.getByTestId("rail-stop-alert")).toContainText("KILL NOT CONFIRMED");
   });
 });
