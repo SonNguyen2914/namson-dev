@@ -11,7 +11,7 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // header states which tournament is being served.
 import Link from "next/link";
 import { useState } from "react";
-import { failedRead, feedDown, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
+import { failedRead, feedDown, noTable, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -52,6 +52,7 @@ export default function LigamxDashboard() {
   const [week, setWeek] = useState<Load<Fixture[]>>({ s: "loading" });
   const [tables, setTables] = useState<Load<TournamentTable[]>>({ s: "loading" });
   const [aged, setAged] = useState<string | null>(null);
+  const [bare, setBare] = useState("");
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
   // THE ODDS MAP IS A READ, NOT A DEFAULT: `{}` reads as "no shadow
@@ -72,7 +73,7 @@ export default function LigamxDashboard() {
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/ligamx/standings").then(j)
-      .then((d) => { if (!alive) return; setTables(settle<TournamentTable[]>(d?.tables ?? [])); setAged(tableAge(d)); })
+      .then((d) => { if (!alive) return; setTables(settle<TournamentTable[]>(d?.tables ?? [])); setAged(tableAge(d)); setBare(noTable(d)); })
       .catch((e) => { if (!alive) return; setTables(failedRead(e)); setAged(null); });
     return settled();
   }, 5 * 60_000, []);
@@ -255,7 +256,7 @@ export default function LigamxDashboard() {
           ) : tables.s === "error" ? (
             <Empty>{feedDown(tables, "liga mx standings")}</Empty>
           ) : tables.d.length === 0 ? (
-            <Empty>the standings feed carried no table</Empty>
+            <Empty>{bare}</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {tables.d.map((t) => <TournamentStandings key={t.table} t={t} />)}

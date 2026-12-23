@@ -59,3 +59,27 @@ for (const l of LEAGUES) {
       await expect(main).not.toContainText(/carried no table|no standings yet/);
     });
 }
+
+// BETWEEN TWO SEASONS there is no table yet, and the backend says so
+// (2026-12-22): MLS until its first match, Liga MX between two tournaments.
+for (const { l, none, why } of [
+  { l: LEAGUES[3], none: { conferences: [] },
+    why: "no result in the 2027 season yet" },
+  { l: LEAGUES[2], none: { tables: [] },
+    why: "the new season's table is not there yet" },
+]) {
+  test(`${l.id}: an empty table gives the backend's reason`, async ({ page }) => {
+    const main = await open(page, l, json({ ...none, empty_reason: why }));
+    await expect(main).toContainText(why);
+    await expect(main).not.toContainText(/carried no table/);
+  });
+
+  test(`${l.id}: an empty table without a reason says only that`,
+    async ({ page }) => {
+      for (const odd of [undefined, "", 7, "x".repeat(201)]) {
+        const main = await open(page, l, json({ ...none, empty_reason: odd }));
+        await expect(main).toContainText("the standings feed carried no table");
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+      }
+    });
+}

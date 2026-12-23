@@ -66,6 +66,15 @@ export function slateHeading(
   };
 }
 
+/** Why a table that was read has no rows, in the backend's own sentence (its
+ *  `empty_reason`: "no result in the 2027 season yet"). Without one, only
+ *  that the feed carried none. */
+export function noTable(d: unknown): string {
+  const why = (d as { empty_reason?: unknown } | null)?.empty_reason;
+  return typeof why === "string" && why.trim() && why.length <= 200
+    ? why.trim() : "the standings feed carried no table";
+}
+
 /** What to say above a table the backend served from earlier, because its
  *  newest read failed: how old it is, and why. Null for a fresh one. */
 export function tableAge(d: unknown): string | null {
