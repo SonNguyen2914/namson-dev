@@ -8,7 +8,7 @@
 // where it is looked into.
 import { type ReactNode, useEffect, useRef } from "react";
 import {
-  type AttentionItem, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, holdInForce, killObeyed, killUnread,
+  type AttentionItem, KILL_OFF_WORDS, KILL_UNREAD_WORDS, KILL_WAIT_WORDS, holdInForce, killObeyed, killUnread, pendingStop, pendingWords,
 } from "../../lib/consoleModel";
 import { isObj, num, str } from "../../lib/tradingConsole";
 import { Dot, StatusPill, type State, agoIso, whenShort } from "./primitives";
@@ -35,6 +35,10 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
   const items: RailItem[] = [];
   // TRADING: what stops it first
   const oh = operatorHalt(d, now);
+  // set here and not saved yet: the first pill says so itself, because on a
+  // phone it is the one that is read
+  const killWaits = pendingWords(d, "kill"), haltWaits = pendingWords(d, "halt");
+  const unsaved = (kind: "kill" | "halt") => (pendingStop(d, kind)?.outlasted === false ? " · not saved" : "");
   const hm = (iso: string | null) => (iso ? ` · until ${whenShort(iso, now)}` : "");
   // switched on, and the newest tick did not get as far as trading
   const hold = holdInForce(d, now);
@@ -48,10 +52,13 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
     trading = ["NOT CONFIRMED", "warn", "The status has not been read for over 45 seconds, so this page cannot say whether it is trading."
       + (said ? ` The last read said ${said}.` : "")];
   } else if (killNotRead) trading = ["STOPPED", "bad", `The kill switch could not be read. ${KILL_UNREAD_WORDS}`];
+  else if (killed && unsaved("kill")) trading = [killObeyed(d) ? "KILLED, NOT SAVED" : "KILL SET, NOT SAVED", "bad",
+    `${killWaits} ${killObeyed(d) ? "A kill is in force: nothing is placed." : d.enabled === false ? KILL_OFF_WORDS : KILL_WAIT_WORDS}`];
   else if (killed) trading = killObeyed(d) ? ["KILLED", "bad", "A kill is in force: nothing is placed."]
     : d.enabled === false ? ["KILL SET, TRADING OFF", "bad", KILL_OFF_WORDS]
       : ["KILL SET, WAITING", "bad", KILL_WAIT_WORDS];
-  else if (oh.active) trading = ["HALTED", "bad", "An operator halt holds: no new buys; positions held, protective sells continue."];
+  else if (oh.active) trading = [unsaved("halt") ? "HALTED, NOT SAVED" : "HALTED", "bad", haltWaits ? `An operator halt holds: no new buys; positions held. ${haltWaits}`
+    : "An operator halt holds: no new buys; positions held, protective sells continue."];
   else if (halted) trading = ["HALTED", "bad", `A loss halt holds (${str(halt?.reason) ?? "reason not sent"}).`];
   else if (d.enabled === false) trading = ["DISABLED", "warn", "TRADING_ENABLED is not true: the cancel-first pass only."];
   else if (d.paper_only === true) trading = ["PAPER ONLY", "warn", "TRADING_PAPER_ONLY: it runs and learns and sends no real order."];
@@ -99,15 +106,16 @@ export function railItems(d: Obj, now: number, unread = false): RailItem[] {
     title: lastAt ? `${lastAt}${num(last?.elapsed_s) !== null ? ` · took ${num(last?.elapsed_s)!.toFixed(1)} s` : ""} · outcome ${str(last?.outcome) ?? "not sent"}` : "no tick",
     href: hrefOf("system") });
   const killUntil = typeof d.kill_until === "string" && d.kill_until !== "" ? d.kill_until : null;
-  items.push({ key: "kill", label: "Kill", value: killNotRead ? "NOT READ" : killed ? `ACTIVE${hm(killUntil)}` : d.kill === false ? "OFF" : "—",
+  items.push({ key: "kill", label: "Kill", value: killNotRead ? "NOT READ" : killed ? `ACTIVE${hm(killUntil)}${unsaved("kill")}` : d.kill === false ? "OFF" : "—",
     state: killed ? "bad" : d.kill === false ? "info" : "warn",
-    title: killNotRead ? KILL_UNREAD_WORDS : killed ? "A kill is in force (TRADING_KILL or an operator kill — the status route does not say which)." : "No kill in force.",
+    title: killNotRead ? KILL_UNREAD_WORDS : killed ? `A kill is in force (TRADING_KILL or an operator kill — the status route does not say which).${killWaits ? ` ${killWaits}` : ""}` : "No kill in force.",
     href: hrefOf("overview", { focus: "safety" }) });
   items.push({ key: "halt", label: "Halt",
     value: halted ? (str(halt?.reason) ?? "ACTIVE").replace(/_/g, " ").toUpperCase()
-      : oh.active ? `ACTIVE${hm(oh.until)}` : halt?.active === false ? "NONE" : "—",
+      : oh.active ? `ACTIVE${hm(oh.until)}${unsaved("halt")}` : halt?.active === false ? "NONE" : "—",
     state: halted || oh.active ? "bad" : halt?.active === false ? "info" : "warn",
-    title: halted ? (str(halt?.rearm) ?? "") : oh.active ? "An operator halt holds: no new buys, resting buys cancelled, positions held, protective sells continue."
+    title: halted ? `${str(halt?.rearm) ?? ""}${haltWaits ? ` An operator halt holds too. ${haltWaits}` : ""}`
+      : oh.active ? haltWaits ? `An operator halt holds: no new buys, positions held. ${haltWaits}` : "An operator halt holds: no new buys, resting buys cancelled, positions held, protective sells continue."
       : "No loss halt or operator halt holds.", href: hrefOf("overview", { focus: "safety" }) });
   return !unread ? items : items.map((it) => it.key === "trading" ? it
     : { ...it, value: `${it.value} (old)`, state: it.state === "bad" ? "warn" : it.state,

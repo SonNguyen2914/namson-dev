@@ -205,11 +205,11 @@ export const REGISTERED_SWALLOWS: Record<string, Swallow> = {
       "A kill-lift answer whose body is not JSON is folded to null and "
       + "described by describeLift() from its HTTP status, so the operator "
       + "always reads a sentence naming the failure (token rejected, not "
-      + "available, no answer in time, HTTP <n>); a 2xx without a boolean "
+      + "available, or 'Lift not confirmed'); a 2xx without a boolean "
       + "`lifted` is never reported as lifted.",
     closes_when:
       "a non-2xx or unparseable answer is ever reported as a lift, or the "
-      + "result line stops naming the status.",
+      + "result line stops saying that it is not confirmed.",
   },
   "careful:post-body-parse": {
     finding:
@@ -224,7 +224,7 @@ export const REGISTERED_SWALLOWS: Record<string, Swallow> = {
   "killlift:post-no-answer": {
     finding:
       "A kill-lift POST that throws (network, abort) is NAMED in the result "
-      + "line ('Lift failed: no answer came back') and the status is read "
+      + "line ('Lift not confirmed') and the status is read "
       + "again at once; nothing claims the kill was lifted.",
     closes_when:
       "the result line stops printing the failure, or the status re-read "

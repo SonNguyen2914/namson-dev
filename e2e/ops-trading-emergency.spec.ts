@@ -246,7 +246,7 @@ test.describe("KILL and HALT", () => {
     }
     expect(parseMinutesBody({ minutes: 1440 })).toEqual({ ok: true, payload: { minutes: 1440 } });
     expect(describeEmergency("kill", 401, { error: "token_missing" }).text).toBe("KILL not sent: no operator token.");
-    expect(describeEmergency("kill", 403, null).text).toBe("KILL refused: token rejected.");
+    expect(describeEmergency("kill", 403, null).text).toBe("KILL NOT SET: the operator token was refused. Set TRADING_KILL = true on Railway.");
     for (const s of [200, 404, 401, 403, 500, 504]) {
       expect(describeEmergency("halt", s, { available: false }).text).not.toMatch(/resume/i);
     }

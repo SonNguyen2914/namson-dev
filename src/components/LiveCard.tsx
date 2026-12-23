@@ -105,6 +105,7 @@ import { RowRead, hueOf } from "./PickerColumn";
 import { KalshiCell } from "./PickerRead";
 import { useWatchToken } from "./WatchDeclaration";
 import { tapeVerdictOf } from "../lib/tapeVerdict";
+import { notYetCertain } from "../lib/runningCertainty";
 
 // THE POLL IS NOT THIS FILE'S ANY MORE, and `POLL_MS` has gone with it.
 //
@@ -527,8 +528,12 @@ function Refused({ children, testid }: {
 const TRACK = "flex h-[var(--bar-h)] gap-[3px]";
 
 /** A percentage that is greater than zero but rounds to it reads `<1%`.
- *  A rounded zero and a measured zero are not the same claim. */
-function pct(v: number): string {
+ *  A rounded zero and a measured zero are not the same claim. `running`
+ *  is for a MODEL number of a match in play: it reads `>99%`, not `100%`
+ *  (lib/runningCertainty). */
+function pct(v: number, running = false): string {
+  const over = notYetCertain(v, 0, running);
+  if (over) return `${over}%`;
   const r = Math.round(v);
   if (v > 0 && r === 0) return "<1%";
   if (v < 0 && r === 0) return ">-1%";
@@ -601,9 +606,11 @@ function SplitBar({ label, hv, av, unit, hc, ac }: {
  *  The text is measured through an inner span whose width does NOT
  *  change with the chip, so the decision cannot oscillate between the
  *  two forms it is choosing between. */
-function TripleBar({ label, v, hc, ac, dim }: {
+function TripleBar({ label, v, hc, ac, dim, running }: {
   label: string; v: [number, number, number];
   hc: string; ac: string; dim?: boolean;
+  /** the MODEL's bars of a match in play; never the market's */
+  running?: boolean;
 }) {
   const track = useRef<HTMLDivElement | null>(null);
   const seg = useRef<HTMLElement | null>(null);
@@ -654,11 +661,11 @@ function TripleBar({ label, v, hc, ac, dim }: {
       </span>
       <div className="flex items-center gap-2">
         <span className="min-w-[34px] flex-none font-mono text-[11.5px] font-medium tabular-nums text-ink-hi">
-          {pct(v[0])}
+          {pct(v[0], running)}
         </span>
         <div ref={track} className={`relative min-w-0 flex-1 ${TRACK}`}
           role="img"
-          aria-label={`${label}: home ${pct(v[0])}, draw ${pct(v[1])}, away ${pct(v[2])}`}>
+          aria-label={`${label}: home ${pct(v[0], running)}, draw ${pct(v[1], running)}, away ${pct(v[2], running)}`}>
           <i className="block rounded-[2px]"
             style={{ width: `${v[0]}%`, background: hc, opacity: o }} />
           <i ref={seg} className="block rounded-[2px] bg-line-strong"
@@ -673,11 +680,11 @@ function TripleBar({ label, v, hc, ac, dim }: {
               chip
                 ? "top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[4px] bg-elev2 px-1 py-px leading-none text-ink-hi shadow-[0_0_0_1px_var(--line-strong)]"
                 : "top-0 -translate-x-1/2 leading-[var(--bar-h)] text-ink-hi"}`}>
-            <span ref={text}>{pct(v[1])}</span>
+            <span ref={text}>{pct(v[1], running)}</span>
           </em>
         </div>
         <span className="min-w-[34px] flex-none text-right font-mono text-[11.5px] font-medium tabular-nums text-ink-hi">
-          {pct(v[2])}
+          {pct(v[2], running)}
         </span>
       </div>
     </div>
@@ -1075,9 +1082,11 @@ function ModelVMarket({ m, hc, ac, standing }: {
   }
   const i = t.side === "home" ? 0 : t.side === "draw" ? 1 : 2;
   const d = Math.round(t.model[i]) - Math.round(t.market[i]);
+  const running = m.state?.in_play === true;
   return (
     <>
-      <TripleBar label="model" v={t.model} hc={hc} ac={ac} />
+      <TripleBar label="model" v={t.model} hc={hc} ac={ac}
+        running={running} />
       {live && (
         /* THE SAME ENGINE ON RATES THE MATCH MOVED. Drawn BESIDE the
            frozen row and never instead of it: which of the two is
@@ -1085,7 +1094,8 @@ function ModelVMarket({ m, hc, ac, standing }: {
            unmeasured (price_baseline_unmeasured), so ranking them here
            would be this card deciding. */
         <>
-          <TripleBar label="model · live" v={live.live} hc={hc} ac={ac} />
+          <TripleBar label="model · live" v={live.live} hc={hc} ac={ac}
+            running={running} />
           {live.line && (
             <p data-testid="live-model-live-line"
               className="mb-2 font-mono text-[9px] leading-relaxed text-ink-faint">

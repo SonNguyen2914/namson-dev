@@ -106,7 +106,7 @@ test("a tournament read that met a 404 from in front of the backend is "
     await expect(page.getByText(/THE FORECAST IS BACK/)).toBeVisible();
   });
 
-// ---------------------------- 2. "retrying every …" is what the page does
+// ---------------------------- 2. a failed slow read is asked again
 
 const SLOW = [
   { name: "epl", path: "/trivela/leagues?league=epl", reads: 2 },
@@ -118,8 +118,8 @@ const SLOW = [
 const SHOWN: Record<string, string> = { epl: "Premier League", mls: "MLS",
   ligamx: "Liga MX", laliga: "La Liga" };
 for (const { name, path, reads } of SLOW) {
-  test(`${name}: a failed week or table is asked again in five minutes, as `
-    + "the page says, and not in a hidden tab", async ({ page }) => {
+  test(`${name}: a failed week or table is asked again in five minutes, `
+    + "and not in a hidden tab", async ({ page }) => {
       let week = 0;
       await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
       // the friendlies page draws its sections only off a scoreboard
@@ -138,15 +138,13 @@ for (const { name, path, reads } of SLOW) {
         await expect(page.locator('button[aria-current="true"]'))
           .toHaveAttribute("aria-label", `switch to ${SHOWN[name]}`);
       }
-      // the league pages name the outage (2026-12-22, lib/feedRead); the
-      // friendlies page still says its feed and its pace
-      await expect(page.getByText(name === "friendlies"
-        ? /feed unavailable — retrying every 5 min/
-        : /server is offline right now — .*(schedule|standings) feed not read/))
+      // every page names the outage (2026-12-22, lib/feedRead)
+      await expect(page.getByText(
+        /server is offline right now — .*(schedule|standings) feed not read/))
         .toHaveCount(reads);
       expect(week).toBe(1);
       await page.clock.runFor(200_000);
-      expect(week, "asked before the five minutes the page names").toBe(1);
+      expect(week, "asked before its five minutes").toBe(1);
       await page.clock.runFor(101_000);
       await expect.poll(() => week).toBe(2);
       await page.evaluate(() => {
@@ -173,7 +171,7 @@ for (const league of ["epl", "laliga", "mls", "ligamx"]) {
       await expect(main).not.toContainText(/feed unavailable/);
       answer = json({ detail: "the database is busy" }, 503);
       await page.reload();
-      await expect(main.getByText(/feed unavailable — retrying every/)).toHaveCount(4);
+      await expect(main.getByText(/feed unavailable — retrying, less often while it keeps failing/)).toHaveCount(4);
       await expect(main).not.toContainText(/server is offline/);
     });
 }

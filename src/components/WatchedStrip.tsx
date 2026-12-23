@@ -132,6 +132,7 @@ import {
 import { WatchedStripRead, useWatchedStrip } from "../lib/watchedStripFeed";
 import { liveCompLabel } from "../lib/pickerApi";
 import { type TapeVerdict, tapeVerdictOf } from "../lib/tapeVerdict";
+import { notYetCertain } from "../lib/runningCertainty";
 import { useWatchToken } from "./WatchDeclaration";
 import ErrorBoundary from "./ErrorBoundary";
 import { Eyebrow } from "./ui";
@@ -1650,7 +1651,7 @@ function MatchBlock({ m, registry, policyCodes, inPlayStates, stateTaped,
         </p>
       ) : positions.map((p, i) => (
         <PositionBlock key={p.journal_entry?.bet_id ?? i} p={p}
-          refusals={perPosition[i]} />
+          refusals={perPosition[i]} running={m.state?.in_play === true} />
       ))}
 
       {/* the refusals that belong to the MATCH rather than to a
@@ -2295,11 +2296,13 @@ function ComponentRow({ c, registry }: {
 
 // --- 2..5 — the position, the branches, the certainty, the refusals ---
 
-function PositionBlock({ p, refusals }: {
+function PositionBlock({ p, refusals, running }: {
   p: WatchedPosition;
   /** WALKED ONCE, BY THE CARD. The same collector feeds these chips and
    *  the card's ledger, so a chip and its sentence cannot drift. */
   refusals: Refusal[];
+  /** the match is in play, so its model probabilities are not settled */
+  running: boolean;
 }) {
   const pos = p.position;
   const cert = p.certainty_premium;
@@ -2315,7 +2318,7 @@ function PositionBlock({ p, refusals }: {
       </p>
 
       <Ledger p={p} />
-      <Branches p={p} />
+      <Branches p={p} running={running} />
       <Certainty cert={cert} />
       <PartialExits pe={p.partial_exit} />
       <MapBlock map={p.entry_map} />
@@ -2422,8 +2425,13 @@ function Ledger({ p }: { p: WatchedPosition }) {
  *  `percent` — or a null one — threw out of render and took the whole
  *  page with it. MISSING IS NEVER ZERO on this surface, so the cell is
  *  a named absence rather than `0.0%`: a branch drawn at nought per
- *  cent is a forecast nobody made. */
-function BranchRow({ b }: { b: OutcomeBranch | null | undefined }) {
+ *  cent is a forecast nobody made.
+ *
+ *  `running` is passed by the HOLD block only, whose percent is a model's
+ *  probability. Selling into a bid really is certain and says 100%. */
+function BranchRow({ b, running = false }: {
+  b: OutcomeBranch | null | undefined; running?: boolean;
+}) {
   const pc = typeof b?.percent === "number" && Number.isFinite(b.percent)
     ? b.percent : null;
   const outcome = typeof b?.outcome === "string" && b.outcome !== ""
@@ -2432,7 +2440,7 @@ function BranchRow({ b }: { b: OutcomeBranch | null | undefined }) {
     <li data-testid="watched-branch"
       className="flex items-baseline gap-2 text-[12px] text-ink-mid">
       <span className="w-14 shrink-0 font-mono tabular-nums text-ink-hi">
-        {pc != null ? `${pc.toFixed(1)}%` : (
+        {pc != null ? `${notYetCertain(pc, 1, running) ?? pc.toFixed(1)}%` : (
           <span data-testid="watched-branch-no-percent" className="text-warn">
             —
             <span className="sr-only">
@@ -2462,7 +2470,7 @@ function branchList(side: { branches?: unknown } | undefined):
     ? (side.branches as OutcomeBranch[]) : null;
 }
 
-function Branches({ p }: { p: WatchedPosition }) {
+function Branches({ p, running }: { p: WatchedPosition; running: boolean }) {
   const bv = p.branch_view;
   const hold = bv?.hold?.conditioned_grid ?? bv?.hold?.engine_read;
   const holdQ = quantityNumbers(hold?.quantity);
@@ -2495,7 +2503,8 @@ function Branches({ p }: { p: WatchedPosition }) {
                 it pays. Drawn beside it, always — this is the line the
                 2026-09-02 card collapsed. */}
             <ul className="mt-1.5 space-y-1">
-              {holdBranches.map((b, i) => <BranchRow key={i} b={b} />)}
+              {holdBranches.map((b, i) => (
+                <BranchRow key={i} b={b} running={running} />))}
             </ul>
             {/* THE QUANTITY IS READ THROUGH ITS OWN `quantity_key` —
                 `quantityNumbers`, the map's reader, ONE function for

@@ -72,7 +72,7 @@ import {
 const useIsoLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 import { FieldRead, fetchRatings } from "../../lib/fieldApi";
-import { TZ, dayLabel, localDay } from "../../lib/matchday";
+import { TZ, dayKeyOf, dayLabel, localDay } from "../../lib/matchday";
 import {
   BOARD_RETRY_DELAY_MS, Board, BoardTimeout, CUP_COMP_KEY, DEFAULT_DAYS,
   REFRESH_BACKOFF_MS, RetryableRead, SEASON_BLEND_K, THIN_ASK_SIZE,
@@ -123,6 +123,7 @@ import {
 import {
   Collapse, NavChip, RouteProgress, SkeletonRows, TopBar,
 } from "../../components/chrome";
+import { boardFrom } from "../../lib/boardAge";
 import AnalystNavChip from "../../components/analyst/AnalystNavChip";
 
 // THE FORWARD WINDOW MOVED TO src/lib/pickerApi.ts ON 2026-09-16, and
@@ -157,11 +158,50 @@ const loadColumns = (): Promise<Columns | null> =>
 const COLUMNS_FAILED =
   "the board's cards could not be downloaded. Reload the page to try again";
 
-/** "HH:MM" in the site's zone, for "showing data from …" (audit C-19). */
-const hhmm = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-US", {
+/** For "showing data from …" (audit C-19): the time in the site's zone,
+ *  with its day when that is not today — a tab left open overnight holds
+ *  yesterday's board. */
+const dataFrom = (iso: string) => {
+  const at = new Date(iso);
+  return at.toLocaleString("en-US", {
     timeZone: TZ, hour: "numeric", minute: "2-digit",
+    ...(dayKeyOf(at) === dayKeyOf(new Date()) ? {}
+      : { month: "short" as const, day: "numeric" as const }),
   });
+};
+
+const BOARD_AGE_FROM_MS = 10 * 60_000;
+
+/** A TAB LEFT OPEN SAYS HOW OLD ITS BOARD IS, AND THE READER DECIDES
+ *  (2026-12-22). From ten minutes on (lib/boardAge: from the read, or from the
+ *  build when that is older) the stamp gives its age and a refresh button.
+ *  THE PAGE NEVER ASKS BY ITSELF: a board read captures snapshots, and an open tab must not change when they are taken
+ *  (e2e/a-live-minute-has-an-age.spec.ts). A leaf of its own, so its clock
+ *  re-renders nothing else. */
+function BoardAge({ readAt, generatedAt, busy, onRefresh }: {
+  readAt: number; generatedAt: string; busy: boolean; onRefresh: () => void;
+}) {
+  const [now, setNow] = useState(readAt);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  // a fresh read is newer than this clock's last tick
+  const old = Math.max(now, readAt) - boardFrom(readAt, generatedAt);
+  const min = Math.floor(old / 60_000);
+  if (old < BOARD_AGE_FROM_MS) return null;
+  const age = min < 60 ? `${min} min`
+    : min < 48 * 60 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} days`;
+  return (
+    <span data-testid="board-age" className="text-warn">
+      {" · "}{age}{" old · "}
+      <button type="button" onClick={onRefresh} disabled={busy}
+        className="underline hover:text-ink-hi">
+        {busy ? "refreshing" : "refresh"}
+      </button>
+    </span>
+  );
+}
 
 /** THE BOARD, OPTIONALLY NARROWED TO ONE COLUMN.
  *
@@ -344,6 +384,10 @@ export default function PickerBoard({
   const heldReviewKey = useRef<string | null>(null);
   const [staleReview, setStaleReview] = useState<{ retrying: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
+  /** when the board on screen was read, on the viewer's clock (BoardAge) */
+  const [readAt, setReadAt] = useState<number | null>(null);
+  /** the reader pressed refresh and the answer is not here yet */
+  const [refreshing, setRefreshing] = useState(false);
   // The finished tail rides on its OWN state, its own request and its own
   // window. A dead review must not blank the board, and a slow one must
   // not hold the board's first paint. The window itself is a constant
@@ -462,6 +506,7 @@ export default function PickerBoard({
         setColumns(cards);
         heldBoardKey.current = key;
         setBoard(b);
+        setReadAt(Date.now());
         setError("");
         setStaleBoard(null);
       } catch (e) {
@@ -478,8 +523,9 @@ export default function PickerBoard({
           if (await waitOrAbort(wait, signal)) return;
           continue;
         }
-        if (holding && e instanceof RetryableRead) {
-          // asked enough: the last good board stays, said, with a button
+        if (holding) {
+          // asked enough, or an answer asking again will not change: the
+          // last good board stays, said to be old, with a button
           setStaleBoard({ retrying: false });
         } else {
           heldBoardKey.current = null;
@@ -492,6 +538,7 @@ export default function PickerBoard({
         setLoading(false);
         setBuilding(false);
         setRetrying(null);
+        setRefreshing(false);
       }
       return;
     }
@@ -548,7 +595,7 @@ export default function PickerBoard({
           if (await waitOrAbort(REFRESH_BACKOFF_MS[attempt], signal)) return;
           continue;
         }
-        if (holding && e instanceof RetryableRead) {
+        if (holding) {
           setStaleReview({ retrying: false });
         } else {
           // Same contract as the board: on failure the previous payload is
@@ -1776,6 +1823,10 @@ export default function PickerBoard({
                 hour: "numeric", minute: "2-digit", second: "2-digit",
               })}
               {" · slate "}{etDate(board.date)} ET · {rows.length} fixture{rows.length === 1 ? "" : "s"}
+              {readAt !== null && !staleBoard && (
+                <BoardAge readAt={readAt} generatedAt={board.generated_at} busy={refreshing}
+                  onRefresh={() => { setRefreshing(true); setNonce((n) => n + 1); }} />
+              )}
             </span>
           )}
         </div>
@@ -1954,7 +2005,7 @@ export default function PickerBoard({
               {board && staleBoard && (
                 <p data-testid="board-stale" role="status"
                   className="mb-4 font-mono text-[11px] text-ink-low">
-                  couldn&apos;t refresh — showing data from {hhmm(board.generated_at)}
+                  couldn&apos;t refresh — showing data from {dataFrom(board.generated_at)}
                   {staleBoard.retrying ? " · asking again shortly" : (
                     <>
                       {" · "}
@@ -1970,7 +2021,7 @@ export default function PickerBoard({
                 <p data-testid="review-stale" role="status"
                   className="mb-4 font-mono text-[11px] text-ink-low">
                   couldn&apos;t refresh the finished matches — showing data
-                  from {hhmm(reviewHere.generated_at)}
+                  from {dataFrom(reviewHere.generated_at)}
                   {staleReview.retrying ? " · asking again shortly" : ""}
                 </p>
               )}

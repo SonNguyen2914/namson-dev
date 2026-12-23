@@ -398,7 +398,7 @@ test.describe("club friendlies viewer (recorded payloads)", () => {
   test("unreachable backend states it in words", async ({ page }) => {
     await page.route("**/api/friendlies/**", (r) => r.abort());
     await page.goto("/trivela/friendlies");
-    await expect(page.getByText(/backend unreachable/i)).toBeVisible();
+    await expect(page.getByText(/no fixtures or books to show/i)).toBeVisible();
   });
 
   // --- market-implied probabilities ---------------------------------------

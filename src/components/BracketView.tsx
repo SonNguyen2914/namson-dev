@@ -33,9 +33,9 @@ export default function BracketView() {
     <Reveal>
       <section>
         <Eyebrow className="mb-2">bracket</Eyebrow>
-        <h3 className="mb-2 text-lg font-medium text-ink-hi">
+        <h2 className="mb-2 text-lg font-medium text-ink-hi">
           Road to the final <span className="text-sm font-normal text-ink-low">· final scores</span>
-        </h3>
+        </h2>
         <p className="mb-8 font-mono text-[11px] tracking-wide text-ink-faint"
            data-testid="bracket-frozen">
           Archived: the backend&apos;s last bracket read, frozen{" "}

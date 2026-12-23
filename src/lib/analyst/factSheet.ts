@@ -29,6 +29,8 @@ export type FactSheet = {
   facts: Fact[];
   notes: string[]; // non-numeric context: form strings, data-quality flags
   generatedAt: string | null;
+  /** When the model run behind the numbers was made (live and demo sheets). */
+  modelRunAt?: string | null;
   /** Where the priced numbers came from, when it is not the live match
    *  read: the archive's frozen pre-kickoff rung (VAR v2). Absent on a
    *  live or demo sheet. */
@@ -152,6 +154,7 @@ export function buildFactSheet(league: string, eventId: string, d: Json): FactSh
     facts,
     notes,
     generatedAt: d?.generated_at ?? null,
+    modelRunAt: run?.outcomes && typeof run.captured_at === "string" ? run.captured_at : null,
   };
 }
 
@@ -167,6 +170,19 @@ export function hhmmUtc(iso: string): string | null {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return null;
   return new Date(t).toISOString().slice(11, 16);
+}
+
+/** "2026-12-22 14:05 UTC", or null when it is not a time. */
+export function dayTimeUtc(iso: string | null | undefined): string | null {
+  const t = Date.parse(iso ?? "");
+  return Number.isFinite(t) ? `${new Date(t).toISOString().slice(0, 16).replace("T", " ")} UTC` : null;
+}
+
+/** How old a sheet's numbers are, in one line for the reader. */
+export function dataAge(s: Pick<FactSheet, "basis" | "generatedAt" | "modelRunAt">): string | null {
+  if (s.basis) return s.basis.label;
+  const run = dayTimeUtc(s.modelRunAt), read = dayTimeUtc(s.generatedAt);
+  return [run && `model run ${run}`, read && `prices and form read ${read}`].filter(Boolean).join(" · ") || null;
 }
 
 export const rungLabel = (capturedAt: string): string =>
@@ -261,14 +277,23 @@ export function displayValue(f: Fact): string {
   }
 }
 
+// MATCH DATA IS TEXT FROM ELSEWHERE (team names, venues and form come from
+// ESPN through the backend). Each piece is one short line before it reaches
+// the model: no line breaks to forge a new row or a new section, no invisible
+// characters, no {{ }} or | of its own.
+const piece = (v: unknown, max: number) =>
+  String(v ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, " ").replace(/[{}|<>`]/g, " ").trim().slice(0, max);
+export const MAX_PROMPT_FACTS = 80;
+export const MAX_PROMPT_NOTES = 12;
+
 // The sheet as the LLM sees it: one line per fact, ids first.
 export function sheetForPrompt(s: FactSheet): string {
   const lines = [
-    `MATCH: ${s.match.home} vs ${s.match.away} (${s.league.toUpperCase()}), kickoff ${s.match.kickoff}, ${s.match.venue ?? "venue unknown"}`,
+    `MATCH: ${piece(s.match.home, 60)} vs ${piece(s.match.away, 60)} (${piece(s.league.toUpperCase(), 20)}), kickoff ${piece(s.match.kickoff, 40)}, ${piece(s.match.venue, 80) || "venue unknown"}`,
     ...(s.basis ? [`DATA: Trivela's ${s.basis.label}. Speak of these numbers as the pre-kickoff read, never as live.`] : []),
     "FACTS (id | label | value as you must say it | source):",
-    ...s.facts.map((f) => `${f.id} | ${f.label} | ${displayValue(f)} | ${f.source}`),
+    ...s.facts.slice(0, MAX_PROMPT_FACTS).map((f) => `${f.id} | ${piece(f.label, 120)} | ${displayValue(f)} | ${piece(f.source, 120)}`),
   ];
-  if (s.notes.length) lines.push("NOTES (no numbers to cite):", ...s.notes.map((x) => `- ${x}`));
+  if (s.notes.length) lines.push("NOTES (no numbers to cite):", ...s.notes.slice(0, MAX_PROMPT_NOTES).map((x) => `- ${piece(x, 200)}`));
   return lines.join("\n");
 }

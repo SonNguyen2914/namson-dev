@@ -24,6 +24,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 // EVERY `fetch` IN THIS FILE IS A BACKEND READ, and goes through the one
 // that names a stopped backend: lib/backendOffline.
 import { backendFetch as fetch, relayOffline } from "./backendOffline";
+import { retryAfterSeconds } from "./retryAfter";
 // The ONE table of competition display names this repo has. Imported so
 // a refusal can NAME the competition it is refusing instead of handing
 // the caller a bare slug; `pickerApi` imports nothing, so this is a
@@ -318,6 +319,17 @@ export function timeoutAnswer(what = "the backend", ms = PROXY_TIMEOUT_MS) {
   };
 }
 
+/** THE BACKEND'S OWN WAIT TRAVELS WITH ITS REFUSAL (2026-12-22). Dropped
+ *  until then, so a page could not know how long a 429 or the friendlies'
+ *  503 asked it to stay away. As seconds, never the raw header. */
+export function relayRetryAfter(
+  res: Pick<NextApiResponse, "setHeader">, r: Pick<Response, "status" | "headers">,
+): void {
+  if (r.status !== 429 && r.status !== 503) return;
+  const s = retryAfterSeconds(r.headers.get("retry-after"));
+  if (s !== null) res.setHeader("Retry-After", String(s));
+}
+
 export async function proxy(
   req: NextApiRequest,
   res: NextApiResponse,
@@ -359,6 +371,7 @@ export async function proxy(
     });
   }
   // REACHED. From here the upstream status is a FACT and is relayed.
+  relayRetryAfter(res, r);
   let raw: string;
   try {
     raw = await r.text();

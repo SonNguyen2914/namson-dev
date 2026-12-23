@@ -136,10 +136,9 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
     statusStale, readsFailed: [...readsFailed],
   });
   const emergency = useEmergencyMemory(statusAt, d, srv);
-  const { setSaid } = emergency;
-  // "KILL set — until 17:45" is over once the kill is lifted
+  // "KILL set — until 17:45" is over once the kill is lifted, or may be
   const onKillLift = (o: Outcome) => {
-    if (o.ok) setSaid(null);
+    if (o.ok || o.mayHaveLifted) emergency.dropKillAnswer();
     bumpStatus();
   };
   const day = (d.trading_day && typeof d.trading_day === "object" ? d.trading_day : {}) as Obj;

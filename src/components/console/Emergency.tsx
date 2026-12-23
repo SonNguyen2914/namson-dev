@@ -25,7 +25,9 @@
 import { useEffect, useRef, useState } from "react";
 import { isObj } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
-import { Info, when } from "./primitives";
+import { PENDING_HALT_WORDS, killUnread, pendingStop, shorterWords } from "../../lib/consoleModel";
+import { LIFT_UNSURE, liftUnsure } from "../TradingKillLift";
+import { Info, when, whenShort } from "./primitives";
 import { useTradingSecret } from "../OperatorToken";
 import { secondFactorHeader, secondFactorRefusal } from "../../lib/tradingSecondFactor";
 
@@ -37,12 +39,18 @@ export interface Outcome {
   ok: boolean; text: string;
   /** a stop the backend named an end for: which one, and until when */
   stop?: { action: Action; until: string };
+  /** a lift that ended a kill, or may have (../TradingKillLift) */
+  mayHaveLifted?: boolean;
+  /** a stop that holds for now and is not saved yet: a restart loses it */
+  unsaved?: { action: Action; until: string };
 }
 /** the answer and the "no halt here" finding, held ABOVE the controls: the
  *  controls move between the Safety panel and the rail's menu as the
  *  status changes, and the answer must not vanish with the move */
 export interface EmergencyMemory {
-  said: Outcome | null; setSaid: (o: Outcome | null) => void;
+  said: Outcome | null; setSaid: (o: Outcome | null, about: Action) => void;
+  /** a kill lift worked, or may have: what a KILL press said is over */
+  dropKillAnswer: () => void;
   haltMissing: boolean; setHaltMissing: (b: boolean) => void;
   /** TWO COPIES, ONE SET OF CONTROLS (2026-12-21). The rail's menu is always
    *  on screen, beside the Safety panel's own copy while that is open. What
@@ -58,19 +66,26 @@ export interface EmergencyMemory {
 }
 type Flight = Action | "halt-lift" | "kill-lift";
 /** the last answer, when it came, and whether a later status showed its stop */
-export interface Said extends Outcome { at: number; seen: boolean }
+export interface Said extends Outcome { at: number; seen: boolean; about?: Action }
 interface Ask { asking: boolean; setAsking: (b: boolean) => void }
 /** the kill lift's question, its send and its answer (../TradingKillLift) */
 export interface LiftMemory extends Ask {
   busy: boolean; begin: () => boolean; end: () => void;
+  /** this backend records a lift even with nothing to lift (it also sends
+   *  `pending_stops`; one that does not send it writes nothing then) */
+  recorded: boolean;
   outcome: Outcome | null; setOutcome: (o: Outcome | null) => void;
 }
 
 /** The one memory, held by ConsoleApp above both copies. */
 export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): EmergencyMemory {
   const [last, setLast] = useState<Said | null>(null);
-  const setSaid = (o: Outcome | null) => setLast(o ? { ...o, at: Date.now(), seen: false } : null);
+  const setSaid = (o: Outcome | null, about: Action) => setLast(o ? { ...o, about, at: Date.now(), seen: false } : null);
+  const dropKillAnswer = () => setLast((l) => (l?.about === "halt" ? l : null));
   if (last?.stop && !last.seen && statusAt > last.at && stopInForce(last.stop.action, d, serverMs) === true) {
+    setLast({ ...last, seen: true });
+  }
+  if (last?.unsaved && !last.seen && statusAt > last.at && recordedUntil(last.unsaved, d)) {
     setLast({ ...last, seen: true });
   }
   const said = answerNow(last, d, statusAt, serverMs);
@@ -100,11 +115,11 @@ export function useEmergencyMemory(statusAt: number, d: Obj, serverMs: number): 
     const t = setTimeout(() => setArmed(null), Math.max(0, armed.at + ARM_MS - Date.now()));
     return () => clearTimeout(t);
   }, [armed]);
-  return { said, setSaid, armed, setArmed, pending, begin, end, dur, setDur,
+  return { said, setSaid, dropKillAnswer, armed, setArmed, pending, begin, end, dur, setDur,
     haltMissing: haltMissingAt !== null && haltMissingAt === statusAt,
     setHaltMissing: (b) => setHaltMissingAt(b ? statusAt : null),
     haltLift: { asking: askHalt, setAsking: setAskHalt },
-    lift: { outcome: lifted, setOutcome: setLifted, asking: askKill, setAsking: setAskKill,
+    lift: { recorded: "pending_stops" in d, outcome: lifted, setOutcome: setLifted, asking: askKill, setAsking: setAskKill,
       busy: pending.has("kill-lift"), begin: () => begin("kill-lift"), end: () => end("kill-lift") } };
 }
 
@@ -129,7 +144,11 @@ export function operatorHalt(d: Obj, now: number): { served: boolean; active: bo
   return { served: true, active, until };
 }
 
-const CHECK = (name: string) => `If the first pill at the top does not turn to ${name === "KILL" ? "KILL SET or KILLED" : "HALTED"}, press again.`;
+const RAILWAY = "set TRADING_KILL = true on Railway";
+/** NOBODY KNOWS WHETHER IT WENT THROUGH. The pill alone is no proof: it also
+ *  turns for a stop that is not saved, and then this page says "not saved" */
+const unsure = (NAME: string, why: string) => `${NAME} NOT CONFIRMED: ${why}. Look at the first pill. If it is not ${
+  NAME === "KILL" ? "KILL SET or KILLED" : "HALTED"}, or this page says 'not saved', press ${NAME} again.`;
 
 const offlineWords = (what: string) => `${what} NOT SENT: the trading app is offline, so nothing was changed. An order already resting on Kalshi stays there. Press again when the app is back.`;
 
@@ -137,10 +156,26 @@ const offlineWords = (what: string) => `${what} NOT SENT: the trading app is off
  *  tell anyone to press until the page reads HALTED. */
 function describeLiftFailure(status: number, body: unknown): string {
   if (saysBackendOffline(status, body)) return offlineWords("Halt lift");
+  if (liftUnsure(status, body)) return LIFT_UNSURE;
   if (status === 401) return "Halt lift not sent: no operator token.";
-  if (status === 403) return "Halt lift refused: token rejected.";
+  if (status === 403) return "Halt lift refused: token rejected. Nothing was changed.";
+  return `Halt lift refused: HTTP ${status}.`;
+}
+
+/** what the halt lift's answer says. `recorded` as in describeLift
+ *  (../TradingKillLift). Exported for tests. */
+export function describeHaltLift(status: number, body: unknown, recorded = false): Outcome {
   const b = obj(body) ?? {};
-  return `Halt lift not confirmed: ${status === 504 ? "no answer in time" : `HTTP ${status}${typeof b.detail === "string" ? ` — ${b.detail}` : ""}`}. The status is read again.`;
+  if (status === 404 && b.available === false) return { ok: false, text: "Lifting the halt is not on this backend yet." };
+  if (status < 200 || status >= 300 || typeof b.lifted !== "boolean") return { ok: false, text: describeLiftFailure(status, body) };
+  const newer = obj(b.operator_halt);
+  if (newer) {
+    return { ok: false, text: `${b.lifted ? "Lifted, but a" : "A"} newer operator halt holds until ${when(newer.until)}. Lift again to end it.` };
+  }
+  return { ok: true, text: b.lifted
+    ? "Operator halt lifted. Buying is allowed again only where nothing else holds it (the kill, a loss halt, TRADING_KILL)."
+    : recorded ? "No operator halt was in force here. The lift was saved, and ends any earlier halt another copy of the app still holds."
+      : "Nothing to lift — no operator halt was in force." };
 }
 
 /** WHAT IS STILL TRUE OF THE LAST ANSWER (2026-12-22). "KILL set — until
@@ -149,13 +184,40 @@ function describeLiftFailure(status: number, body: unknown): string {
  *  before, it is over and nothing is said; if no read ever showed it, that is
  *  said, because a stop that never took is not one that ended. */
 export function answerNow(said: Said | null, d: Obj, statusAt: number, serverMs: number): Outcome | null {
+  if (said?.unsaved) return unsavedNow(said, said.unsaved, d, statusAt, serverMs);
   if (!said || !said.ok || !said.stop) return said;
   const { action, until } = said.stop;
   if (Date.parse(until) <= serverMs) return null;
   if (statusAt <= said.at || stopInForce(action, d, serverMs) !== false) return said;
   if (said.seen) return null;
   const NAME = action === "kill" ? "KILL" : "HALT";
-  return { ok: false, text: `${NAME} NOT CONFIRMED: the app answered that it was set, but the newest status does not show it. ${CHECK(NAME)}` };
+  return { ok: false, text: `${NAME} NOT CONFIRMED: the newest status does not show it. Press ${NAME} again, or ${RAILWAY}.` };
+}
+/** the end of a SAVED stop that lasts at least as long as `stop`, by this
+ *  status; null when it shows none, or the stop still waits to be saved */
+function recordedUntil(stop: { action: Action; until: string }, d: Obj): string | null {
+  if (!("pending_stops" in d) || pendingStop(d, stop.action)) return null;
+  const held = stop.action === "kill" ? d.kill_until : obj(d.operator_halt)?.until;
+  // a second of slack: the two answers may round the same time differently
+  return typeof held === "string" && Date.parse(held) >= Date.parse(stop.until) - 1_000 ? held : null;
+}
+/** the answer to a stop that was not saved, as the newest status has it: still
+ *  waiting, saved since (a tick writes it), overtaken by a kill, or gone */
+function unsavedNow(said: Said, stop: { action: Action; until: string }, d: Obj, statusAt: number, serverMs: number): Outcome | null {
+  if (Date.parse(stop.until) <= serverMs) return null;
+  if (statusAt <= said.at || !("pending_stops" in d)) return said;
+  const waits = pendingStop(d, stop.action);
+  if (waits) return waits.outlasted ? { ok: true, unsaved: stop, text: shorterWords(stop.action) } : said;
+  const NAME = stop.action === "kill" ? "KILL" : "HALT";
+  const held = recordedUntil(stop, d);
+  if (held) return { ok: true, text: `${NAME} is saved now. It holds until ${whenShort(held, serverMs)}.` };
+  if (said.seen) return null;                 // saved once, and over
+  // a kill that cannot be read is no proof either way
+  if (killUnread(d) || typeof d.kill !== "boolean") return said;
+  if (d.kill) {
+    return { ok: false, text: `Your ${NAME} press was not saved, but a kill is in force now (TRADING_KILL or another press). If you set TRADING_KILL, you are done.` };
+  }
+  return { ok: false, text: `${NAME} IS GONE: it was never saved and the app does not show it now. Press ${NAME} again, or ${RAILWAY}.` };
 }
 /** is the operator's stop in force, by this status? null = it does not say */
 function stopInForce(action: Action, d: Obj, serverMs: number): boolean | null {
@@ -174,24 +236,37 @@ export function describeEmergency(action: Action, status: number, body: unknown)
     // SET ONLY WHEN THE BACKEND NAMES ITS END: a 200 that says ok:false, or
     // whose body could not be read, is not a stop
     if (b.ok === false || !until) {
-      return { ok: false, text: `${NAME} NOT CONFIRMED: an answer came back (HTTP ${status}) but it named no end time. ${CHECK(NAME)}` };
+      return { ok: false, text: unsure(NAME, "the answer named no end time") };
     }
-    return { ok: true, stop: { action, until }, text: `${NAME} set — until ${when(until, true)}. ${action === "kill"
+    // an earlier press may outlast this one (`this_until`, 2026-12-22)
+    const mine = typeof b.this_until === "string" && Date.parse(b.this_until) < Date.parse(until) ? b.this_until : null;
+    const set = !mine ? `${whenShort(until)}. Saved. ${action === "kill"
       ? "The trader's next tick cancels its resting orders and places nothing."
-      : "The trader's next tick cancels its resting buys; no new buy goes out."}` };
+      : "The trader's next tick cancels its resting buys; no new buy goes out."}`
+      : b.source === "pending" ? `${whenShort(mine)}. Saved. An earlier, longer one (until ${whenShort(until)}) is not saved yet.`
+        : `${whenShort(until)}: an earlier, longer one holds. This press is saved until ${whenShort(mine)}.`;
+    return { ok: true, stop: { action, until }, text: `${NAME} set — until ${set}` };
   }
   if (status === 404 && b.available === false) {
-    return { ok: false, missing: true, text: `${NAME} was NOT set: the app that answered has no such route — it is restarting or too old. ${CHECK(NAME)}` };
+    return { ok: false, missing: true, text: `${NAME} was NOT set. Press ${NAME} again in a minute, or ${RAILWAY}. The app is restarting or too old.` };
   }
   // the edge answered for a stopped app: the press never reached it
   if (saysBackendOffline(status, body)) return { ok: false, text: offlineWords(NAME) };
   if (status === 401) return { ok: false, text: `${NAME} not sent: no operator token.` };
-  if (status === 403) return { ok: false, text: `${NAME} refused: token rejected.` };
-  if (status === 504) {
-    return { ok: false, text: `${NAME} NOT CONFIRMED: no answer in time — the status is read again to show whether it went through. ${CHECK(NAME)}` };
+  if (status === 403) return { ok: false, text: `${NAME} NOT SET: the operator token was refused. S${RAILWAY.slice(1)}.` };
+  if (status === 503 && b.error === "not_confirmed") {
+    const until = obj(b.pending)?.until;
+    if (typeof until !== "string") {
+      return { ok: false, text: `${NAME} DID NOT WORK: nothing is stopped. S${RAILWAY.slice(1)} now.` };
+    }
+    return { ok: false, unsaved: { action, until }, text: action === "kill"
+      ? `KILL IS NOT SAVED. Press KILL once more now. Still not saved? S${RAILWAY.slice(1)}. It holds until ${whenShort(until)}, but a restart of the app loses it.`
+      : `HALT IS NOT SAVED. Press HALT once more now. Still not saved? Press KILL, or ${RAILWAY}. ${PENDING_HALT_WORDS}` };
   }
-  const detail = typeof b.detail === "string" ? ` — ${b.detail}` : "";
-  return { ok: false, text: `${NAME} NOT CONFIRMED: it failed with HTTP ${status}${detail}. ${CHECK(NAME)}` };
+  if (status === 409 && b.error === "not_in_force") {
+    return { ok: false, text: `${NAME} IS NOT ON: a lift was pressed after it. Press ${NAME} again.` };
+  }
+  return { ok: false, text: unsure(NAME, status === 504 ? "no answer in time" : `the app answered with error ${status}`) };
 }
 
 const RED = "rounded-md border px-3 py-1 text-[12.5px] font-semibold tracking-[0.04em] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40";
@@ -231,7 +306,7 @@ function EmergencyButton({ action, minutes, token, onDone, disabledWhy, testid, 
     } catch {
       /* SWALLOWED(emergency:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
-      o = { ok: false, text: `${NAME} NOT CONFIRMED: no answer came back — the status is read again to show whether it went through. ${CHECK(NAME)}` };
+      o = { ok: false, text: unsure(NAME, "no answer came back") };
     }
     memory.end(action);
     memory.setArmed(null);
@@ -273,17 +348,12 @@ function HaltLift({ token, onDone, memory, idp }: {
         /* SWALLOWED(emergency:lift-body-parse) — registered in
            e2e/missing-is-not-zero.spec.ts with its closes_when. */
       }
-      const b = obj(body) ?? {};
       const sf = secondFactorRefusal(r.status, body, secret.trim() !== "");
-      o = sf ? { ok: false, text: sf } : r.ok ? { ok: typeof b.lifted === "boolean", text: b.lifted === false ? "Nothing to lift — no operator halt was in force."
-          : b.lifted !== true ? "Halt lift not confirmed: the answer could not be read — the status is read again."
-          : "Operator halt lifted. Buying is allowed again only where nothing else holds it (the kill, a loss halt, TRADING_KILL)." }
-        : r.status === 404 && b.available === false ? { ok: false, text: "Lifting the halt is not on this backend yet." }
-          : { ok: false, text: describeLiftFailure(r.status, body) };
+      o = sf ? { ok: false, text: sf } : describeHaltLift(r.status, body, memory.lift.recorded);
     } catch {
       /* SWALLOWED(emergency:lift-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
-      o = { ok: false, text: "Halt lift: no answer came back — the status is read again." };
+      o = { ok: false, text: LIFT_UNSURE };
     }
     memory.end("halt-lift");
     setAsking(false);
@@ -326,7 +396,7 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
   const tokenWhy = token.trim() === "" ? "no operator token" : null;
   const done = (o: Outcome & { missing?: boolean }, action: Action) => {
     if (o.missing && action === "halt") setHaltMissing(true);
-    setSaid(o);
+    setSaid(o, action);
     // a lift's old answer ("no kill is in force") must not sit beside a new stop
     memory.lift.setOutcome(null);
     onDone();
@@ -343,7 +413,7 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
           Emergency
           <Info label="the emergency buttons" testid={`${idp}emergency-info`}>
             <span id={`${idp}emergency-kill-what`} className="block"><b className="text-ink-hi">KILL — stop everything.</b> Cancels every resting agent order and places nothing until it ends or is lifted.</span>
-            <span id={`${idp}emergency-halt-what`} className="mt-1 block"><b className="text-ink-hi">HALT — stop buying, keep protecting.</b> No new buys, resting buys cancelled, positions held, protective sells continue.</span>
+            <span id={`${idp}emergency-halt-what`} className="mt-1 block"><b className="text-ink-hi">HALT — stop buying, keep protecting.</b> No new buys, resting buys cancelled, positions held, protective sells continue (if the halt cannot be saved, protective sells are withdrawn too).</span>
             <span className="mt-1 block">Press once to arm, again within 5 s to send. Neither can lift or override TRADING_KILL on Railway.</span>
           </Info>
         </span>
@@ -381,9 +451,21 @@ export function EmergencyControls({ d, token, onDone, now, memory, idp = "", unr
       {halt.active && (
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <span data-testid={`${idp}emergency-halt-active`} className="text-neg">■ HALT ACTIVE{halt.until ? ` · until ${when(halt.until, true)}` : ""}{unread ? " (old)" : ""}</span>
-          <HaltLift token={token} memory={memory} idp={idp} onDone={(o) => { setSaid(o); onDone(); }} />
+          <HaltLift token={token} memory={memory} idp={idp} onDone={(o) => { setSaid(o, "halt"); onDone(); }} />
         </div>
       )}
+      {(["kill", "halt"] as const).map((k) => {
+        const p = pendingStop(d, k);
+        // not while the last answer, just below, says the same
+        if (!p || said?.unsaved?.action === k) return null;
+        const NAME = k === "kill" ? "KILL" : "HALT";
+        return (
+          <p key={k} data-testid={`${idp}emergency-${k}-pending`} className="text-[12.5px] leading-snug text-warn">
+            ◆ {unread ? "(old) " : ""}{p.outlasted ? shorterWords(k)
+              : `${NAME} is not saved yet. A restart loses it. Press once more, or ${RAILWAY}.${k === "halt" ? ` ${PENDING_HALT_WORDS}` : ""}`}
+          </p>
+        );
+      })}
       {said && (
         <p data-testid={`${idp}emergency-result`} data-ok={said.ok ? "true" : "false"} role={said.ok ? "status" : "alert"}
           className={`rounded-md border px-3 py-1.5 text-[12.5px] leading-snug ${said.ok ? "border-tc-line-strong text-ink-hi" : "border-warn/40 text-warn"}`}>
