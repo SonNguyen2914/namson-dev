@@ -43,9 +43,10 @@ import { useEffect, useState } from "react";
 import { NavChip, RouteProgress, TopBar } from "../../components/chrome";
 import { useOperatorToken, useTradingSecret } from "../../components/OperatorToken";
 import { ConsoleApp } from "../../components/console/ConsoleApp";
-import { EmergencyControls, NO_STATUS, useEmergencyMemory } from "../../components/console/Emergency";
+import ErrorBoundary from "../../components/ErrorBoundary";
+import { EmergencyControls, NO_STATUS, StopAnswers, useEmergencyMemory } from "../../components/console/Emergency";
 import { cannotBeSent } from "../../lib/consoleSend";
-import { clockTime, serverNow } from "../../lib/consoleTime";
+import { clockTime, serverNow, steadyNow } from "../../lib/consoleTime";
 import { ago } from "../../components/console/primitives";
 import { unreadWords, useNow, useStatusRead } from "../../components/console/useConsoleData";
 
@@ -53,6 +54,28 @@ const TOKEN_DEBOUNCE_MS = 600;
 const STALE_MS = 45_000;
 /** a first read still unanswered after this is treated as one that failed */
 const SLOW_MS = 5_000;
+
+/** the page keeps still this long after a touch */
+const STILL_MS = 1_000;
+/** out of sight this long, the second factor is dropped */
+const HIDDEN_MS = 120_000;
+
+/** whether the page was touched within the last second */
+function useTouched(on: boolean): boolean {
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const down = () => {
+      setTouched(true);
+      clearTimeout(t);
+      t = setTimeout(() => setTouched(false), STILL_MS);
+    };
+    window.addEventListener("pointerdown", down, true);
+    return () => { window.removeEventListener("pointerdown", down, true); clearTimeout(t); setTouched(false); };
+  }, [on]);
+  return touched;
+}
 
 /** A CHARACTER NO HEADER CAN CARRY (2026-12-22): a pasted curly quote, a
  *  hidden space or an accent makes the browser refuse to send the read at
@@ -73,8 +96,24 @@ export default function TradingConsole() {
   // the second factor is for this page alone
   useEffect(() => {
     const drop = () => setSecret("");
+    // two minutes out of sight is leaving it too; a phone may stop the timer
+    // meanwhile, so the time is also read when the page is back
+    let away: number | null = null;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const onSight = () => {
+      clearTimeout(t);
+      if (document.visibilityState === "hidden") { away = steadyNow(); t = setTimeout(drop, HIDDEN_MS); return; }
+      if (away !== null && steadyNow() - away >= HIDDEN_MS) drop();
+      away = null;
+    };
     window.addEventListener("pagehide", drop);
-    return () => { window.removeEventListener("pagehide", drop); drop(); };
+    document.addEventListener("visibilitychange", onSight);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("pagehide", drop);
+      document.removeEventListener("visibilitychange", onSight);
+      drop();
+    };
   }, [setSecret]);
   const typed = token.trim();
   // ARRIVING WITH A TOKEN IS NOT TYPING ONE: armed from the first render
@@ -96,15 +135,28 @@ export default function TradingConsole() {
     const t = setTimeout(() => setSlow(true), SLOW_MS);
     return () => { clearTimeout(t); setSlow(false); };
   }, [waiting]);
-  // THE PAGE DOES NOT CHANGE UNDER A FINGER: a status that comes back between
-  // the two presses, or while one is sent, opens the console after the answer
-  const pressing = emergency.armed !== null || emergency.pending.size > 0;
+  // THE PAGE DOES NOT CHANGE UNDER A FINGER: not between two presses, not
+  // while one is sent, and not within a second of a touch. A status that
+  // comes back, or one that is refused, changes it after that
+  const busy = emergency.armed !== null || emergency.pending.size > 0;
+  const touched = useTouched(armed !== "");
+  const hold = busy || touched;
+  const [kept, setKept] = useState(last);
+  if (last && kept !== last) setKept(last);
   const [opened, setOpened] = useState(false);
-  if (last ? !opened && !pressing : opened) setOpened(last !== null);
-  const shown = last !== null && opened ? last : null;
+  const [stopsUp, setStopsUp] = useState(false);
+  if (last && !opened && !(stopsUp && hold)) setOpened(true);
+  if (!last && opened && !hold) setOpened(false);
+  const shown = opened ? last ?? kept : null;
   // (a token no header can carry would make them dead: that is said instead)
-  const stopsOnly = armed !== "" && !cannotBeSent(armed) && (last ? !opened
-    : read.kind === "error" || read.kind === "not_ready" || (waiting && slow));
+  const stopsOnly = armed !== "" && !shown && !cannotBeSent(armed)
+    && ((!last && (read.kind === "error" || read.kind === "not_ready" || (waiting && slow)))
+      || (stopsUp && (last !== null || busy)));
+  if (stopsOnly !== stopsUp) setStopsUp(stopsOnly);
+  // a console that could not be drawn is tried again with the next status,
+  // and like the rest not under a finger
+  const [drawKey, setDrawKey] = useState(0);
+  if (last && !hold && drawKey !== last.at) setDrawKey(last.at);
 
   const refused = read.kind === "refused";
   const { clear } = status;
@@ -128,6 +180,8 @@ export default function TradingConsole() {
       setArmed("");
       emergency.reset();
       status.clear();
+      setOpened(false);
+      setKept(null);
     }
   };
 
@@ -179,6 +233,64 @@ export default function TradingConsole() {
     </div>
   );
 
+  /** the page without the console. `why`: the stops are offered, and why
+   *  nothing else is */
+  const gate = (why: string | null) => (
+    <main className="mx-auto max-w-[1760px] px-4 pb-24 pt-8 sm:px-6">
+      <div className="max-w-xl">
+        <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-ink-hi">Trading console</h1>
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-ink-low">
+          Operator only
+          <span title="What the trading agent is doing, from its own journal, and every open position and order on the account. No edge is claimed."
+            className="rounded-[4px] border border-warn/30 px-1.5 py-[1px] text-[10.5px] font-medium uppercase tracking-[0.08em] text-warn/90">
+            experimental · unproven · not advice
+          </span>
+        </p>
+        <div className="mt-5 rounded-lg border border-tc-line bg-tc-panel px-4 py-4">
+          {tokenField}
+          {why && (
+            // first, before what went wrong; in it the two buttons first
+            <section data-testid="stops-only" aria-label="emergency stops" className="mt-4 border-t border-tc-line pt-3">
+              <EmergencyControls bare d={NO_STATUS} token={armed} onDone={status.bump} now={now} memory={emergency} />
+              <p className="mt-3 text-[12.5px] leading-snug text-ink-mid">{why} KILL and HALT can still be sent.</p>
+            </section>
+          )}
+          {!why && armed !== "" && (
+            // refused, or asked again: what a stop answered is not lost
+            <div className="mt-3 space-y-2 empty:hidden"><StopAnswers memory={emergency} bare /></div>
+          )}
+          {read.kind === "refused" && (
+            <div data-testid="ops-refused" role="alert"
+              className="mt-3 rounded-md border border-neg/40 bg-neg/[0.06] px-3 py-2 text-[12.5px] text-neg">
+              token rejected — the backend refused it ({read.detail})
+              <span className="mt-1 block text-ink-mid">
+                KILL and HALT need a token the app accepts. To stop the trader without one, set TRADING_KILL = true on Railway.
+              </span>
+              <button type="button" data-testid="ops-try-again" onClick={() => { status.clear(); status.bump(); }}
+                className="mt-2 block min-h-11 min-w-11 touch-manipulation rounded-md border border-tc-line-strong px-3 text-[12.5px] text-ink-hi outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
+                Try again
+              </button>
+            </div>
+          )}
+          {read.kind === "not_ready" && (
+            <p data-testid="ops-not-ready" role="alert"
+              className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
+              trading plane not ready — {read.detail}
+              <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
+            </p>
+          )}
+          {read.kind === "error" && !(badToken && read.status === 0) && (
+            <p data-testid="ops-error" role="alert"
+              className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
+              the status read failed{read.status ? ` (HTTP ${read.status})` : ""} — {read.detail}
+              <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
+            </p>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+
   return (
     <div className="min-h-screen bg-tc-app font-sans text-ink-mid">
       <Head>
@@ -186,6 +298,9 @@ export default function TradingConsole() {
         <meta name="robots" content="noindex, nofollow" />
       </Head>
       <RouteProgress />
+      {/* ALWAYS HERE, so a screen reader hears it change: what is armed, sent
+          or answered. The visible copies carry no role of their own */}
+      <p data-testid="stop-spoken" aria-live="assertive" aria-atomic="true" className="sr-only">{armed === "" ? "" : emergency.spoken}</p>
       {/* THE WAY BACK TO EVERYTHING (Son, 2026-10-03): the logo goes home,
           the back arrow and the chips go to the board, the leagues and the
           field. The Trading chip itself is TopBar's, drawn — and lit as
@@ -201,55 +316,14 @@ export default function TradingConsole() {
       </TopBar>
 
       {shown ? (
-        <ConsoleApp d={shown.data} statusAt={shown.at} statusRead={read}
-          statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
-          tokenField={tokenField} emergency={emergency} />
-      ) : (
-        <main className="mx-auto max-w-[1760px] px-4 pb-24 pt-8 sm:px-6">
-          <div className="max-w-xl">
-            <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-ink-hi">Trading console</h1>
-            <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-ink-low">
-              Operator only
-              <span title="What the trading agent is doing, from its own journal, and every open position and order on the account. No edge is claimed."
-                className="rounded-[4px] border border-warn/30 px-1.5 py-[1px] text-[10.5px] font-medium uppercase tracking-[0.08em] text-warn/90">
-                experimental · unproven · not advice
-              </span>
-            </p>
-            <div className="mt-5 rounded-lg border border-tc-line bg-tc-panel px-4 py-4">
-              {tokenField}
-              {stopsOnly && (
-                // first, before what went wrong: on a phone both buttons are on screen
-                <section data-testid="stops-only" aria-label="emergency stops" className="mt-4 border-t border-tc-line pt-3">
-                  <p className="mb-2 text-[12.5px] leading-snug text-ink-mid">
-                    The status could not be read, so this page cannot say what the trader is doing. KILL and HALT can still be sent.
-                  </p>
-                  <EmergencyControls d={NO_STATUS} token={armed} onDone={status.bump} now={now} memory={emergency} />
-                </section>
-              )}
-              {read.kind === "refused" && (
-                <p data-testid="ops-refused" role="alert"
-                  className="mt-3 rounded-md border border-neg/40 bg-neg/[0.06] px-3 py-2 text-[12.5px] text-neg">
-                  token rejected — the backend refused it ({read.detail})
-                </p>
-              )}
-              {read.kind === "not_ready" && (
-                <p data-testid="ops-not-ready" role="alert"
-                  className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-                  trading plane not ready — {read.detail}
-                  <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
-                </p>
-              )}
-              {read.kind === "error" && !(badToken && read.status === 0) && (
-                <p data-testid="ops-error" role="alert"
-                  className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-                  the status read failed{read.status ? ` (HTTP ${read.status})` : ""} — {read.detail}
-                  <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
-                </p>
-              )}
-            </div>
-          </div>
-        </main>
-      )}
+        // IF THE CONSOLE CANNOT BE DRAWN, THE STOPS STILL ARE (2026-12-22)
+        <ErrorBoundary resetKey={drawKey}
+          fallback={() => gate("The console could not be drawn. This says nothing about the trader. It is tried again with the next status.")}>
+          <ConsoleApp d={shown.data} statusAt={shown.at} statusRead={read}
+            statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
+            tokenField={tokenField} emergency={emergency} />
+        </ErrorBoundary>
+      ) : gate(stopsOnly ? "The status could not be read, so this page cannot say what the trader is doing." : null)}
     </div>
   );
 }
