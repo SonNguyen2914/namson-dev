@@ -572,16 +572,16 @@ test("an answer that is not a sweep report is NAMED BY ITS CODE, and "
     await page.route("**/api/bet-suggester/tape-now**", (r) =>
       r.fulfill(json({
         error: "proxy_unreachable",
-        detail: "the sweep's backend was never reached, so no tape was "
-          + "taken and there is no answer to relay — this is not a "
-          + "refusal and not a sweep that swept nothing",
+        detail: "the backend was not reached, so no row was "
+          + "taken; this is not a "
+          + "refusal",
       }, 502)));
     await openBoard(page);
     await typeToken(page);
     await button(page).click();
     const answer = said(page);
     await expect(answer).toContainText("proxy_unreachable");
-    await expect(answer).toContainText("never reached");
+    await expect(answer).toContainText("was not reached");
     // THE ONE PLACE THE TWO ARE TOLD APART. A refusal is an answer and
     // is drawn plain; this is a read that did not happen.
     await expect(answer).toHaveAttribute("data-ok", "false");

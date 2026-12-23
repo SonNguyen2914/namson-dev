@@ -445,15 +445,12 @@ function stateTapedCompetitions(data: WatchedStripResponse): string[] | null {
 function tapeLine(m: WatchedMatch, verdict: TapeVerdict,
                   taped: string[] | null): string {
   if (verdict === "failed") {
-    return "the tape read FAILED — every figure is withdrawn, and "
-      + "nothing here says whether this match is running";
+    return "the live read FAILED: not known whether this match is running";
   }
-  if (taped === null) return "no state-tape row for this fixture";
+  if (taped === null) return "no live data for this match";
   return taped.includes(m.competition_slug)
-    ? "the collector taps this competition and has written no state-tape "
-      + "row for this fixture"
-    : "no state tape for this competition — the collector does not fold "
-      + "over it, so no row was ever written";
+    ? "no live data for this match yet"
+    : "this competition has no live data";
 }
 
 // --- a list the payload did not carry is not a list of nothing --------
@@ -502,14 +499,8 @@ function UnreadableLists({ keys }: { keys: readonly string[] }) {
     <p data-testid="watched-lists-unreadable" data-keys={keys.join(",")}
       aria-live="polite"
       className="mt-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
-      This read answered without{" "}
-      <span className="font-mono">{keys.join(", ")}</span> — {one
-        ? "a list this section counts"
-        : "lists this section counts"}, and every payload recorded off
-      this route carries {one ? "it" : "them"}. Nothing is drawn from{" "}
-      {one ? "it" : "them"} and NOTHING HERE SAYS THE SET IS EMPTY: a
-      count off a key that never arrived would be this section reporting
-      a number nobody sent.
+      This read came without{" "}
+      <span className="font-mono">{keys.join(", ")}</span> — {one ? "it is" : "they are"} unknown, NOT EMPTY.
     </p>
   );
 }
@@ -564,26 +555,12 @@ function ContractNotice({ got }: { got: unknown }) {
       aria-live="polite"
       className="mt-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
       {named
-        ? <>This payload says it is{" "}
+        ? <>This read is version{" "}
             <span className="font-mono">{named}</span>.</>
-        : <>This payload names no contract version at all.</>}{" "}
-      This surface reads{" "}
-      <span className="font-mono">{WATCHED_STRIP_CONTRACT}</span> — every
-      figure below is taken out of it by key name, with the meanings that
-      contract gives those names, and a payload that does not claim it is
-      not promising them.
-      <span className="block mt-1.5">
-        NOTHING IS HIDDEN OVER IT AND NOTHING IS IMPUTED. The section
-        keeps drawing, because a section that vanishes on a version bump
-        reads as though nothing were declared, and that is a claim about
-        a set nobody counted. What this read could not find, it names:
-        a list that moved is reported as unreadable rather than as
-        empty, a block that was renamed refuses by name on its card, and
-        a key nobody here has seen before is recorded as unaccounted
-        for. Read the figures as belonging to{" "}
-        {named ?? "an unnamed contract"} and check them before you act
-        on them.
-      </span>
+        : <>This read names no version.</>}{" "}
+      This page reads{" "}
+      <span className="font-mono">{WATCHED_STRIP_CONTRACT}</span>. Check
+      the figures before you act on them.
     </p>
   );
 }
@@ -604,19 +581,9 @@ function DormantNotice({ detail }: { detail?: unknown }) {
     <p data-testid="watched-dormant" data-said={said ? "true" : "false"}
       aria-live="polite"
       className="mt-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
-      THE LIVE PLANE ANSWERED <span className="font-mono">dormant</span>.
-      That is the backend saying it is not configured to hold a
-      declaration or to price a position — it is NOT a board with
-      nothing on it, and the two are told apart only by this line.{" "}
-      {said
-        ? <>The plane&apos;s own words: {said}</>
-        : <>This payload carried no <span className="font-mono">detail</span>,
-            so the reason is not stated — and none is invented here.</>}
-      <span className="block mt-1.5">
-        Anything the payload carried underneath is still drawn below. A
-        dormant answer that also carried matches is not this surface&apos;s
-        to reconcile by deleting one of them.
-      </span>
+      Live tracking is <span className="font-mono">dormant</span>: switched
+      off, NOT an empty list.{" "}
+      {said ? said : <>No reason was sent.</>}
     </p>
   );
 }
@@ -674,23 +641,13 @@ function StripDidNotDraw({ err }: { err: unknown }) {
     <section data-testid="watched-strip-boundary" data-said={said}
       aria-live="polite" aria-labelledby="watched-strip-boundary-h"
       className="mt-8 rounded-2xl border border-warn/40 bg-warn/5 px-4 py-5 sm:px-6">
-      <Eyebrow tone="warn">watched · not drawn</Eyebrow>
+      <Eyebrow tone="warn">watched · failed</Eyebrow>
       <h2 id="watched-strip-boundary-h" className="mt-1 text-lg font-medium text-warn">
-        This section could not be drawn
+        This section failed to load
       </h2>
       <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-mid">
-        A read came back and the code that draws it raised on the way
-        through — a shape this surface does not expect. It is saying so
-        HERE rather than leaving a blank space, because a blank one
-        would be read as though nothing were declared and nothing were
-        under way, and that is a claim about a set nobody counted.
-      </p>
-      <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-mid">
-        NOTHING HERE IS A CLAIM ABOUT YOUR WATCHLIST. Matches you
-        declared may be live and unrendered; no position was priced,
-        refused or closed by this, and nothing was written anywhere. The
-        rest of the board — the ranked columns, the review, every other
-        section — draws from its own reads and is unaffected.
+                THIS SAYS NOTHING ABOUT YOUR WATCHLIST: a match you watch may be
+        live. No position was changed. The rest of the board still works.
       </p>
       <p data-testid="watched-strip-boundary-said"
         className="mt-2 font-mono text-[11px] leading-relaxed text-warn">
@@ -822,7 +779,7 @@ function Strip({ read }: { read: WatchedStripRead }) {
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <Eyebrow tone="accent">watched · hold / exit</Eyebrow>
         <h2 id="watched-strip-h" className="text-lg font-medium text-ink-hi">
-          The matches you declared
+          Your watched matches
         </h2>
         {/* SPLIT BY SOURCE, NEVER TOTALLED. A human-selected set carries
             selection bias by construction; one that follows open
@@ -831,9 +788,9 @@ function Strip({ read }: { read: WatchedStripRead }) {
         <p data-testid="watched-sources"
           className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
           {!sourcesReadable
-            ? "monitored_by_source is not a map on this payload"
+            ? "counts unreadable"
             : Object.keys(bySource).length === 0
-            ? "no source counts on this payload"
+            ? "no counts sent"
             // A COUNT OFF A VALUE THAT IS NOT A LIST IS NOT A COUNT.
             // `.length` here read straight off the payload and threw
             // the whole page away on a value of the wrong shape; a
@@ -842,12 +799,11 @@ function Strip({ read }: { read: WatchedStripRead }) {
             : Object.keys(bySource).sort().map((k) => {
                 const v = bySource[k];
                 return `${k.replace(/_/g, " ")} ${
-                  Array.isArray(v) ? v.length : "(not a list)"}`;
+                  Array.isArray(v) ? v.length : "(unreadable)"}`;
               }).join(" · ")}
           <span className="sr-only">
-            {" "}— counted separately by source and deliberately not added
-            together: a set you chose and a set that followed your open
-            positions are different evidence.
+            {" "}— matches you chose and matches with an open position,
+            counted apart.
           </span>
         </p>
       </div>
@@ -869,11 +825,8 @@ function Strip({ read }: { read: WatchedStripRead }) {
           nothing here is a recommendation — you decide
         </summary>
         <p className="mt-1.5 max-w-3xl text-[12px] leading-relaxed text-ink-low">
-          The live read, the position, both branches and what certainty
-          costs — for the matches you declared, and only those. No line
-          names a moment to do anything: it states what the market will
-          pay to end the exposure and what that costs against a measured
-          base rate. You decide.
+                    For each match you watch: what the market pays to end the
+          exposure, and what that costs against a measured base rate.
         </p>
       </details>
 
@@ -898,22 +851,18 @@ function Strip({ read }: { read: WatchedStripRead }) {
         <p data-testid="watched-stale" role="status"
           data-since={staleSince ?? ""}
           className="mt-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
-          The last poll failed. Every figure below is from{" "}
+          The last refresh failed. These figures and prices are old, from{" "}
           {staleSince
-            ? `the read generated at ${staleSince}`
-            : "an earlier read THAT CARRIED NO `generated_at`, so this "
-              + "surface cannot say when it was taken"}{" "}
-          and none of it has been refreshed — these prices are quoted off
-          a book with an age ceiling, so treat them as that read and not
-          as now.
+            ? `the read of ${staleSince}`
+            : "an earlier read of unknown time"}.
           {/* WHY it failed, in the layer's own words rather than as a
               shrug. A refused credential and a dead backend leave the
               same stale figures on the page and are not the same
               problem. */}
           {refusal && (
             <span data-testid="watched-stale-why" className="block">
-              {" "}The failed read answered{" "}
-              {refusal.status == null ? "nothing at all" : refusal.status}
+              {" "}The failed read:{" "}
+              {refusal.status == null ? "no answer" : refusal.status}
               {refusal.said ? `: ${refusal.said}` : "."}
             </span>
           )}
@@ -928,14 +877,9 @@ function Strip({ read }: { read: WatchedStripRead }) {
         <p data-testid="watched-undrawable" data-count={undrawableRows}
           aria-live="polite"
           className="mt-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
-          {undrawableRows} entr{undrawableRows === 1 ? "y" : "ies"} in{" "}
-          <span className="font-mono">matches</span>{" "}
-          {undrawableRows === 1 ? "is" : "are"} not a match block — no{" "}
-          <span className="font-mono">fixture_id</span> this surface can
-          read — so {undrawableRows === 1 ? "it is" : "they are"} not
-          drawn below. THE COUNT UNDER EACH HEADING IS THEREFORE NOT THE
-          LENGTH OF THE LIST THE PAYLOAD SENT, and this line is the
-          difference rather than a row quietly missing from it.
+          {undrawableRows} watched {undrawableRows === 1 ? "match" : "matches"}{" "}
+          could not be read and {undrawableRows === 1 ? "is" : "are"} NOT
+          COUNTED below.
         </p>
       )}
 
@@ -943,11 +887,8 @@ function Strip({ read }: { read: WatchedStripRead }) {
         <p data-testid="watched-orphans"
           className="mt-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
           {orphanRows.length} open position{orphanRows.length === 1 ? " is" : "s are"}{" "}
-          on {orphanRows.length === 1 ? "a fixture" : "fixtures"} nobody
-          declared — fixture {orphanRows.join(", ")}.{" "}
-          {orphanRows.length === 1 ? "It is" : "They are"} not being read
-          here. A set that silently omits an open position is a census of
-          nothing, so it is named rather than dropped.
+          on {orphanRows.length === 1 ? "a fixture" : "fixtures"} you do
+          not watch: {orphanRows.join(", ")}. Not tracked here.
         </p>
       )}
 
@@ -955,15 +896,9 @@ function Strip({ read }: { read: WatchedStripRead }) {
         <div data-testid="watched-undescribed"
           className="mt-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
           <p>
-            {undescribed.length} declared fixture
-            {undescribed.length === 1 ? " is" : "s are"} monitored and{" "}
-            {undescribed.length === 1 ? "is" : "are"} NOT drawn as a match
-            below — the read could not name{" "}
-            {undescribed.length === 1 ? "it" : "them"}. A match that
-            silently drops off this section is the defect this stage was
-            reported for, so{" "}
-            {undescribed.length === 1 ? "it is" : "they are"} listed here
-            by id instead.
+            {undescribed.length} watched{" "}
+            {undescribed.length === 1 ? "match is" : "matches are"} NOT
+            shown below: no details were sent.
           </p>
           <ul className="mt-1.5 space-y-1.5">
             {undescribed.map((u) => (
@@ -1017,16 +952,8 @@ function Strip({ read }: { read: WatchedStripRead }) {
                 className="h-1.5 w-1.5 rounded-full bg-live" />
               in play now · {live.length}
               <span className="sr-only">
-                {" "}— drawn first, before every other declared match.
-                These are the fixtures whose state block says in_play,
-                which upstream is the newest state-tape row&apos;s
-                match_state read against the registry of states that
-                mean in play
-                {inPlayStates
-                  ? ` (${inPlayStates.join(", ")}, as this payload
-                     publishes them)`
-                  : " (this payload publishes no such registry, so the "
-                    + "states themselves are not named here)"}.
+                {" "}— listed first
+                {inPlayStates ? ` (${inPlayStates.join(", ")})` : ""}.
               </span>
             </p>
             {live.map((m) => (
@@ -1079,7 +1006,7 @@ const isInPlay = (m: WatchedMatch | null | undefined): boolean =>
 export function tapeWordOf(m: WatchedMatch): string {
   const w = m.state?.match_state;
   return (typeof w === "string" && w !== "") ? w
-    : "(no match_state on the tape row)";
+    : "(no state sent)";
 }
 
 /** How many of these matches carry the `tape_unreadable` refusal.
@@ -1090,7 +1017,7 @@ export function tapeWordOf(m: WatchedMatch): string {
  *  the other is the two-vocabularies rule this file is responsible for,
  *  so this rides as a SUBSET of the tally rather than beside it: a
  *  failed read also carries no match_state, so it is already inside the
- *  "(no match_state on the tape row)" bucket, and adding it as a
+ *  "(no state sent)" bucket, and adding it as a
  *  seventh bucket would count it twice and break the partition. */
 const unreadableCount = (ms: WatchedMatch[]): number =>
   ms.filter((m) => (m.state?.refusals ?? [])
@@ -1155,13 +1082,9 @@ function CollapsedGroup({ ms, startOpen, children }: {
           data-group="not_in_play" data-count={ms.length}
           className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
           <span aria-hidden className="mr-1.5">{open ? "▾" : "▸"}</span>
-          not in play on the tape · {ms.length}
+          not in play · {ms.length}
           <span className="sr-only">
-            {" "}— still declared, still on the record and still sent by
-            the backend, which filters nothing. They are COLLAPSED here
-            rather than dropped: {open ? "this list is open" : "open this"}
-            {" "}to see each one in full, with the map a fixture was
-            bought against and every refusal by name.
+            {" "}— {open ? "this list is open" : "open to see each one"}.
           </span>
         </p>
         {/* WHAT THEY ARE, IN THE TAPE'S OWN WORDS. Derived by counting
@@ -1172,25 +1095,13 @@ function CollapsedGroup({ ms, startOpen, children }: {
           data-tally={tally.map((t) => `${t.word}=${t.n}`).join(",")}
           className="mt-1 font-mono text-[10px] text-ink-faint">
           {tally.map((t) => `${t.word} ${t.n}`).join(" · ")}
-          <span className="sr-only">
-            {" "}— counted by the newest state-tape row&apos;s own
-            match_state, printed verbatim as the provider wrote it. This
-            surface classifies none of them.
-          </span>
+          
         </p>
         {unread > 0 && (
           <p data-testid="watched-collapsed-unreadable" data-count={unread}
             className="mt-1 font-mono text-[10px] text-warn">
-            of these, {unread} could not be read at all — refusal
-            tape_unreadable
-            <span className="sr-only">
-              {" "}— a subset of the tally above and not a bucket of its
-              own: a failed read carries no match_state, so it is already
-              counted there. This is a refusal code and the tally is the
-              tape&apos;s vocabulary; the two are never added together.
-              It does not mean the match is quiet — only that we could
-              not look.
-            </span>
+            {unread} of these could not be read (tape_unreadable). They may be
+            in play.
           </p>
         )}
       </summary>
@@ -1280,39 +1191,28 @@ function GateNotice({ r }: { r: WatchedStripRefusal }) {
     : "unexpected_status";
   const headline =
     kind === "needs_token"
-      ? "This section is operator-gated and no token is held in this tab."
+      ? "Operator only: no token in this tab."
     : kind === "token_refused"
-      ? "The operator token held in this tab was refused by the read."
+      ? "The operator token was refused."
     : kind === "no_route"
-      ? "The read this section polls is not there."
+      ? "This read does not exist on the server."
     : kind === "unreachable"
-      ? "Nothing answered the read."
+      ? "No answer."
     : kind === "body_unreadable"
-      ? "The backend answered and the answer could not be read to the end."
-    : "The read answered a status this section has no handling for.";
+      ? "The answer was cut off."
+    : "Unexpected answer.";
   const next =
     kind === "needs_token"
-      ? "Type your operator token into the watch panel on this page — the "
-        + "same token the watch toggle uses — and the matches you declared "
-        + "are read here."
+      ? "Type your token into the watch panel on this page."
     : kind === "token_refused"
-      ? "The token in the watch panel on this page is the one that was "
-        + "sent. The backend's own sentence for the refusal is above."
+      ? "Check the token in the watch panel on this page."
     : kind === "no_route"
-      ? "That is a missing endpoint, not an empty watchlist: no set was "
-        + "counted, because nothing was asked."
+      ? "This is not an empty watchlist."
     : kind === "unreachable"
-      ? "The read did not get past the proxy to a backend that could "
-        + "answer it, so nothing about the declared set was learned on "
-        + "this poll — this is not a refusal and not an empty watchlist."
+      ? "This is not a refusal and not an empty watchlist."
     : kind === "body_unreadable"
-      ? "The backend was REACHED — this is not an unreachable proxy, not "
-        + "a refusal and not an empty watchlist. The declared set may "
-        + "well have been counted; the count did not arrive intact, so "
-        + "nothing here says what it was."
-      : "No branch of this section knows what that status means, so it "
-        + "is printed as it arrived rather than sorted into one of the "
-        + "reasons above.";
+      ? "The server was REACHED. This is not an empty watchlist."
+      : "";
   return (
     <section data-testid="watched-strip" data-state="refused"
       aria-labelledby="watched-strip-h"
@@ -1320,7 +1220,7 @@ function GateNotice({ r }: { r: WatchedStripRefusal }) {
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <Eyebrow tone="accent">watched · hold / exit</Eyebrow>
         <h2 id="watched-strip-h" className="text-lg font-medium text-ink-hi">
-          The matches you declared
+          Your watched matches
         </h2>
       </div>
       {/* A LIVE REGION, BUT NOT role="status". The distinction is not
@@ -1339,19 +1239,15 @@ function GateNotice({ r }: { r: WatchedStripRefusal }) {
         {/* THE ANSWER, DERIVED FROM THE NUMBER BESIDE IT. The status is
             printed next to the sentence it selected, so a reader can
             check the claim against the evidence rather than trust it. */}
-        The read answered{" "}
+        Answer:{" "}
         <span className="font-mono">
-          {r.status == null ? "nothing at all" : r.status}
+          {r.status == null ? "none" : r.status}
         </span>
-        {r.said ? <> and said: “{r.said}”.</> : "."}{" "}
+        {r.said ? <>, “{r.said}”.</> : "."}{" "}
         {next}
       </p>
       <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-low">
-        This section has NOT been read, so nothing here says whether a
-        match is live. A blank space would have said that, and it would
-        have been a claim about a set nobody counted — which is why this
-        is drawn refused rather than left out. Absent and refused are
-        different facts.
+                NOT read: a match you watch may be live.
       </p>
     </section>
   );
@@ -1503,7 +1399,7 @@ function MatchBlock({ m, registry, policyCodes, inPlayStates, stateTaped,
             entirely if they were not. */}
         <CardNotes m={m} registry={registry} refusals={allRefusals}
           standing={standing}
-          summary="what this line does not say · method · every refusal"
+          summary="details · refusals"
           shown={[readAbsentWords(m, registry), m.positions_note,
                   possessionCaveat(m), ...faceReadProse(m, registry, standing),
                   ...faceProse(m)]}
@@ -1529,22 +1425,16 @@ function MatchBlock({ m, registry, policyCodes, inPlayStates, stateTaped,
             className="rounded-full border border-live px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-live">
             in play
             <span className="sr-only">
-              {" "}— this fixture&apos;s newest state-tape row reads
-              match_state {stateWord === null
-                ? "with no value at all"
-                : `“${stateWord}”`}, and its state block says in_play, so
-              it is drawn in the in-play group at the top of this
-              section. Both are shown so one can be checked against the
-              other.
+              {" "}— state {stateWord === null ? "not sent" : `“${stateWord}”`}
             </span>
           </span>
         )}
         <span data-testid="watched-scoreline"
           className="ml-auto font-mono text-sm tabular-nums text-ink-hi">
           {score ?? (
-            <span className="text-warn">score not on the tape</span>
+            <span className="text-warn">no score</span>
           )}
-          <span className="sr-only"> home–away, the tape row&apos;s own order</span>
+          <span className="sr-only"> home–away</span>
           {" "}
           <span data-testid="watched-clock" data-source={clock.source}
             className={st.in_play ? "text-live" : "text-ink-low"}>
@@ -1556,17 +1446,9 @@ function MatchBlock({ m, registry, policyCodes, inPlayStates, stateTaped,
       {markDisagrees && (
         <p data-testid="watched-in-play-disagrees"
           className="mt-2 rounded-md border border-warn/40 bg-warn/5 px-2.5 py-2 text-[12px] leading-relaxed text-warn">
-          This payload says in_play is true while the same state block
-          reads match_state{" "}
-          {stateWord === null ? "with no value at all" : `“${stateWord}”`}
-          , which is not one of the states this same payload publishes as
-          meaning in play ({(inPlayStates ?? []).join(", ")}). Upstream
-          in_play IS that lookup and is computed from nothing else, so
-          the two cannot disagree on a payload from that emitter. The
-          mark above follows the flag and this fixture is not regrouped
-          or hidden on a suspicion — but the disagreement is stated
-          rather than resolved here, because which of the two describes
-          this row is not something this surface can know.
+          Marked in play, but its state is{" "}
+          {stateWord === null ? "not sent" : `“${stateWord}”`}, not one of{" "}
+          {(inPlayStates ?? []).join(", ")}. Not known which is right.
         </p>
       )}
 
@@ -1594,21 +1476,16 @@ function MatchBlock({ m, registry, policyCodes, inPlayStates, stateTaped,
         className={`mt-2 font-mono text-[11px] ${
           cover?.complete_history ? "text-ink-faint" : "text-warn"}`}>
         {cover?.complete_history
-          ? "history · complete — declared before kickoff"
+          ? "history · complete"
           : cover == null
-            ? "history · no coverage block on this payload"
-            : "history · PARTIAL — this watch did not begin at kickoff"}
+            ? "history · not sent"
+            : "history · PARTIAL, watched after kickoff"}
         {cover?.unobserved_before_minute != null
           && ` · nothing before minute ${cover.unobserved_before_minute}`}
         {cover?.policy_code && (
           <span className="text-ink-faint"> · policy {cover.policy_code}</span>
         )}
-        <span className="sr-only">
-          {" "}— what this watch actually observed. The words behind it,
-          and the policy code&apos;s own definition, are in “method,
-          definitions and every refusal in full” at the foot of this
-          card.
-        </span>
+        
       </p>
 
       {/* 1 — THE STATE: the live read's components */}
@@ -1637,16 +1514,7 @@ function MatchBlock({ m, registry, policyCodes, inPlayStates, stateTaped,
           data-note={m.positions_note ? "payload" : "unstated"}
           className="mt-3 border-t border-line pt-3 text-[11px] leading-relaxed text-warn">
           {m.positions_note ?? (
-            <>this response carries no position on this fixture and no
-              words for that
-              <span className="sr-only">
-                {" "}— every payload recorded off this route puts the
-                journal read&apos;s own sentence here when it holds no
-                position, so an empty list with nothing beside it is an
-                answer that was not given, and not a finding about what
-                is on this fixture.
-              </span>
-            </>
+            <>not known whether a position is held here</>
           )}
         </p>
       ) : positions.map((p, i) => (
@@ -1774,7 +1642,7 @@ function CardNotes({ m, registry, refusals, policyCodes, summary,
   return (
     <details data-testid="watched-card-notes" className="mt-3">
       <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
-        {summary ?? "method · definitions · every refusal in full"}
+        {summary ?? "method · definitions · refusals"}
       </summary>
       <div className="mt-2 space-y-2 border-l border-line pl-3">
         {lead}
@@ -1793,8 +1661,7 @@ function CardNotes({ m, registry, refusals, policyCodes, summary,
                   ? <span className="text-ink-low"> — {registry[g.code]}</span>
                   : (
                     <span className="text-ink-low">
-                      {" "}— this payload&apos;s registry does not define this
-                      name, so nothing is put in its place.
+                      {" "}— no definition sent
                     </span>
                   )}
                 <ul className="mt-0.5 space-y-0.5">
@@ -1861,14 +1728,12 @@ function LineReads({ m, registry }: {
     <>
       <p data-testid="watched-line-read" data-source={read.source}
         className="text-[11px] leading-relaxed text-warn">
-        the live read — {read.words}
+        live: {read.words}
       </p>
       <p data-testid="watched-line-positions"
         data-note={held ? "payload" : "unstated"}
         className="text-[11px] leading-relaxed text-warn">
-        the journal read — {held ?? "this response carries no position on "
-          + "this fixture and no words for that, so nothing here says "
-          + "whether one is held"}
+        position: {held ?? "not known whether one is held"}
       </p>
     </>
   );
@@ -2157,11 +2022,10 @@ function ReadSideBlock({ side, team, registry, elsewhere }: {
         {st?.score_state
           ? <span>{st.score_state}
               <span className="sr-only">
-                {" "}— derived from {st.score_home}–{st.score_away} home–away
-                and the side this read belongs to
+                {" "}— from {st.score_home}–{st.score_away} home–away
               </span>
             </span>
-          : <span className="text-warn">state not conditionable</span>}
+          : <span className="text-warn">no score state</span>}
         {/* THE SAME READER AS THE HEADER'S, and it answers a different
             question with it. A LiveReadState carries a `minute` and no
             `clock_display` — it is the CONDITIONING coordinate this row
@@ -2204,18 +2068,15 @@ function ReadSideBlock({ side, team, registry, elsewhere }: {
           data-codes={why.codes.map((r) => r.code).join(" ")}
           className="mt-2 text-[11px] leading-relaxed text-warn">
           {nulls.length === 1
-            ? `${nulls[0].component_key} is null. `
-            : `${nulls.length} of these components are null. `}
+            ? `${nulls[0].component_key} is missing. `
+            : `${nulls.length} of these are missing. `}
           {why.words}
           {why.codes.map((r) => r.defined && (
             <span key={r.code} className="block text-ink-low">
               {r.code} — {r.defined}
             </span>
           ))}
-          <span className="sr-only">
-            {" "}— and missing is never zero: no number above was floored
-            to one.
-          </span>
+          
         </p>
       )}
       {/* THE UNITS AND THE SPAN, WHICH ARE PART OF THE NUMBERS. The
@@ -2228,11 +2089,9 @@ function ReadSideBlock({ side, team, registry, elsewhere }: {
         half-life {side.half_life_seconds}s match time ·{" "}
         {side.observed_from_kickoff
           ? "from kickoff"
-          : "from the minute this watch began"}
+          : "from when you began to watch"}
         <span className="sr-only">
-          {" "}— decaying reads. The four components are never combined
-          into one number; the payload&apos;s own words for why are in the
-          disclosure at the foot of this card.
+          {" "}— newer play counts more. The four are never combined into one number.
         </span>
       </p>
     </div>
@@ -2274,8 +2133,7 @@ function ComponentRow({ c, registry }: {
           className="font-mono text-[10px] text-ink-faint">
           {window}
           <span className="sr-only">
-            {" "}— the observed intervals and match seconds behind this
-            component, as the payload counted them
+            {" "}— intervals and match seconds observed
           </span>
         </dd>
       )}
@@ -2283,7 +2141,7 @@ function ComponentRow({ c, registry }: {
         {v == null
           ? <span data-testid="watched-component-null"
               data-code={own[0]?.code ?? ""} className="text-warn">
-              not read this tick
+              not read
               {own.length > 0 && ` · ${own.map((r) => r.code).join(" · ")}`}
             </span>
           : <>{v.toFixed(2)}{" "}
@@ -2356,7 +2214,7 @@ function Ledger({ p }: { p: WatchedPosition }) {
         <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">contracts</dt>
         <dd data-testid="watched-contracts"
           className="font-mono text-[15px] tabular-nums text-ink-hi">
-          {contracts ?? <span className="text-warn">size not on the record</span>}
+          {contracts ?? <span className="text-warn">size not recorded</span>}
         </dd>
       </div>
       <div>
@@ -2365,10 +2223,9 @@ function Ledger({ p }: { p: WatchedPosition }) {
           className="font-mono text-[15px] tabular-nums text-ink-hi">
           {atRisk != null
             ? `$${atRisk.toFixed(2)}`
-            : <span className="text-warn">no entry cost on the record</span>}
+            : <span className="text-warn">cost not recorded</span>}
           <span className="sr-only">
-            {" "}— what this position cost, which on a binary is the whole of
-            what it can lose.
+            {" "}— what this position cost, the most it can lose.
           </span>
         </dd>
       </div>
@@ -2381,7 +2238,7 @@ function Ledger({ p }: { p: WatchedPosition }) {
             pnl == null ? "" : pnl > 0 ? "text-up" : pnl < 0 ? "text-neg" : "text-ink-hi"}`}>
           {pnl != null ? money(pnl) : (
             <span data-testid="watched-pnl-withheld" className="text-warn">
-              {withheldBy ? `withheld · ${withheldBy}` : "no mark to price it against"}
+              {withheldBy ? `withheld · ${withheldBy}` : "no live price"}
             </span>
           )}
         </dd>
@@ -2396,19 +2253,13 @@ function Ledger({ p }: { p: WatchedPosition }) {
         {pnl != null ? (
           <>mark-to-bid, entry sunk
             <span className="sr-only">
-              {" "}— what hitting the live bid nets today less what the
-              position cost. The entry fee is not in that cost. This is
-              the one number on this card that should least influence the
-              decision; the payload&apos;s own words are in the disclosure
-              below.
+              {" "}— the live bid less the cost, entry fee not included. This number
+              should least influence the decision.
             </span>
           </>
         ) : (
           <span data-testid="watched-pnl-withheld-why" className="text-warn">
-            withheld{withheldBy ? ` under ${withheldBy}` : ""} — the exit
-            it would be marked against was withdrawn, and marking a
-            position against a bid the book will not pay is the same
-            false certainty one key over
+            withheld{withheldBy ? ` under ${withheldBy}` : ""} — no exit at that price
           </span>
         )}
       </p>
@@ -2444,8 +2295,7 @@ function BranchRow({ b, running = false }: {
           <span data-testid="watched-branch-no-percent" className="text-warn">
             —
             <span className="sr-only">
-              {" "}no percent on this branch — the payload carried none,
-              and a branch is not drawn at zero
+              {" "}no percent sent
             </span>
           </span>
         )}
@@ -2453,7 +2303,7 @@ function BranchRow({ b, running = false }: {
       <span className="min-w-0">
         {outcome ?? (
           <span className="text-warn">
-            no outcome named on this branch
+            outcome not named
           </span>
         )}
       </span>
@@ -2545,7 +2395,7 @@ function Branches({ p, running }: { p: WatchedPosition; running: boolean }) {
           </>
         ) : (
           <p className="mt-1 text-[12px] leading-relaxed text-warn">
-            no branch view on this payload
+            no hold view sent
           </p>
         )}
       </div>
@@ -2559,8 +2409,7 @@ function Branches({ p, running }: { p: WatchedPosition; running: boolean }) {
             className="mt-1 font-mono text-[11px] uppercase tracking-[0.1em] text-warn">
             refused{sell.refusal_code ? ` · ${sell.refusal_code}` : ""}
             <span className="sr-only">
-              {" "}— no figure is drawn in its place. The reason is in
-              the disclosure at the foot of this card.
+              {" "}— reason below.
             </span>
           </p>
         ) : sell && sellBranches ? (
@@ -2574,7 +2423,7 @@ function Branches({ p, running }: { p: WatchedPosition; running: boolean }) {
           </>
         ) : (
           <p className="mt-1 text-[12px] leading-relaxed text-warn">
-            no sell branch on this payload
+            no sell view sent
           </p>
         )}
       </div>
@@ -2594,8 +2443,7 @@ function Certainty({ cert }: { cert: CertaintyPremium | undefined }) {
     return (
       <p data-testid="watched-certainty-absent"
         className="mt-3 text-[12px] leading-relaxed text-warn">
-        No certainty block on this payload — that is an absent block, not
-        a cost of zero.
+        Certainty cost not sent; not zero.
       </p>
     );
   }
@@ -2644,9 +2492,7 @@ function Certainty({ cert }: { cert: CertaintyPremium | undefined }) {
           className="mt-1 font-mono text-[11px] uppercase tracking-[0.1em] text-warn">
           refused{cert.refusal_code ? ` · ${cert.refusal_code}` : ""}
           <span className="sr-only">
-            {" "}— the certainty premium is not priced here and nothing
-            stands in for it. The reason is in the disclosure at the foot
-            of this card.
+            {" "}— not priced; reason below.
           </span>
         </p>
       )}
@@ -2689,8 +2535,7 @@ function Asymmetry({ cert }: { cert: CertaintyPremium }) {
       )}
       {unknown && (
         <strong className="font-semibold">
-          Whether this position is ahead is not on this payload, so the
-          strip does not assume it is.{" "}
+          Not known whether this position is ahead.{" "}
         </strong>
       )}
       {/* THE FINDING IS ABOUT THIS POSITION AND STAYS ON THE FACE OF
@@ -2703,7 +2548,7 @@ function Asymmetry({ cert }: { cert: CertaintyPremium }) {
         ? <>{a.finding}</>
         : (behind || unknown ? null
            : <>Certainty is cheap when you are winning and dear when you
-               are losing — structural, not a setting.</>)}
+               are losing.</>)}
     </p>
   );
 }
@@ -2822,8 +2667,7 @@ function Fraction({ f }: { f: PartialExitFraction }) {
           {withdrawnByLeg ? "withdrawn" : "refused"}
           {f.refusal_code ? ` · ${f.refusal_code}` : ""}
           <span className="sr-only">
-            {" "}— no figure is drawn for this fraction. The reason is in
-            the disclosure at the foot of this card.
+            {" "}— reason below.
           </span>
         </p>
       )}
@@ -2845,14 +2689,7 @@ function Fraction({ f }: { f: PartialExitFraction }) {
         <>
           <Realises r={alone} withdrawn />
           <p className="mt-0.5 font-mono text-[10px] text-ink-faint">
-            what this row would have realised alone — not an exit this
-            position can take
-            <span className="sr-only">
-              {" "}— the ladder is one pool and this leg is held more
-              than once, so the figure is kept as history rather than
-              offered. The rule is in the disclosure at the foot of this
-              card.
-            </span>
+            alone it would have made this; not an exit this position can take
           </p>
         </>
       )}
@@ -2864,13 +2701,9 @@ function Fraction({ f }: { f: PartialExitFraction }) {
             f.leg_consult.holds ? "text-ink-faint" : "text-warn"}`}>
           shared ladder · {f.leg_consult.holds ? "holds" : "does NOT hold"}
           {f.leg_consult.unpriced_contracts
-            ? ` · ${f.leg_consult.unpriced_contracts} sibling contract(s) `
-              + "unpriced and counted in" : ""}
-          <span className="sr-only">
-            {" "}— the ladder&apos;s own words are in the disclosure at the
-            foot of this card; a sibling that could not be priced is
-            counted into the total rather than assumed away.
-          </span>
+            ? ` · ${f.leg_consult.unpriced_contracts} other contract(s) `
+              + "unpriced but counted" : ""}
+          
         </p>
       )}
 
@@ -2918,12 +2751,7 @@ function PartialExits({ pe }: { pe: PartialExit | undefined }) {
     return (
       <p data-testid="watched-partial-exit-absent"
         className="mt-3 font-mono text-[11px] text-warn">
-        partial exit · ABSENT from this payload
-        <span className="sr-only">
-          {" "}— a block this read did not carry, which is not a finding
-          that a clip is unobtainable. No fraction is priced in its
-          place.
-        </span>
+        partial exit · not sent; it may still be possible
       </p>
     );
   }
@@ -2943,7 +2771,7 @@ function PartialExits({ pe }: { pe: PartialExit | undefined }) {
       <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
         partial exit · {fractions
           ? `${fractions.length} sizes of one trade`
-          : "a fraction list this payload did not carry"} ·{" "}
+          : "sizes not sent"} ·{" "}
         {pe.fractions_priced} priced
       </p>
 
@@ -2963,7 +2791,7 @@ function PartialExits({ pe }: { pe: PartialExit | undefined }) {
           ? ` · ${book.resting_total} resting across ${
               Array.isArray(book.levels)
                 ? `${book.levels.length} level(s)`
-                : "a level list this payload did not carry"}` : ""}
+                : "levels not sent"}` : ""}
         {book?.captured_at ? ` · captured ${book.captured_at}` : ""}
         {book?.levels?.length ? (
           <span className="block text-ink-faint">
@@ -2973,15 +2801,12 @@ function PartialExits({ pe }: { pe: PartialExit | undefined }) {
         {book?.levels_from_another_quote_dropped
           ? (
             <span className="block text-warn">
-              {book.levels_from_another_quote_dropped} depth level(s)
-              belonging to another quote were dropped rather than
-              substituted.
+              {book.levels_from_another_quote_dropped} level(s) from another quote left out.
             </span>
           ) : null}
         {book?.best_level_matches_top_of_book === false && (
           <span className="block text-warn">
-            The best level on the ladder does not match the quote&apos;s own
-            top of book.
+            The ladder does not match the quote&apos;s best price.
           </span>
         )}
       </p>
@@ -3001,8 +2826,7 @@ function PartialExits({ pe }: { pe: PartialExit | undefined }) {
           className="mt-1 font-mono text-[11px] uppercase tracking-[0.1em] text-warn">
           refused{pe.refusal_code ? ` · ${pe.refusal_code}` : ""}
           <span className="sr-only">
-            {" "}— no fraction below prints a figure. The reason is in
-            the disclosure at the foot of this card.
+            {" "}— reason below.
           </span>
         </p>
       )}
@@ -3012,10 +2836,7 @@ function PartialExits({ pe }: { pe: PartialExit | undefined }) {
           className="mt-1 font-mono text-[11px] text-warn">
           withdrawn on the shared ladder:{" "}
           {pe.withdrawn_on_shared_ladder.join(", ")}
-          <span className="sr-only">
-            {" "}— the rule that withdrew them is in the disclosure at
-            the foot of this card.
-          </span>
+          
         </p>
       ) : null}
 
@@ -3047,12 +2868,8 @@ function PartialExits({ pe }: { pe: PartialExit | undefined }) {
         <p data-testid="watched-partial-exit-consulted"
           data-consulted={pe.executability.consulted.join(",")}
           className="mt-2 font-mono text-[10px] text-ink-faint">
-          consulted, in the registry&apos;s own order:{" "}
+          checked:{" "}
           {pe.executability.consulted.join(" · ")}
-          <span className="sr-only">
-            {" "}— each of those names is defined once, with the reason it
-            fired, in the disclosure at the foot of this card.
-          </span>
         </p>
       ) : null}
     </div>
@@ -3225,7 +3042,7 @@ function VariantNote({ words, deviations }: {
       <button type="button" data-testid="watched-map-variant-open"
         aria-expanded={open}
         aria-label={`why ${deviations.map((d) => d.grid).join(" and ")} `
-          + "does not read this map's clean variant"}
+          + "does not read the clean variant"}
         aria-describedby={open ? panelId : undefined}
         data-grids={deviations.map((d) => d.grid).join("+")}
         onFocus={() => setFocused(true)}
@@ -3347,8 +3164,7 @@ function MapBranch({ name, b }: { name: string; b: EntryMapBranch }) {
           className="mt-1 font-mono text-[10px] uppercase tracking-[0.1em] text-warn">
           refused · {b.your_contract.refusal_code}
           <span className="sr-only">
-            {" "}— no number is drawn for this branch. The reason is in
-            the disclosure at the foot of this card.
+            {" "}— reason below.
           </span>
         </p>
       ) : q ? (
@@ -3413,13 +3229,7 @@ function MapBranch({ name, b }: { name: string; b: EntryMapBranch }) {
           // carries no registry code because nothing was missing.
           <p data-testid="watched-map-expected-not-priced"
             className="mt-0.5 font-mono text-[10px] text-warn">
-            NOT PRICED — an expectation off a LOWER BOUND would be a
-            substitution in dollars
-            <span className="sr-only">
-              {" "}— the payload&apos;s own words are in the disclosure at
-              the foot of this card. This carries no registry code
-              because nothing was missing.
-            </span>
+            NOT PRICED: only a LOWER BOUND is known
           </p>
         )
       )}
@@ -3537,7 +3347,7 @@ function MapBlock({ map }: { map: EntryMap | undefined }) {
               ) : (
                 <span data-testid="watched-map-variant-unexplained"
                   className="text-warn">
-                  no reason on this payload
+                  no reason sent
                 </span>
               )}
             </>
@@ -3556,12 +3366,8 @@ function MapBlock({ map }: { map: EntryMap | undefined }) {
               asserting a dismissal, and reading the fact would draw a
               full map on a tape nobody could read. */}
           {map.red_card.withdrawal?.because
-            ?? "a dismissal voids every grid-derived number on this map "
-               + "from first sighting"}
-          <span className="sr-only">
-            {" "}— the rule that withdraws them is in the disclosure at
-            the foot of this card.
-          </span>
+            ?? "a red card voids every number on this map"}
+          
         </p>
       ) : null}
 
@@ -3598,18 +3404,13 @@ function MapBlock({ map }: { map: EntryMap | undefined }) {
         <p data-testid="watched-map-refusal-count"
           data-total={tally} data-drawn={shown}
           className="mt-2 font-mono text-[10px] text-ink-faint">
-          {tally} refusals counted on this map · {shown} drawn above
+          {tally} refusals on this map · {shown} shown above
           {map.refusals?.count_by_code
             ? ` (${Object.keys(map.refusals.count_by_code).sort()
                 .map((c) => `${c} ${map.refusals!.count_by_code[c]}`)
                 .join(" · ")})`
             : ""}
-          <span className="sr-only">
-            {" "}— the rest sit inside grid subtrees this surface does not
-            draw. They are counted here rather than left to be assumed
-            away, and every name above is defined in the disclosure at
-            the foot of this card.
-          </span>
+          
         </p>
       )}
     </div>

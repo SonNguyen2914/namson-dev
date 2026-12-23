@@ -312,10 +312,8 @@ export function timeoutAnswer(what = "the backend", ms = PROXY_TIMEOUT_MS) {
   return {
     error: "backend_timeout",
     reason: "backend_timeout",
-    detail: `${what} did not answer within ${ms / 1000}s, so `
-      + "this proxy stopped waiting. The request may have been delivered; "
-      + "what is unknown is the answer. This is not an unreachable "
-      + "backend and not an empty payload.",
+    detail: `${what} did not answer within ${ms / 1000}s. `
+      + "The request may have been delivered.",
   };
 }
 
@@ -389,9 +387,8 @@ export async function proxy(
       error: "Backend unreachable",
       reason: "backend_body_unreadable",
       upstream_status: r.status,
-      detail: `the backend answered ${r.status} and the body could not `
-        + `be read to the end (${String(err)}) — this is not an `
-        + "unreachable backend, and the status above is what it said",
+      detail: `the backend answered ${r.status}, but the answer was cut off `
+        + `(${String(err)})`,
     });
   }
   if (relayOffline(res, r)) return;
@@ -410,11 +407,8 @@ export async function proxy(
       reason: "backend_response_not_json",
       upstream_status: r.status,
       upstream_content_type: r.headers.get("content-type"),
-      detail: `the backend answered ${r.status} with a body that is not `
-        + `JSON (${raw.length} characters). That status is the `
-        + "backend's own and is quoted above unchanged; the body is "
-        + "quoted below rather than paraphrased. This is NOT an "
-        + "unreachable backend, and it is NOT an empty payload.",
+      detail: `the backend answered ${r.status} with something that is not `
+        + `JSON (${raw.length} characters)`,
       body: raw.slice(0, RELAYED_BODY_CHARS),
       body_truncated: raw.length > RELAYED_BODY_CHARS,
     });
@@ -1186,15 +1180,15 @@ export async function readJson(r: Response): Promise<ParsedBody> {
     raw = await r.text();
   } catch (err) {
     return { ok: false, raw: null,
-             why: `the backend answered ${r.status} and the body could `
-                + `not be read to the end (${String(err)})` };
+             why: `the backend answered ${r.status}, but the answer was cut off `
+                + `(${String(err)})` };
   }
   try {
     return { ok: true, raw, body: JSON.parse(raw) };
   } catch {
     return { ok: false, raw,
-             why: `the backend answered ${r.status} with a body that is `
-                + `not JSON (${raw.length} characters, content-type `
+             why: `the backend answered ${r.status} with something that is not `
+                + `JSON (${raw.length} characters, content-type `
                 + `${r.headers.get("content-type") ?? "absent"})` };
   }
 }

@@ -99,9 +99,8 @@ export default async function handler(
   if (!got.reached) {
     return res.status(502).json({
       error: "proxy_unreachable",
-      detail: "the sweep's backend was never reached, so no tape was "
-        + "taken and there is no answer to relay — this is not a "
-        + "refusal and not a sweep that swept nothing",
+      detail: "the backend was not reached, so no row was taken; this is "
+        + "not a refusal",
       cause: got.detail,
     });
   }
@@ -120,12 +119,9 @@ export default async function handler(
     return res.status(502).json({
       error: "proxy_body_unreadable",
       upstream_status: r.status,
-      detail: `the sweep's backend answered ${r.status} and the body `
-        + "could not be read to the end, so there is nothing to relay. "
-        + "THE REQUEST WAS DELIVERED: this is not `proxy_unreachable` "
-        + "and not a refusal, and whether a row was written is unknown "
-        + "rather than answered — the age of the tape on the next poll "
-        + "is what says",
+      detail: `the backend answered ${r.status}, but the answer was cut off. `
+        + "THE REQUEST WAS DELIVERED; unknown whether a row was "
+        + "written. The next age of the live data shows it",
       cause: String(err),
     });
   }

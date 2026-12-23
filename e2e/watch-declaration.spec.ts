@@ -139,7 +139,7 @@ const STATE = {
 // THREE KEYS THE OLD FIXTURE CARRIED ARE GONE, and their absence is the
 // point rather than an omission: `declared`, `already_declared` and
 // `actor` named rows a sweep had just written. The backend dropped them
-// on 2026-09-06 so that a reader prints its own "not on the payload"
+// on 2026-09-06 so that a reader prints its own "not sent"
 // instead of reading a `[]` as "nothing new was declared", and
 // tests/test_watchlist.py::test_the_held_route_reports_and_writes_nothing
 // asserts none of them is on the body.
@@ -367,7 +367,7 @@ test("a reference that resolves to no fixture says so, and is not shown as undec
     const t = toggle(page, "401000003");
     await expect(t).toHaveAttribute("data-state", "no-fixture");
     await expect(t.getByTestId("watch-no-fixture"))
-      .toHaveText("not a live-plane fixture");
+      .toHaveText("cannot be watched");
     // nothing to press: a declaration about a row the live plane does
     // not hold is not offered
     await expect(t.getByRole("button")).toHaveCount(0);
@@ -398,7 +398,7 @@ test("the operator's name rides as actor, and the token as one header",
     const rec = toggle(page, "401000002").getByTestId("watch-result");
     await expect(rec).toHaveAttribute("data-code", "declared");
     await expect(rec).toContainText("declared: the declaration was recorded");
-    await expect(rec).toContainText("written as event 92, actor son");
+    await expect(rec).toContainText("saved as event 92 by son");
     await expect(rec).toContainText("fixture 4102 (epl-2026)");
   });
 
@@ -443,14 +443,14 @@ test("a refused removal renders the backend's words verbatim and is not an error
     await page.goto("/trivela");
     await arm(page);
     await toggle(page, "401000001")
-      .getByRole("button", { name: /ask for .* to leave/i }).click();
+      .getByRole("button", { name: /ask to stop watching/i }).click();
     const rec = toggle(page, "401000001").getByTestId("watch-result");
     await expect(rec).toHaveAttribute("data-code", "tape_shows_play");
     // RECORDED. The wish is evidence about the monitored set and the row
     // that carries it is the only proof the sample stayed fair.
     await expect(rec).toHaveAttribute("data-recorded", "true");
     await expect(rec).toContainText(REFUSAL_WORDS);
-    await expect(rec).toContainText("written as event 91, actor son");
+    await expect(rec).toContainText("saved as event 91 by son");
     // it is NOT rendered as a failure: the error branch is a different
     // element and it is absent
     await expect(toggle(page, "401000001").getByTestId("watch-error"))
@@ -501,18 +501,13 @@ test("pressing what-am-I-holding ASKS NOTHING — it opens a step that "
     await page.waitForTimeout(500);
     expect(seen.syncCalls).toBe(0);
 
-    // WHAT it is about to ask for — the journal's open positions, and
-    // that it is not the board and not what you looked at.
+        // WHAT it is about to ask for — the journal's open positions.
     await expect(c.getByTestId("watch-sync-what"))
       .toContainText("open position");
-    await expect(c.getByTestId("watch-sync-what"))
-      .toContainText(/not the fixtures on the board/i);
-    // …AND THAT IT APPENDS NOTHING, in the words of the rule that owns
-    // it, before the press rather than after.
+    
+    // …AND THAT IT CHANGES NOTHING, before the press rather than after.
     const nw = c.getByTestId("watch-sync-writes-nothing");
-    await expect(nw).toContainText("It appends nothing");
-    await expect(nw).toContainText("A_POSITION_IS_NOT_A_DECLARATION");
-    await expect(nw).toContainText("writes_nothing");
+        await expect(nw).toContainText("your watched matches do not change");
   });
 
 // THE WARNING THAT WAS FALSE ABOUT A MONEY-ADJACENT PRESS.
@@ -564,29 +559,21 @@ test("not one sentence in the step claims this press writes anything",
     }
     // the heading says what the press ASKS FOR, not what it writes
     await expect(c.locator("#watch-sync-confirm-h"))
-      .toHaveText(/asks what your journal holds/i);
+      .toHaveText(/not asked yet/i);
 
-    // THE APPEND-ONLY RULE IS REAL AND IT IS NAMED — it governs the
-    // declared set and the per-match controls on the board. What made
-    // the old copy false was attaching it to THIS press. So it may
-    // appear exactly where it is scoped away, and nowhere else in the
-    // step: a sentence that mentions it without the boundary is the
-    // defect coming back.
-    const scoped = c.getByTestId("watch-sync-writes-nothing");
-    await expect(scoped).toContainText("ONCE_STARTED_IT_STAYS");
-    await expect(scoped).toContainText("not what this control touches");
-    const elsewhere = whole.replace(await scoped.innerText(), "");
+        // THE APPEND-ONLY RULE IS REAL, but it governs the declared set and
+    // the per-match controls on the board, not THIS press. So the step
+    // does not mention it at all.
     for (const rule of [/append-only/i, /once a match has started/i,
                         /removal is refused/i]) {
-      expect(elsewhere,
-        `the append-only rule is stated outside the paragraph that `
-        + `scopes it away from this press: ${rule}`).not.toMatch(rule);
+            expect(whole, `the append-only rule is stated in this step: ${rule}`)
+        .not.toMatch(rule);
     }
 
     // the two controls say what they do, and neither says "declare"
     await expect(c.getByTestId("watch-sync-go")).toHaveText(/ask what i hold/i);
     await expect(c.getByTestId("watch-sync-cancel"))
-      .toHaveText(/ask nothing/i);
+      .toHaveText(/cancel/i);
   });
 
 test("the step counts what this panel can already read, and cancelling "
@@ -626,8 +613,8 @@ test("a count the payload does not carry is NOT ZERO on the confirmation",
     await page.getByTestId("watch-sync").click();
     const counts = page.getByTestId("watch-sync-confirm")
       .getByTestId("watch-sync-counts");
-    await expect(counts).toContainText("not on the payload");
-    await expect(counts).not.toContainText("held, and not in the set right now 0");
+    await expect(counts).toContainText("not sent");
+    await expect(counts).not.toContainText("held, not watched 0");
   });
 
 test("with the set unread the confirmation says it can count nothing — "
@@ -639,10 +626,10 @@ test("with the set unread the confirmation says it can count nothing — "
     const c = page.getByTestId("watch-sync-confirm");
     await expect(c.getByTestId("watch-sync-counts")).toHaveCount(0);
     await expect(c.getByTestId("watch-sync-uncounted"))
-      .toContainText("no count at all");
+      .toContainText("Counts not read yet, not zero");
     // and what the press does is stated whether or not anything counted
     await expect(c.getByTestId("watch-sync-writes-nothing"))
-      .toContainText("It appends nothing");
+      .toContainText("your watched matches do not change");
   });
 
 // ------------------------------------------------------- THE REGISTER
@@ -818,11 +805,11 @@ test("what am I holding reaches the wire only from the step, and reports "
     // DERIVED FROM THE SERVED ANSWER, never a number typed here
     await expect(out).toContainText(`held ${HELD.checked}`);
     await expect(out).toContainText(
-      `declared of those ${HELD.declared_of_the_held.length}`);
+      `watched ${HELD.declared_of_the_held.length}`);
     // a position on a match nobody declared is NAMED — the ordinary
     // case now, and a report rather than a disagreement
     await expect(out).toContainText(
-      `held and undeclared ${HELD.open_positions_not_monitored.join(", ")}`);
+      `held, not watched ${HELD.open_positions_not_monitored.join(", ")}`);
     // …and the route's OWN word for what it did, not this file's
     await expect(out.getByTestId("watch-sync-wrote"))
       .toHaveAttribute("data-writes-nothing", "true");
@@ -845,8 +832,8 @@ test("an answer that does not carry writes_nothing does not read as "
     const wrote = page.getByTestId("watch-sync-result")
       .getByTestId("watch-sync-wrote");
     await expect(wrote).toHaveAttribute("data-writes-nothing", "absent");
-    await expect(wrote).toContainText("not on the payload");
-    await expect(wrote).not.toContainText("wrote nothing");
+    await expect(wrote).toContainText("not sent");
+    await expect(wrote).not.toContainText("nothing written");
   });
 
 // ------------------------------------------------- the plane is dormant
@@ -864,14 +851,14 @@ test("a dormant live plane is words, never a plausible empty set",
     // and no counts are drawn beside it
     await expect(page.getByTestId("watch-state")).toHaveCount(0);
     await expect(page.getByTestId("watch-panel-chip"))
-      .toHaveText("plane dormant");
+      .toHaveText("live tracking off");
     // EVERY ROW SAYS IT TOO. A dormant plane holds no set, so "not
     // watched" would be a claim about a set that does not exist — the
     // plausible-empty-set failure this rule is named after.
     for (const id of ["401000001", "401000002", "401000003"]) {
       await expect(toggle(page, id)).toHaveAttribute("data-state", "dormant");
       await expect(toggle(page, id).getByTestId("watch-row-dormant"))
-        .toHaveText("live plane not configured");
+        .toHaveText("live tracking off");
       await expect(toggle(page, id)).not.toContainText("not watched");
     }
   });
@@ -890,7 +877,7 @@ test("a payload that carries no set is not an empty set",
     await page.goto("/trivela");
     await arm(page);
     await expect(page.getByTestId("watch-panel-chip"))
-      .toHaveText("set not on the payload");
+      .toHaveText("count not sent");
     for (const id of ["401000001", "401000002"]) {
       await expect(toggle(page, id)).toHaveAttribute("data-state", "unread");
       await expect(toggle(page, id)).not.toContainText("not watched");
@@ -901,7 +888,7 @@ test("a payload that carries no set is not an empty set",
     // say" are different facts and only one of them is a claim.
     const counts = page.getByTestId("watch-state");
     await expect(counts).toContainText("removals refused");
-    await expect(counts.getByText("not on the payload").first()).toBeVisible();
+    await expect(counts.getByText("not sent").first()).toBeVisible();
     await expect(counts).not.toContainText(/\b0\b/);
   });
 
@@ -919,7 +906,7 @@ test("a failed read drops the set rather than leaving a stale one beside live ro
     for (const id of ["401000001", "401000002"]) {
       await expect(toggle(page, id)).toHaveAttribute("data-state", "unread");
       await expect(toggle(page, id).getByTestId("watch-row-unread"))
-        .toHaveText("declared set unread");
+        .toHaveText("not read");
     }
   });
 
@@ -962,9 +949,9 @@ test("a watchlist payload with NO source split says so, rather than "
     await arm(page);
     const absent = page.getByTestId("watch-sources-absent");
     await expect(absent).toBeVisible();
-    await expect(absent).toContainText("not on the payload");
+    await expect(absent).toContainText("not sent");
     // and the counts that DID arrive are still counts
-    await expect(page.getByTestId("watch-state")).toContainText("declared ever");
+    await expect(page.getByTestId("watch-state")).toContainText("ever watched");
   });
 
 // ─────────────────── typing a token is ONE login, not forty ──────────
@@ -1036,7 +1023,7 @@ test("a 2xx that carries no declaration is drawn as a failure, not a crash",
     await arm(page);
     await toggle(page, "401000002").getByRole("button").click();
     await expect(toggle(page, "401000002").getByTestId("watch-error"))
-      .toContainText("carried no declaration record: the answer was not JSON");
+      .toContainText("unclear answer: the answer was not JSON");
     await expect(page.getByTestId("picker-row")).toHaveCount(3);
     expect(errors).toEqual([]);
   });

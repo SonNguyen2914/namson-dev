@@ -1170,7 +1170,7 @@ test("an emitter that BROKE says so in its own words — a failed read is "
   await open(page, { ...ENVELOPE, matches: [broke] });
   const line = liveCard(page, 701).getByTestId("live-state-absent");
   await expect(line).toContainText("failed to assemble");
-  await expect(line).not.toContainText("carries no possession");
+  await expect(line).not.toContainText("no state sent");
   await expect(liveCard(page, 701).getByTestId("live-state"))
     .toHaveAttribute("data-state", "unavailable");
 });
@@ -1423,7 +1423,7 @@ test("with nothing held the hazard line says THAT, rather than that a "
       matches: [liveMatch({ fixture_id: 304, positions: [] })] });
     const absent = liveCard(page, 304).getByTestId("live-hazard-absent");
     await expect(absent).toHaveAttribute("data-code", "nothing-held");
-    await expect(absent).toContainText("nothing is held on this match");
+    await expect(absent).toContainText("no position on this match");
   });
 
 // ============================================== the section's own rules
@@ -1432,7 +1432,7 @@ test("the section says nothing in it is ranked, and prints no rank on "
   + "any card", async ({ page }) => {
   await open(page, STRIP);
   await expect(page.getByTestId("live-not-ranked"))
-    .toContainText("nothing here is ranked");
+    .toContainText("not ranked");
   // The ranked board prints 01/02/03 down each column; a live card
   // printing one would be a number a reader is entitled to read as an
   // order, in a section that has just said there is none.
@@ -1551,7 +1551,7 @@ for (const [status, words] of [[502, "could not be read (HTTP 502)"],
       await armToken(page);
       const said = page.getByTestId("live-section-unread");
       await expect(said).toContainText(words);
-      await expect(said).toContainText("Nothing here says whether a match is under way");
+      await expect(said).toContainText("A match may be under way");
     });
 }
 
@@ -1812,10 +1812,10 @@ test("a payload with no exit lines says so rather than drawing nothing",
     // neither of them a blank under a heading that promises lines.
     await expect(liveCard(page, 308)
       .getByTestId("live-exit-lines-absent"))
-      .toHaveText("this read carries no exit lines");
+      .toHaveText("no exit lines sent");
     await expect(liveCard(page, 309)
       .getByTestId("live-exit-lines-absent"))
-      .toContainText("nothing is held on this match");
+      .toContainText("no position on this match");
   });
 
 // ======================================================= spoken changes

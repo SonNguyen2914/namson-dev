@@ -383,8 +383,8 @@ test("a read that never answers is abandoned and DRAWN — a section that "
     // surface is quoted from the layer that produced it; nothing
     // produced this one, and the words say so rather than putting a
     // backend's voice on a request that never came back.
-    await expect(gate).toContainText("gave up on the request");
-    await expect(gate).toContainText("NOTHING UPSTREAM REFUSED IT");
+    await expect(gate).toContainText("stopped waiting");
+    await expect(gate).toContainText("NOTHING REFUSED the request");
     // AND IT CLAIMS NOTHING IT COULD NOT MEASURE.
     const text = (await section(page).innerText()).toLowerCase();
     for (const lie of ["no live matches", "nothing is live",
@@ -412,7 +412,7 @@ test("a hung poll AFTER a good one marks the figures as the earlier "
     await expect(stale).toHaveAttribute("data-since", NEW.generated_at);
     await expect(stale).toContainText(NEW.generated_at);
     await expect(page.getByTestId("watched-stale-why"))
-      .toContainText("gave up on the request");
+      .toContainText("stopped waiting");
     // THE FIGURES ARE STILL THERE. Keeping them is the other half of
     // the promise — a failed poll is not a quiet match, and it is not
     // an empty one either.
@@ -442,8 +442,8 @@ test("a good read with no `generated_at`, then a refusal, still says "
     await expect(stale).toBeVisible({ timeout: 40_000 });
     // NO STAMP TO QUOTE, AND THE ABSENCE IS NAMED RATHER THAN FILLED.
     await expect(stale).toHaveAttribute("data-since", "");
-    await expect(stale).toContainText("CARRIED NO");
-    await expect(stale).toContainText("cannot say when it was taken");
+    
+    await expect(stale).toContainText("of unknown time");
     // AND THE REFUSAL IS THE BACKEND'S OWN, with its status beside it.
     const why = page.getByTestId("watched-stale-why");
     await expect(why).toContainText("403");
@@ -490,9 +490,9 @@ test("a shape the strip cannot draw stops the STRIP and nothing else",
     // prevent, so a boundary that renders nothing is not an answer.
     const boundary = page.getByTestId("watched-strip-boundary");
     await expect(boundary).toBeVisible();
-    await expect(boundary).toContainText("could not be drawn");
+    await expect(boundary).toContainText("failed to load");
     await expect(boundary)
-      .toContainText("NOTHING HERE IS A CLAIM ABOUT YOUR WATCHLIST");
+      .toContainText("THIS SAYS NOTHING ABOUT YOUR WATCHLIST");
     // THE EVIDENCE, VERBATIM — the raised message and nothing invented
     // around it.
     await expect(page.getByTestId("watched-strip-boundary-said"))

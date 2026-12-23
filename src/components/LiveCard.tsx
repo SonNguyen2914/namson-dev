@@ -575,9 +575,8 @@ function SplitBar({ label, hv, av, unit, hc, ac }: {
         </div>
       ) : (
         <p className="font-mono text-[9px] leading-tight text-ink-faint">
-          not read this tick on {hv == null && av == null ? "either side"
-            : hv == null ? "the home side" : "the away side"} — no share
-          is drawn
+          not read for {hv == null && av == null ? "either side"
+            : hv == null ? "the home side" : "the away side"}
         </p>
       )}
     </div>
@@ -752,7 +751,7 @@ function dismissal(m: WatchedMatch): string | null {
     const rc = p.entry_map?.red_card;
     if (rc?.withdraws || rc?.void) {
       return rc.withdrawal?.because
-        ?? "a dismissal voids every grid-derived number from first sighting";
+        ?? "a red card voids these numbers";
     }
   }
   return null;
@@ -813,8 +812,7 @@ function StatsBlock({ m, hc, ac, registry }: {
         <Refused testid="live-dismissal">{red}</Refused>
       ) : (
         <Quiet testid="live-cards-absent">
-          cards Y/R — not on this read; the tape carries no card count,
-          and none is inferred from what is here
+          cards Y/R — not sent
         </Quiet>
       )}
     </>
@@ -937,7 +935,7 @@ function DynamicsBlock({ m }: { m: WatchedMatch }) {
       {half != null && (
         <p data-testid="live-dynamics-window"
           className="font-mono text-[10.5px] leading-snug text-ink-mid">
-          decaying read · half-life {Math.round(half / 60)}′
+          newer play counts more · half-life {Math.round(half / 60)}′
           {comp?.observed_intervals != null
             ? ` · ${comp.observed_intervals} intervals` : ""}
           {side?.observed_from_kickoff === false
@@ -945,9 +943,7 @@ function DynamicsBlock({ m }: { m: WatchedMatch }) {
         </p>
       )}
       <Refused testid="live-tilt-refused">
-        {forbids ?? "no tilt is drawn: no weighting of these components "
-          + "has been fitted, so a single number made out of them would "
-          + "be a claim rather than a reading"}
+        {forbids ?? "no overall tilt: these four are not combined"}
       </Refused>
     </>
   );
@@ -1069,9 +1065,7 @@ function ModelVMarket({ m, hc, ac, standing }: {
     return (
       <>
         <Quiet testid="live-model-absent">
-          no live model on this read — it carries neither a state
-          probability triple nor a de-vigged book, so neither bar is
-          drawn and no gap is computed from half of them
+          no live model or market prices sent
         </Quiet>
         <p data-testid="live-caveat"
           className="mt-1 font-mono text-[9px] leading-relaxed text-ink-faint">
@@ -1158,13 +1152,10 @@ function HazardLine({ p }: { p: WatchedPosition | undefined }) {
           : p ? "no-map" : "nothing-held"}>
         {refused?.refused
           ?? (all.length > 0
-            ? "the entry map carries branches and not one of them says "
-              + "what it measured or why it could not"
+            ? "the entry map has no measured value"
             : p
-              ? "no entry map was drawn for this position, so nothing "
-                + "was measured at purchase"
-              : "nothing is held on this match, so no entry map was "
-                + "drawn and no hazard was measured at purchase")}
+              ? "no entry map for this position"
+              : "no position on this match")}
       </Quiet>
     );
   }
@@ -1249,14 +1240,14 @@ function ExitLines({ p }: { p: WatchedPosition | undefined }) {
   if (!p) {
     return (
       <Quiet testid="live-exit-lines-absent">
-        nothing is held on this match, so none of your lines is asked
+        no position on this match
       </Quiet>
     );
   }
   if (lines.length === 0) {
     return (
       <Quiet testid="live-exit-lines-absent">
-        this read carries no exit lines
+        no exit lines sent
       </Quiet>
     );
   }
@@ -1342,11 +1333,11 @@ function PositionBlock({ p }: { p: WatchedPosition | undefined }) {
       ? `${pos.size} ${pos.outcome_key}${
         pos.entry_price != null
           ? ` @ ${Math.round(pos.entry_price * 100)}c` : ""}`
-      : "size not on the record"],
+      : "size not recorded"],
     ["worth now", p.value_now_cents != null ? money(p.value_now_cents)
-      : withheld ? `withheld · ${withheld}` : "no mark to price it against"],
+      : withheld ? `withheld · ${withheld}` : "no live price"],
     ["bid", typeof bid === "number" ? `${Math.round(bid)}c`
-      : "no bid on this read"],
+      : "no bid sent"],
   ];
   return (
     <div data-testid="live-position" data-held="true"
@@ -1548,9 +1539,7 @@ export function LiveCard({ m, generatedAt, row, clubCount, registry,
               </>
             ) : (
               <Quiet testid="live-prematch-absent">
-                the ranked board carries no row for this fixture — it
-                lists upcoming matches and this one has kicked off, so
-                the prematch read is not available to copy from
+                no pre-match read: the board lists only upcoming matches
               </Quiet>
             )}
           </div>
@@ -1587,11 +1576,10 @@ export function LiveCard({ m, generatedAt, row, clubCount, registry,
             one. */}
         {positions.length > 1 && (
           <Quiet testid="live-position-more" code="not-the-only-one">
-            {positions.length} positions are open on this match. The
-            figures on this card — hazard, position and exit lines — are
-            the one drawn above{held?.position?.outcome_key
-              ? ` (${held.position.outcome_key})` : ""} and no other.
-            The watched strip on this page draws every one of them.
+            {positions.length} positions are open here; this card shows
+            one{held?.position?.outcome_key
+              ? ` (${held.position.outcome_key})` : ""}. See your watched
+            matches for all.
           </Quiet>
         )}
         {/* 7 — THE OPERATOR'S OWN LINES, under the position they are
@@ -1752,12 +1740,12 @@ function LiveSection({ rows, leagues, columns }: {
     <p data-testid="live-section-unread" role="status"
       className="mb-3 rounded-md border border-warn/40 bg-warn/5 px-3 py-2 text-[13px] leading-snug text-warn">
       {refusal.status === 403
-        ? "The matches under way were not read: the operator token was refused."
+        ? "Live matches not read: the operator token was refused."
         : refusal.status === 503 && refusal.code === OFFLINE_ANSWER.error
-          ? "The matches under way were not read: the server is offline."
-        : `The matches under way could not be read (${refusal.status === null ? "no answer" : `HTTP ${refusal.status}`}).`}
-      {" "}{live.length > 0 ? "The cards below are from an earlier read." : "Nothing here says whether a match is under way."}
-      {refusal.status === 403 ? "" : " This page asks again by itself."}
+          ? "Live matches not read: the server is offline."
+        : `Live matches not read (${refusal.status === null ? "no answer" : `HTTP ${refusal.status}`}).`}
+      {" "}{live.length > 0 ? "The cards below are old." : "A match may be under way."}
+      {refusal.status === 403 ? "" : " Asking again."}
     </p>
   );
   if (!asked) return null;
@@ -1779,7 +1767,7 @@ function LiveSection({ rows, leagues, columns }: {
         <h2 className="text-lg font-medium text-ink-hi">Under way</h2>
         <p data-testid="live-not-ranked"
           className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-faint">
-          nothing here is ranked · page order is kickoff
+          not ranked · by kickoff
         </p>
       </div>
       {unread}
@@ -1793,11 +1781,7 @@ function LiveSection({ rows, leagues, columns }: {
         <p data-testid="live-unplaceable" data-count={unplaceable}
           className="mb-3 rounded-md border border-warn/40 bg-warn/5 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-warn">
           {unplaceable} match{unplaceable === 1 ? " is" : "es are"} under
-          way that this board cannot place in a column — {unplaceable === 1
-            ? "it joined" : "they joined"} no row on this board, so
-          whether {unplaceable === 1 ? "it belongs" : "they belong"} here
-          is unknown rather than answered. The full board at
-          /trivela draws every declared match.
+          way without a column here. See the full board at /trivela.
         </p>
       )}
       {pages > 1 && (
@@ -1898,19 +1882,10 @@ function LiveSectionDidNotDraw({ err }: { err: unknown }) {
       aria-live="polite" aria-label="matches under way — not drawn"
       className="mt-8 rounded-2xl border border-warn/40 bg-warn/5 p-4 sm:p-5">
       <h2 className="text-lg font-medium text-warn">
-        The matches under way could not be drawn
+        Live matches failed to load
       </h2>
       <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-mid">
-        A read came back and the code that draws these cards raised on
-        the way through — a shape this surface does not expect. This
-        frame is saying so rather than closing, because a frame that is
-        not here is read as though nothing were under way, and that is a
-        claim about a set nobody counted.
-      </p>
-      <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-mid">
-        The ranked board below, the review and every other section draw
-        from their own reads and are unaffected. Nothing was written
-        anywhere.
+                A match may be under way. The rest of the page still works.
       </p>
       <p data-testid="live-section-boundary-said"
         className="mt-2 font-mono text-[11px] leading-relaxed text-warn">
