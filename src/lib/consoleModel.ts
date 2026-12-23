@@ -339,6 +339,41 @@ export const KILL_WAIT_WORDS = "The kill is set, but the newest tick has not car
 export const KILL_OFF_WORDS = "A kill is set and trading is switched off, so nothing is placed."
   + " No tick reports KILLED while trading is off.";
 
+/** A STOP THAT IS NOT SAVED YET (backend `pending_stops`, 2026-12-22): the
+ *  pill has turned, but a restart of the app loses it.
+ *  `outlasted`: a longer, saved one holds as well, so a restart loses
+ *  only the shorter. null when none waits, or on a backend that sends no
+ *  such field. */
+export function pendingStop(d: Obj, kind: "kill" | "halt"): { until: string | null; outlasted: boolean } | null {
+  const p = obj(obj(d.pending_stops)?.[kind]);
+  if (!p) return null;
+  const until = str(p.until);
+  const held = kind === "kill" ? str(d.kill_until) : str(obj(d.operator_halt)?.until);
+  return { until, outlasted: until !== null && held !== null && Date.parse(held) > Date.parse(until) };
+}
+export const PENDING_WORDS = "Not saved yet. A restart of the app loses it.";
+export const PENDING_HALT_WORDS = "Until it is saved, all trader orders are withdrawn, protective sells too.";
+/** a shorter stop that is not saved beside a longer one that is */
+export const shorterWords = (kind: "kill" | "halt"): string =>
+  `This shorter ${kind.toUpperCase()} is not saved, but a longer one is saved and holds. Nothing more to do.${
+    kind === "halt" ? ` ${PENDING_HALT_WORDS}` : ""}`;
+/** what to read about a stop that is not saved, or null */
+export function pendingWords(d: Obj, kind: "kill" | "halt"): string | null {
+  const p = pendingStop(d, kind);
+  return !p ? null : p.outlasted ? shorterWords(kind) : kind === "halt" ? `${PENDING_WORDS} ${PENDING_HALT_WORDS}` : PENDING_WORDS;
+}
+
+/** THE LOSS HALT'S TWO LATER FIELDS, read only when the backend sends them
+ *  (2026-12-22): why the re-arm token lifts nothing, and results still out */
+export function rearmTokenWords(d: Obj): string | null {
+  const h = obj(d.halt);
+  if (h?.active !== true) return null;
+  return h.token === "used_before" ? "This re-arm token was used before. Set a value never used before."
+    : h.token === "empty" ? "The re-arm token is empty. Set a value never used before." : null;
+}
+export const WAITS_FOR_RESULTS = "Waiting for results: nothing is placed until they are in.";
+export const waitsForResults = (d: Obj): boolean => !!obj(d.halt)?.pending_settlement;
+
 /** past this the last good status read no longer says what is true now */
 export const STATUS_OLD_MS = 45_000;
 
@@ -428,6 +463,11 @@ export function tickHold(d: Obj, now: number): TickHold | null {
     return Number.isFinite(age) ? null : { code: "no_clock", value: "NOT CONFIRMED", severity: "warning",
       title: "Not known whether it is trading: the newest tick has no readable time",
       detail: "It ended \"traded\", but nothing says when." };
+  }
+  if (code === "halted" && waitsForResults(d)) {
+    return { code, value: "HOLDING", severity: "warning", title: WAITS_FOR_RESULTS,
+      detail: "The drawdown is over its limit only because some results are not in yet. It clears by itself when they are."
+        + TOO_HIGH + ticksToday(d, code) };
   }
   const h = HOLD[code];
   return h ? { code, ...h, detail: h.detail + ticksToday(d, code) }
@@ -521,8 +561,11 @@ export function attention(i: AttentionInput): AttentionItem[] {
         title: `Stopped to be safe: the kill switch could not be read${old}`, detail: KILL_UNREAD_WORDS,
         link: { view: "overview", params: { focus: "safety" } } });
     } else if (d.kill === true) {
-      push({ id: "kill", severity: "critical", subsystem: "safety", title: `Kill switch active${old}`,
-        detail: typeof d.kill_until === "string" ? "TRADING_KILL or an operator kill · ends" : "TRADING_KILL or an operator kill · no end time sent",
+      // the detail is cut to one line on a phone: the title says it too
+      const waits = pendingWords(d, "kill");
+      push({ id: "kill", severity: "critical", subsystem: "safety",
+        title: `Kill switch active${waits && !pendingStop(d, "kill")!.outlasted ? ", not saved yet" : ""}${old}`,
+        detail: (waits ? `${waits} ` : "") + (typeof d.kill_until === "string" ? "TRADING_KILL or an operator kill · ends" : "TRADING_KILL or an operator kill · no end time sent"),
         at: str(d.kill_until), link: { view: "overview", params: { focus: "safety" } } });
     }
     // KILLED, AND STILL ORDERS (2026-12-22): counted at the last account
@@ -539,17 +582,20 @@ export function attention(i: AttentionInput): AttentionItem[] {
     const oh = obj(d.operator_halt);
     const ohUntil = str(oh?.until);
     if (oh && (oh.active === true || (ohUntil !== null && Date.parse(ohUntil) > i.now))) {
+      const waits = pendingWords(d, "halt");
       push({ id: "operator-halt", severity: "critical", subsystem: "safety",
-        title: `Operator halt active${ohUntil ? ` until ${whenShort(ohUntil, i.now)}` : ""}: no new buys${old}`,
-        detail: "Resting buys are cancelled, positions are held, protective sells continue.",
+        title: `Operator halt active${ohUntil ? ` until ${whenShort(ohUntil, i.now)}` : ""}${
+          waits && !pendingStop(d, "halt")!.outlasted ? ", not saved yet" : ""}: no new buys${old}`,
+        detail: waits ? `${waits} Positions are held.`
+          : "Resting buys are cancelled, positions are held, protective sells continue.",
         link: { view: "overview", params: { focus: "safety" } } });
     }
     const halt = obj(d.halt);
     if (halt?.active === true) {
       push({ id: "halt", severity: "critical", subsystem: "safety",
         title: `Trading halted — ${str(halt.reason) ?? "reason not sent"}${old}`,
-        detail: halt.reason === "drawdown_halt" ? `${DRAWDOWN_FIRST} · ${str(halt.rearm) ?? "re-arm not sent"}`
-          : str(halt.rearm) ?? undefined, at: str(halt.since),
+        detail: (rearmTokenWords(d) ? `${rearmTokenWords(d)} ` : "") + (halt.reason === "drawdown_halt" ? `${DRAWDOWN_FIRST} · ${str(halt.rearm) ?? "re-arm not sent"}`
+          : str(halt.rearm) ?? "") || undefined, at: str(halt.since),
         link: { view: "overview", params: { focus: "safety" } } });
     }
     if (d.enabled === false) {

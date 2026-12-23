@@ -38,8 +38,9 @@ import { useState } from "react";
 import { compLabel } from "../lib/tradingConsole";
 import { Info, Panel } from "./console/primitives";
 import { saysBackendOffline } from "../lib/backendOffline";
+import { SEND_MS } from "../lib/consoleSend";
 import { useTradingSecret } from "./OperatorToken";
-import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
+import { secondFactorHeader, secondFactorRefusal, secretNotSent } from "../lib/tradingSecondFactor";
 import { items as line, plain, warn } from "./console/summaries";
 import { type ColType, type SortVal, SortTh, sortRows, useTableSort } from "./console/sorting";
 
@@ -108,6 +109,8 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
   const resSort = useTableSort("careful-results");
 
   async function toggle(comp: string, on: boolean) {
+    const unsent = on ? secretNotSent(secret) : null;
+    if (unsent) { setSaid(unsent); return; }
     setBusy(comp);
     setSaid(null);
     try {
@@ -117,6 +120,7 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
           ...(on ? secondFactorHeader(secret) : {}) },
         body: JSON.stringify({ op: on ? "competition_on" : "competition_off",
           competition: comp }),
+        signal: AbortSignal.timeout(SEND_MS),
       });
       if (r.ok) {
         setLocal((m) => ({ ...m, [comp]: on }));
@@ -132,7 +136,10 @@ export function TradingCareful({ d, token }: { d: Obj; token: string }) {
             : `the switch was refused (HTTP ${r.status})`));
       }
     } catch {
-      setSaid("the switch could not be sent");
+      // no answer is not "not sent": it may have gone through
+      setSaid("no answer came back: the switch may or may not have changed; the next status read (within 15 s) shows which");
+      // and what the button draws is that read, not an earlier press
+      setLocal((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== comp)));
     } finally {
       setBusy(null);
     }

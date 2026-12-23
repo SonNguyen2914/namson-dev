@@ -22,7 +22,7 @@
 // and a failure that renders as "no fixtures" is a worse one.
 import Link from "next/link";
 import { useState } from "react";
-import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
+import { failedRead, feedDown, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
 import { pollReads, usePoll } from "../lib/usePoll";
 
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
@@ -105,6 +105,8 @@ export default function LaligaDashboard() {
   const [stateReadFailed, setStateReadFailed] =
     useState<{ odds: boolean; status: boolean }>({ odds: false, status: false });
 
+  const aged = standings.s === "ok" ? tableAge(standings.d) : null;
+
   // THE SLOW READS, every 5 minutes (2026-12-21, review P4): the week, the
   // table and the model's status change by the matchday, and were asked
   // every 60s beside the live three. Still a poll rather than a read per
@@ -175,6 +177,7 @@ export default function LaligaDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
+  const slate = slateHeading(today, [books, odds], allToday, "ESPN live feed");
   const dark = model?.model_state === "dark" || model?.model_dark
     || status?.model_dark;
   // the odds read's own word; the status read stands in for "dark" only
@@ -272,12 +275,12 @@ export default function LaligaDashboard() {
 
       <Reveal>
         <section>
-          <Eyebrow className="mb-2" tone="accent">fixtures · live data</Eyebrow>
+          <Eyebrow className="mb-2" tone="accent">fixtures{slate.live}</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">
-            {allToday ? "Today's slate" : "Next matchday"}{" "}
-            <span className="text-sm font-normal text-ink-low">
-              · ESPN live feed, 60s poll
-            </span>
+            {slate.title}
+            {slate.note && (
+              <span className="text-sm font-normal text-ink-low"> {slate.note}</span>
+            )}
           </h2>
           {odds.s === "error" && (
             <Empty>
@@ -288,7 +291,7 @@ export default function LaligaDashboard() {
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>{feedDown(today, "la liga fixture", "60s")}</Empty>
+            <Empty>{feedDown(today, "la liga fixture")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no la liga fixtures scheduled</Empty>
           ) : (
@@ -329,7 +332,7 @@ export default function LaligaDashboard() {
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
+            <Empty>{feedDown(books, "kalshi book")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>no open la liga books right now</Empty>
           ) : (
@@ -345,7 +348,7 @@ export default function LaligaDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>{feedDown(week, "la liga schedule", "5 min")}</Empty>
+            <Empty>{feedDown(week, "la liga schedule")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -376,10 +379,13 @@ export default function LaligaDashboard() {
         <section>
           <Eyebrow className="mb-2" tone="accent">the table</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">Standings</h2>
+          {aged && (
+            <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>
+          )}
           {standings.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : standings.s === "error" ? (
-            <Empty>{feedDown(standings, "la liga standings", "5 min")}</Empty>
+            <Empty>{feedDown(standings, "la liga standings")}</Empty>
           ) : standings.d.preseason || standings.d.tables.length === 0 ? (
             <Empty>
               {standings.d.preseason

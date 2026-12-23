@@ -1,3 +1,4 @@
+import { OFFLINE_ANSWER } from "../src/lib/backendOffline";
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -907,6 +908,15 @@ test.describe("suggestion card (recorded payloads)", () => {
       await expect(page.getByText(/fee floor/)).toHaveCount(0);
     });
 
+  test("a stopped backend is named on the card, not numbered", async ({ page }) => {
+    await serveMatch(page);
+    await serveCard(page, OFFLINE_ANSWER, 503);
+    await page.goto(`/trivela/mls/${EVENT}`);
+    const card = page.locator("#card");
+    await expect(card).toContainText("card unavailable — the server is offline right now");
+    await expect(card).not.toContainText(/http 503/i);
+  });
+
   test("a failed FIRST read is retried — the card does not stay "
     + "unavailable for the life of the tab", async ({ page }) => {
       // 2026-10-25: the card polled only while `live_now` was on the
@@ -967,6 +977,16 @@ test.describe("suggestion card (recorded payloads)", () => {
       expect(await live.evaluate(
         (el) => el.parentElement?.firstElementChild === el)).toBe(true);
     });
+
+  test("live_now never reads 100.0% while the match runs", async ({ page }) => {
+    await serveMatch(page);
+    await serveCard(page, withLiveNow({ ...LIVE_NOW, minute: "88'",
+      score: "4-0", p_win: { home: 0.99985, draw: 0.0001, away: 0.00005 } }));
+    await page.goto(`/trivela/mls/${EVENT}`);
+    const live = page.getByTestId("live-now");
+    await expect(live).toContainText(">99.9%");
+    await expect(live).not.toContainText("100.0%");
+  });
 
   test("a live_now refusal renders the collector's words verbatim, with "
     + "no numbers behind it", async ({ page }) => {

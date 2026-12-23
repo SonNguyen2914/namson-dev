@@ -5,32 +5,47 @@
 // The backend journals an operator kill until a bounded time (POST
 // /api/admin/trading/kill); this lifts it early through
 // /api/ops/trading-kill-lift, which answers `{lifted, kill_until}`.
-// `kill_until` non-null means a kill is still in force after the lift —
-// TRADING_KILL on the Railway service (or its five-minute echo across
-// containers), which nothing on this page can lift.
+// `kill_until` non-null means a kill is still in force after the lift: with
+// `env_kill` true it is TRADING_KILL on the Railway service (or its
+// five-minute echo across containers), which nothing on this page can lift;
+// otherwise an operator kill pressed after the lift, which another lift ends.
 //
 // CONFIRMATION IS INLINE (Confirm / Cancel), never window.confirm. The
 // answer is said in plain words; `onDone` asks the page to read the
 // status again at once.
+import { useEffect, useState } from "react";
 import { saysBackendOffline } from "../lib/backendOffline";
+import { SEND_MS } from "../lib/consoleSend";
 import { when } from "../lib/consoleTime";
 import type { LiftMemory } from "./console/Emergency";
 import { Info } from "./console/primitives";
 import { useTradingSecret } from "./OperatorToken";
-import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
+import { secondFactorHeader, secondFactorRefusal, secretNotSent } from "../lib/tradingSecondFactor";
 
 type Obj = Record<string, unknown>;
-export interface Outcome { ok: boolean; text: string }
+export interface Outcome {
+  ok: boolean; text: string;
+  /** it lifted a kill, or may have: an older KILL answer is not to be trusted */
+  mayHaveLifted?: boolean;
+}
 
 const isObj = (v: unknown): v is Obj =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-const STILL = "TRADING_KILL on Railway (or its echo, up to 5 minutes after "
-  + "it is unset) cannot be lifted here — only unsetting it on the backend "
-  + "service does.";
+const STILL = "Only unsetting it there ends it, within 5 minutes.";
 
-/** What the backend's answer says, in plain words. Exported for tests. */
-export function describeLift(status: number, body: unknown): Outcome {
+/** A LIFT NOBODY CONFIRMED (2026-12-22): 503 `not_confirmed`, any other
+ *  server error, no answer, or one that cannot be read. It may have been
+ *  kept, so it neither failed nor worked. Both lifts. */
+export const LIFT_UNSURE = "Lift not confirmed. The trader may be running again. To keep it stopped, press KILL. "
+  + "To lift it, look at the first pill: if it still shows the stop, press Lift again.";
+export const liftUnsure = (status: number, body: unknown): boolean =>
+  !saysBackendOffline(status, body) && (status >= 500 || (status >= 200 && status < 300 && typeof (isObj(body) ? body.lifted : null) !== "boolean"));
+
+/** What the backend's answer says, in plain words. Exported for tests.
+ *  `recorded`: this backend saves a lift even with nothing to lift
+ *  here (an older one writes nothing then, and that must not be claimed). */
+export function describeLift(status: number, body: unknown, recorded = false): Outcome {
   const b = isObj(body) ? body : {};
   const until = typeof b.kill_until === "string" && b.kill_until !== ""
     ? b.kill_until : null;
@@ -38,36 +53,58 @@ export function describeLift(status: number, body: unknown): Outcome {
     if (b.env_kill === true && !until) {
       // the backend says TRADING_KILL is set (its `env_kill`), with no end
       return { ok: false, text: `${b.lifted ? "Operator kill lifted, but"
-        : "Nothing lifted:"} TRADING_KILL is set on the backend. ${STILL}` };
+        : "Nothing lifted:"} TRADING_KILL is set on Railway. ${STILL}`, mayHaveLifted: b.lifted };
+    }
+    if (until && b.env_kill !== true) {
+      return { ok: false, text: `${b.lifted ? "Lifted, but a" : "A"} newer operator kill is still in force until ${when(until)}. Lift again to end it.`, mayHaveLifted: b.lifted };
     }
     if (until) {
       return { ok: false, text: `${b.lifted ? "Operator kill lifted, but a"
-        : "Nothing lifted: a"} kill is still in force until ${when(until)}. `
-        + STILL };
+        : "Nothing lifted: a"} kill is still in force until ${when(until)}: TRADING_KILL on Railway. `
+        + STILL, mayHaveLifted: b.lifted };
     }
     return b.lifted
-      ? { ok: true, text: "Operator kill lifted — no kill is in force now. "
-          + "Trading re-enables only where nothing else holds it (a loss "
-          + "halt, TRADING_ENABLED, paper-only); its next tick may place." }
+      ? { ok: true, text: "Operator kill lifted: no kill is in force now. "
+          + "The trader may place on its next tick, but only where nothing else holds it "
+          + "(a loss halt, trading off, paper-only)." }
+      : recorded ? { ok: true, text: "No operator kill was in force here. The lift was saved, "
+          + "and ends any earlier kill another copy of the app still holds." }
       : { ok: true, text: "Nothing to lift — no operator kill was in force." };
   }
+  if (liftUnsure(status, body)) return { ok: false, text: LIFT_UNSURE, mayHaveLifted: true };
   const code = typeof b.error === "string" ? b.error : null;
   const detail = typeof b.detail === "string" ? b.detail : null;
   let why: string;
   if (saysBackendOffline(status, body)) why = "not sent — the trading app is offline, so nothing was changed";
-  else if (status === 403) why = "token rejected";
+  else if (status === 403) why = "token rejected. Nothing was changed";
   else if (status === 404 || b.available === false) {
     why = "lifting the kill is not available on this backend yet";
-  } else if (status === 504) {
-    why = "no answer in time — the status above is read again to show "
-      + "whether it went through";
   } else {
     why = `HTTP ${status}${code ? ` · ${code}` : ""}${detail ? ` — ${detail}` : ""}`;
   }
   return { ok: false, text: `Lift failed: ${why}.` };
 }
 
-const BTN = "whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40";
+const BTN = "min-h-11 min-w-11 touch-manipulation whitespace-nowrap rounded-md border px-2.5 py-1 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 aria-disabled:opacity-40";
+
+/** ONE HURRIED DOUBLE TAP MUST NOT LIFT A STOP (2026-12-22): on a phone
+ *  the confirming button may be drawn where "Lift" was, so it takes no press for
+ *  its first half second. Both lifts. */
+const SETTLE_MS = 500;
+export function ConfirmLift({ of, testid, busy, onConfirm }: { /** the stop it ends, on the button itself */ of: "KILL" | "HALT"; testid: string; busy: boolean; onConfirm: () => void }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setReady(true), SETTLE_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <button type="button" data-testid={testid} disabled={!busy && !ready} aria-disabled={busy || undefined}
+      onClick={() => { if (!busy) onConfirm(); }}
+      className={`${BTN} border-warn/60 bg-warn/10 font-medium text-warn hover:bg-warn/20`}>
+      {busy ? "Sending…" : `Confirm: lift ${of}`}
+    </button>
+  );
+}
 
 export function TradingKillLift({ token, onDone, active = false, memory, idp = "" }: {
   token: string; onDone: (o: Outcome) => void;
@@ -82,15 +119,18 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
   // shared with the other copy on the page: one question, one send, one answer
   const { asking, setAsking, busy, begin, end, outcome, setOutcome } = memory;
   // ending a kill RAISES risk: the second factor rides along (2026-12-20)
-  const [secret] = useTradingSecret();
+  const [secret, setSecret] = useTradingSecret();
 
   const lift = async () => {
+    const unsent = secretNotSent(secret);
+    if (unsent) { setAsking(false); setOutcome({ ok: false, text: unsent }); return; }
     if (!begin()) return;
     let o: Outcome;
     try {
       const r = await fetch("/api/ops/trading-kill-lift", {
         method: "POST", cache: "no-store",
         headers: { "x-admin-token": token, ...secondFactorHeader(secret) },
+        signal: AbortSignal.timeout(SEND_MS),
       });
       let body: unknown = null;
       try { body = await r.json(); } catch {
@@ -98,15 +138,16 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
            e2e/missing-is-not-zero.spec.ts with its closes_when. */
       }
       const sf = secondFactorRefusal(r.status, body, secret.trim() !== "");
-      o = sf ? { ok: false, text: sf } : describeLift(r.status, body);
+      o = sf ? { ok: false, text: sf } : describeLift(r.status, body, memory.recorded);
     } catch {
       /* SWALLOWED(killlift:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
-      o = { ok: false, text: "Lift failed: no answer came back — the status "
-        + "above is read again to show whether it went through." };
+      o = { ok: false, text: LIFT_UNSURE, mayHaveLifted: true };
     }
     end();
     setAsking(false);
+    // used once: the next lift asks for it again
+    if (o.ok) setSecret("");
     setOutcome(o);
     onDone(o);
   };
@@ -134,11 +175,7 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
               Lift the operator kill? If TRADING_KILL is not set and no halt
               holds, the trader may place on its next tick.
             </span>
-            <button type="button" data-testid={`${idp}kill-lift-confirm`} disabled={busy}
-              onClick={() => void lift()}
-              className={`${BTN} border-warn/60 bg-warn/10 font-medium text-warn hover:bg-warn/20`}>
-              {busy ? "Sending…" : "Confirm lift"}
-            </button>
+            <ConfirmLift of="KILL" testid={`${idp}kill-lift-confirm`} busy={busy} onConfirm={() => void lift()} />
             <button type="button" data-testid={`${idp}kill-lift-cancel`} disabled={busy}
               onClick={() => setAsking(false)}
               className={`${BTN} border-tc-line-strong text-ink-mid hover:bg-tc-hover`}>
@@ -149,7 +186,6 @@ export function TradingKillLift({ token, onDone, active = false, memory, idp = "
       </div>
       {outcome && (
         <p data-testid={`${idp}kill-lift-result`} data-ok={outcome.ok ? "true" : "false"}
-          role={outcome.ok ? "status" : "alert"}
           className={`mt-2 rounded-md border px-3 py-2 text-[12.5px] leading-snug ${
             outcome.ok ? "border-tc-line-strong text-ink-hi" : "border-warn/40 text-warn"}`}>
           {outcome.text}

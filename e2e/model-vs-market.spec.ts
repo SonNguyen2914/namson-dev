@@ -17,6 +17,8 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 //      green when +, red when −, neutral at 0.0 or "—";
 //   4. a missed tape minute dims the model and names the minute it is
 //      held from; a late feed is HELD, with a hatched no-data stretch;
+//      a half-time reading (`model_at`) is not live, says when it was
+//      read, and is never called a missed refresh;
 //   5. before kickoff — steps, the T−10 padlock, the fee-floor band and
 //      the per-row floor;
 //   6. absent, refused, failed and malformed series are NAMED states,
@@ -266,6 +268,52 @@ for (const width of [375, 1280]) {
       await expect(page.getByTestId("mvm-held-home")).toHaveText("model held 26′");
       await expect(page.getByTestId("mvm-dot-model-home")).toHaveAttribute("stroke", "var(--warn)");
       await expectGapsAgree(page);
+    });
+
+    // a competition without a model draws an engine, and says "engine"
+    for (const [word, label] of [["model", null], ["engine", "NO MODEL"]] as const)
+    test(`half-time: the last ${word} reading is not live and says when it was read`, async ({ page }) => {
+      const errors = watchErrors(page);
+      const series = { ...liveSeries({ last: 46, tapeAgeS: 12 }), model_label: label };
+      // 45′: the newest row is the break's, the model an earlier row's;
+      // 46′: never taped, holding that same reading
+      const readAt = new Date(new Date(series.minutes[45].at).getTime() - 9 * 60_000);
+      const held = series.minutes[45].model;
+      Object.assign(series.minutes[45], { model_at: readAt.toISOString() });
+      Object.assign(series.minutes[46], { model: held, model_from: 45, tape: false,
+        model_at: readAt.toISOString() });
+      const said = readAt.toLocaleTimeString("en-US",
+        { timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit" });
+      await serve(page, { state: "in", minute: "45'+2'", series });
+      await page.goto(`/trivela/mls/${EVENT}`);
+      const root = page.getByTestId("mvm-root");
+      for (const m of ["46", "45"]) {
+        await expect(root).toHaveAttribute("data-cursor", m);
+        for (const o of ["home", "draw", "away"]) {
+          await expect(page.getByTestId(`mvm-read-at-${o}`)).toHaveText(`${word} read at ${said}`);
+          await expect(page.getByTestId(`mvm-held-${o}`)).toHaveCount(0);
+          await expect(page.getByTestId(`mvm-dot-model-${o}`)).toHaveAttribute("stroke", "var(--warn)");
+        }
+        // at 45′ the Kalshi price is that instant's too, dimmed with the
+        // reading; at 46′ it is the minute's own
+        await expect(page.getByTestId("mvm-note")).toContainText(m === "45"
+          ? `Not live: the ${word} and Kalshi are both from ${said}.`
+          : `Not live: the ${word} was read at ${said}.`);
+        await expect(page.getByTestId("mvm-mkt-home")).toHaveText(
+          series.minutes[Number(m)].market.home.toFixed(1));
+        const ink = (id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el).color);
+        const [mkt, read] = [await ink("mvm-mkt-home"), await ink("mvm-model-home")];
+        if (m === "45") expect(mkt).toBe(read); else expect(mkt).not.toBe(read);
+        await expect(page.getByTestId("mvm-note")).not.toContainText("Missed tape refresh");
+        await expectGapsAgree(page);
+        await page.getByTestId("mvm-prev").click();
+      }
+      // 44′ is an ordinary reading again
+      await expect(page.getByTestId("mvm-note")).not.toContainText("Not live");
+      await expect(root).toHaveAttribute("data-cursor", "44");
+      await expect(page.getByTestId("mvm-read-at-home")).toHaveCount(0);
+      await noHorizontalScroll(page);
+      expect(errors).toEqual([]);
     });
 
     test("held: a late feed is held, hatched and not current", async ({ page }) => {

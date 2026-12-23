@@ -45,6 +45,9 @@ const STATES: [string, Obj, string][] = [
   ["kill set, Kalshi not read", { ...KILL, last_tick: tick(-0.1, "reconcile_failed") }, "KILL SET, WAITING"],
   ["kill set, trading off", { ...KILL, enabled: false, last_tick: tick(-0.1, "cancel_only") }, "KILL SET, TRADING OFF"],
   ["killed", { ...KILL, last_tick: tick(-0.1, "killed"), open_agent_orders: 0 }, "KILLED"],
+  ["kill not saved", { ...KILL, pending_stops: { kill: { until: at(300), at: at(0) }, halt: null } }, "KILL SET, NOT SAVED"],
+  ["killed, not saved", { ...KILL, pending_stops: { kill: { until: at(300), at: at(0) }, halt: null }, last_tick: tick(-0.1, "killed") }, "KILLED, NOT SAVED"],
+  ["halt not saved", { ...OPHALT, pending_stops: { kill: null, halt: { until: at(300), at: at(0) } } }, "HALTED, NOT SAVED"],
   ["killed and halted", { ...KILL, ...LOSS, ...OPHALT, last_tick: tick(-0.1, "killed") }, "KILLED"],
   ["halted by the operator", OPHALT, "HALTED"],
   ["halted by a loss", LOSS, "HALTED"],
@@ -229,12 +232,13 @@ test.describe("KILL set is said only while it is so", () => {
   test("its end, a later status, and a status that never showed it", () => {
     expect(answerNow(said, st(), 900, now)?.text, "an earlier read says nothing about it").toContain("KILL set — until");
     expect(answerNow(said, st(KILL), 2_000, now)?.text).toContain("KILL set — until");
-    expect(answerNow({ ...said, seen: true }, st(), 2_000, now), "over: lifted elsewhere").toBeNull();
+    expect(answerNow({ ...said, seen: true }, st(), 2_000, now), "over before its end").toEqual({ ok: false,
+      text: "KILL HAS ENDED EARLY: the newest status no longer shows it. If you did not lift it, press KILL again." });
     expect(answerNow(said, st(KILL), 2_000, Date.parse(until)), "its end has passed").toBeNull();
     const never = answerNow(said, st(), 2_000, now)!;
     expect(never).toMatchObject({ ok: false });
     expect(never.text).toContain("KILL NOT CONFIRMED");
-    expect(never.text).toContain("does not turn to KILL SET or KILLED, press again");
+    expect(never.text).toContain("Press KILL again, or set TRADING_KILL = true on Railway.");
     const { kill: _k, ...silent } = st();
     void _k;
     expect(answerNow(said, silent, 2_000, now)?.text, "a status that does not say").toContain("KILL set");
@@ -243,7 +247,7 @@ test.describe("KILL set is said only while it is so", () => {
     expect(answerNow(failed, st(), 2_000, now)).toBe(failed);
   });
 
-  test("on the page: gone when a later status says the kill is over", async ({ page }) => {
+  test("on the page: a kill that is over before its end is said, not only gone", async ({ page }) => {
     await page.clock.install();
     let killed = false;
     await open(page, () => ({ body: st(killed ? { ...KILL, last_tick: tick(0, "killed") } : {}) }), { fakeClock: true });
@@ -258,7 +262,8 @@ test.describe("KILL set is said only while it is so", () => {
     killed = false;
     await page.clock.runFor(16_000);
     await expect(page.getByTestId("rail-trading")).toHaveText("TradingLIVE");
-    await expect(page.getByTestId("menu-emergency-result")).toHaveCount(0);
+    await expect(page.getByTestId("menu-emergency-result")).toContainText("KILL HAS ENDED EARLY");
+    await expect(page.getByTestId("rail-stop-alert")).toContainText("KILL HAS ENDED EARLY");
   });
 });
 

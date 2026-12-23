@@ -98,7 +98,7 @@ test.describe("Lift kill", () => {
 
   test("a kill still in force is named, with TRADING_KILL", async ({ page }) => {
     await page.route(LIFT, (r) => r.fulfill(json(200,
-      { lifted: false, kill_until: "2026-10-10T15:00:00+00:00" })));
+      { lifted: false, kill_until: "2026-10-10T15:00:00+00:00", env_kill: true })));
     await openConsole(page, { ...STATUS_RECORDED, kill: true }, BOOK_RECORDED);
     const box = page.getByTestId("kill-lift");
     await box.getByRole("button", { name: "Lift operator kill" }).click();

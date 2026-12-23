@@ -163,7 +163,7 @@ export default function WC26Archive() {
       </TopBar>
 
       {fxOn && <WC26FX />}
-      <div className={`mode-stage ${swapClass}`}>
+      <main className={`mode-stage ${swapClass}`}>
       {/* ===================== SHOWCASE ZONE ===================== */}
       <div className="hero-ambient">
         <div className="mx-auto max-w-5xl px-5 pt-20 sm:pt-24">
@@ -223,7 +223,7 @@ export default function WC26Archive() {
           Archived {manifest.frozen_on}; nothing on this page refreshes.
         </footer>
       </div>
-      </div>
+      </main>
     </div>
   );
 }

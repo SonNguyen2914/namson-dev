@@ -35,6 +35,22 @@ export function clockTime(at: unknown): string {
   return `${new Date(t).toLocaleTimeString([], { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit" })} PT`;
 }
 
+/** THIS PAGE'S CLOCK. A device clock that is set BACK while the page is open
+ *  would make an old status look new again, and a newer one look older than
+ *  an answer. So a step back of over two seconds, against the browser's own
+ *  running time, is ignored; a step forward only makes things look older. The
+ *  running time alone will not do: on a phone it stands still in sleep. */
+export function steadyClock(date: () => number, run: () => number): () => number {
+  let d0 = date(), r0 = run(), t = d0;
+  return () => {
+    const d = date(), r = run();
+    t += d - d0 < r - r0 - 2_000 ? r - r0 : d - d0;
+    d0 = d; r0 = r;
+    return t;
+  };
+}
+export const steadyNow = steadyClock(() => Date.now(), () => performance.now());
+
 /** THE BACKEND'S CLOCK, NOW: the payload's own `generated_at` plus the time
  *  since it landed here. The ages of what a payload carries are measured on
  *  it, so a device whose clock is minutes off does not draw a live trader as

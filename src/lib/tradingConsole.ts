@@ -670,7 +670,7 @@ export const REGISTRY_WORDS: Record<string, string> = {
   daily_anchor_missing: "No P&L anchor for today, so the day's loss cannot be measured.",
   daily_loss_halt: "The trader's own loss today reached the daily loss limit.",
   drawdown_halt: "The trader's own loss since its start reached the drawdown limit.",
-  drawdown_halted: "A drawdown halt holds until TRADING_REARM_TOKEN changes.",
+  drawdown_halted: "A drawdown halt holds until TRADING_REARM_TOKEN is set to a value never used before.",
   starting_balance_unrecorded: "No starting point is recorded, so drawdown cannot be measured.",
   agent_pnl_unreadable: "The trader's own P&L could not be computed, so neither halt can be measured.",
   limit_misconfigured: "A money limit could not be read, so nothing is approved.",

@@ -378,13 +378,15 @@ export function VarHealth() {
   const hits = num(cache?.hits), misses = num(cache?.misses);
   const asked = (hits ?? 0) + (misses ?? 0);
   const errN = num(errors?.total);
+  const usd = num(budget?.usd), usdCap = num(budget?.usdCap);
+  const problem = str(budget?.problem);
   const spent = calls !== null && cap !== null && cap > 0 && calls >= cap;
   return (
     <Panel testid="ops-var" title="VAR health" cid="var-health"
       summary={r.s === "loading" ? [plain("reading")] : r.s === "failed" ? [warn("status read failed")]
         : !on ? [plain("switched off")]
         : line(plain(`budget ${count(calls)} / ${count(cap)}`), plain(`cache ${count(hits)} hit · ${count(misses)} miss`),
-          spent ? warn("budget used up") : null, (errN ?? 0) > 0 ? warn(`${count(errN)} errors today`, "var errors") : plain("no errors"))}
+          problem ? warn("budget setting not readable") : spent ? warn("budget used up") : null, (errN ?? 0) > 0 ? warn(`${count(errN)} errors today`, "var errors") : plain("no errors"))}
       meta={on && str(budget?.day) ? `${str(budget?.day)} (UTC) · this instance` : undefined}
       info="Trivela VAR's own counters, from /api/analyst/status: LLM calls against the daily cap, the 6 h preview cache, and failed reads. In memory on the answering instance, so a cold start reads zero.">
       {r.s === "loading" ? <InfoNote>reading /api/analyst/status…</InfoNote>
@@ -394,7 +396,7 @@ export function VarHealth() {
           <>
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
               <Metric size="md" testid="var-budget" label="budget used" tone={spent ? "text-warn" : "text-ink-hi"}
-                value={`${count(calls)} / ${count(cap)}`} sub="LLM calls today against LLM_DAILY_CALLS" />
+                value={`${count(calls)} / ${count(cap)}`} sub={`LLM calls today against LLM_DAILY_CALLS${usd !== null && usdCap !== null ? ` · $${usd.toFixed(4)} of $${usdCap.toFixed(2)}` : ""}`} />
               <Metric size="md" testid="var-cache-hits" label="cache hits" value={count(hits)}
                 sub={`previews served from the cache${asked ? ` · ${Math.round(((hits ?? 0) / asked) * 100)}% of ${asked.toLocaleString("en-US")} reads` : ""}`} />
               <Metric size="md" testid="var-cache-misses" label="cache misses" value={count(misses)}
@@ -402,6 +404,9 @@ export function VarHealth() {
               <Metric size="md" testid="var-errors" label="errors today" tone={(errN ?? 0) > 0 ? "text-warn" : "text-ink-hi"}
                 value={count(errN)} sub={`load ${count(errors?.load)} · preview ${count(errors?.preview)} · ask ${count(errors?.ask)}`} />
             </div>
+            {problem && (
+              <InfoNote testid="var-budget-problem" tone="warn">◆ {problem}.</InfoNote>
+            )}
             {last && (
               <p data-testid="var-last-error" className="mt-2 text-[12px] text-ink-low">
                 last error <Tech>{text(last.kind)}</Tech> {when(last.at, true)}: {text(last.why)}
