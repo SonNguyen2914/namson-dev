@@ -33,6 +33,7 @@
 //     words with nothing normalized.
 import { useState } from "react";
 import { failedRead, feedDown, readJson as j, slateHeading, type FailedRead } from "../lib/feedRead";
+import { agedBy, heldMs } from "../lib/heldAge";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { TZ, dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { CrestImage } from "./CrestImage";
@@ -171,11 +172,16 @@ export default function FriendliesDashboard() {
       // held it is the notice below, with fixtures held it is the
       // `feed-stale` line, and the next good read clears it either way
       .catch((e) => { if (alive) setDown(failedRead(e)); });
-    get("/api/friendlies/markets").then(j)
+    let marketsHeld = 0;
+    get("/api/friendlies/markets")
+      .then((r) => { marketsHeld = heldMs(r); return j(r); })
       .then((d) => {
         if (!alive) return;
         const m: Record<string, MappedRow> = {};
-        for (const row of d.fixtures ?? []) {
+        for (const row of (d.fixtures ?? []) as MappedRow[]) {
+          for (const f of [row.freshness, row.implied?.freshness]) {
+            if (f) f.age_seconds = agedBy(f.age_seconds, marketsHeld);
+          }
           if (row.fixture_id) m[row.fixture_id] = row;
         }
         setMaps({ s: "ok", d: m });

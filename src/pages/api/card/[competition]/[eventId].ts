@@ -14,9 +14,7 @@
 // unchanged so the client can render the real status.
 import { relayOffline } from "../../../../lib/backendOffline";
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, readJson, relayJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
-
-const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
+import { queryBreach, reachShared, readJson, relayJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
 const COMPETITIONS = new Set(["mls-2026", "epl-2026", "la-liga-2026"]);
 
@@ -71,8 +69,18 @@ export default async function handler(
       || !/^\d{1,12}$/.test(eventId)) {
     return res.status(404).json({ error: "unknown card route" });
   }
+  // the card takes no query
+  const route = `card/${competition}/${eventId}`;
+  const bad = queryBreach(route, (req.url ?? "").split("?")[1] ?? "");
+  if (bad) {
+    return res.status(400).json({
+      error: "invalid_parameter", reason: "invalid_parameter",
+      detail: `${bad}. This refusal is authored here: no backend was contacted.`,
+    });
+  }
   try {
-    const rg = await reach(`${BACKEND}/api/news/fixture/${eventId}`);
+    const rg = await reachShared(
+      `news/fixture/${eventId}`, `/api/news/fixture/${eventId}`);
     // a backend that did not answer in time is named as a timeout (504),
     // never as an unreachable one
     if (!rg.reached && rg.timedOut) {
@@ -130,8 +138,8 @@ export default async function handler(
           + `${resolved.competition}, not ${competition}`,
       });
     }
-    const cg = await reach(
-      `${BACKEND}/api/${competition}/card/${resolved.fixture_id}`);
+    const cg = await reachShared(
+      route, `/api/${competition}/card/${resolved.fixture_id}`);
     // a backend that did not answer in time is named as a timeout (504),
     // never as an unreachable one
     if (!cg.reached && cg.timedOut) {
@@ -183,6 +191,7 @@ export default async function handler(
           });
         }
       } catch { /* not JSON: relayJson below names it */ }
+      cg.held(req, res);
     }
     // CARD_PROXY_OPEN["identity_guard_can_be_skipped_silently"] applies
     // to the block above and is registered rather than closed here.

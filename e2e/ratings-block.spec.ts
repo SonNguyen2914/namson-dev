@@ -295,3 +295,17 @@ test("the block is not on a hub before kickoff", async ({ page }) => {
   await expect(page.getByTestId("ratings-block")).toHaveCount(0);
   expect(asked).toBe(false);
 });
+
+test("a shared reading that is too old on arrival is held, not live",
+  async ({ page }) => {
+    // 178 s when the backend wrote it is live (two missed polls and a minute
+    // are 180); the copy is 4 s old when it reaches the page
+    await page.route("**/api/card/**", (r) => r.fulfill(json({}, 404)));
+    await page.route(`**/api/epl/match/${EVENT}`, (r) => r.fulfill(json(MATCH)));
+    const p = perf();
+    await page.route(`**/api/live-performance/${EVENT}`, (r) => r.fulfill({
+      ...json({ ...p, latest: { ...p.latest as object, age_s: 178 } }),
+      headers: { "x-read-at": `${Date.now() - 4_000};max=5` } }));
+    await page.goto(`/trivela/epl/${EVENT}`);
+    await expect(page.getByTestId("ratings-held")).toBeVisible();
+  });

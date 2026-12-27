@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import ErrorBoundary from "./ErrorBoundary";
 import { CUT_OFF, failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
+import { heldMs } from "../lib/heldAge";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 import { TZ } from "../lib/matchday";
@@ -139,7 +140,7 @@ function wall(iso?: string | null) {
  *  as the clock ticks. `nowMs` is the WALL CLOCK, not the time of the last
  *  successful read: a feed that stops answering must age into "held"
  *  (review finding 3, 2026-10-25 — it used to stay "● live" for as long as
- *  the reads kept failing). `readAtMs` is when this payload arrived, for
+ *  the reads kept failing). `readAtMs` is when the backend sent this payload, for
  *  ageing a payload-relative `age_seconds`. */
 function buildSeries(series: Series, match: MvmMatch, nowMs: number, readAtMs = nowMs) {
   const minutes = (series.minutes ?? []).filter((r) => Number.isFinite(r?.m));
@@ -780,7 +781,7 @@ function Section({ api, eventId, match }: { api: string; eventId: string; match:
     if (signal.aborted) return "stop";
     setSeries(d && typeof d === "object" ? d : null);
     const t = Date.now();
-    setReadAtMs(t);
+    setReadAtMs(t - heldMs(r, t));
     setNowMs(t);
     setErr(null);
     // ONLY A COMPETITION WITH NO LIVE PLANE IS A FINAL NO (2026-12-22). A
