@@ -28,8 +28,12 @@ export function saysBackendOffline(status: number, body: unknown): boolean {
   return b.reason === OFFLINE_ANSWER.reason || b.error === OFFLINE_ANSWER.error;
 }
 
-/** The 503s authored here, so nothing an upstream sends can pass as one. */
-const authored = new WeakSet<Response>();
+/** The 503s authored here, so nothing an upstream sends can pass as one. One
+ *  set per process, not per copy of this module: two routes can share one
+ *  read (lib/edgeHold), and both must know the answer for what it is. */
+const authored: WeakSet<Response> =
+  ((globalThis as { __offlineAnswers?: WeakSet<Response> }).__offlineAnswers
+    ??= new WeakSet());
 export const isOffline = (r: Response): boolean => authored.has(r);
 
 /** Railway's edge answer for a service with nothing running, and only it. */

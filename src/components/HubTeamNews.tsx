@@ -43,6 +43,7 @@
 // side claimed — never folded into "home" or "away".
 import { useState } from "react";
 import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
+import { agedBy, heldMs } from "../lib/heldAge";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 import { TZ } from "../lib/matchday";
@@ -166,6 +167,8 @@ export default function HubTeamNews({ eventId, slug, home, away, post }: {
       setSt({ kind: "dormant", means: d.availability.means ?? null });
       return post ? "stop" : "ok";
     }
+    const f = d.absences?.freshness;
+    if (f) f.age_seconds = agedBy(f.age_seconds, heldMs(r));
     setSt({ kind: "read", d });
     return post ? "stop" : "ok";
   }, 300_000, [eventId, post]);

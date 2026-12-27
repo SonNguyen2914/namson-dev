@@ -64,6 +64,8 @@ const realFetch = globalThis.fetch;
 let asked: { url: string; init?: RequestInit }[] = [];
 let answer: (url: string) => Response = () => Response.json({ ok: 1 });
 test.beforeEach(() => {
+  // the server's two-second copies (lib/edgeHold) are not the next test's
+  delete (globalThis as { __sharedReads?: unknown }).__sharedReads;
   asked = [];
   answer = () => Response.json({ ok: 1 });
   globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -419,7 +421,8 @@ test.describe("slow-changing public reads may be held at the edge", () => {
     "friendlies/fixtures?days=2", "news/fixture/401878768",
   ];
   for (const path of LIVE_READS) {
-    test(`${path} is never held`, async () => {
+    // a full answer may be, for seconds: edge-hold.spec.ts
+    test(`${path} without its own content is not held`, async () => {
       const r = await league(path);
       expect(r.status, JSON.stringify(r.body)).toBe(200);
       expect(r.headers["cache-control"]).toBeUndefined();

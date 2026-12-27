@@ -1625,6 +1625,24 @@ test.describe("the ladder: exposure, tick age, and the position", () => {
       await expect(age).toContainText(/state captured 5[67]s ago/);
     });
 
+  test("a card shared between readers counts its age from when the backend "
+    + "answered, not from when it arrived", async ({ page }) => {
+      await page.clock.install();
+      await serveMatch(page);
+      const readAt = Date.now() - 4_000;
+      await page.clock.pauseAt(readAt + 4_000);
+      await page.route("**/api/card/**", (r) => r.fulfill({
+        status: 200, contentType: "application/json",
+        headers: { "x-read-at": `${readAt};max=5` },
+        body: JSON.stringify(withLadder()) }));
+      await page.goto(`/trivela/mls/${EVENT}`);
+      await expect(page.getByTestId("tick-age")).toContainText("state captured 51s ago");
+      const said = new Date(readAt).toLocaleTimeString("en-US", {
+        timeZone: "America/Los_Angeles", hour: "numeric", minute: "2-digit",
+        second: "2-digit" });
+      await expect(page.getByText(`updated ${said} PT`)).toBeVisible();
+    });
+
   test("a state older than the collector interval says a tick was "
     + "missed", async ({ page }) => {
       await serveMatch(page);

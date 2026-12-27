@@ -55,6 +55,7 @@
 import { useEffect, useRef, useState } from "react";
 import { nextCardRead } from "../lib/cardPoll";
 import { TZ } from "../lib/matchday";
+import { heldMs } from "../lib/heldAge";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 import { OFFLINE_DETAIL, saysBackendOffline } from "../lib/backendOffline";
@@ -2100,7 +2101,8 @@ function TickAge({ tick, fetchedAt }: {
   // MOUNTED PER FETCH (the caller keys this component by `fetchedAt`),
   // so the anchor is set once at mount and the effect only subscribes
   // to the tick — no setState in an effect body, and no stale anchor.
-  const [now, setNow] = useState<number | null>(fetchedAt);
+  const [now, setNow] = useState<number | null>(
+    () => (fetchedAt == null ? null : Date.now()));
   useEffect(() => {
     if (fetchedAt == null) return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -2733,8 +2735,8 @@ function EvidenceLine({ e, resp }: { e?: EvidenceLayer; resp: CardResponse }) {
 // retried, and nothing is read in a hidden tab (lib/usePoll).
 const LIVE_REFRESH_MS = 60_000;
 
-/** when the card was last read, on the site's own clock: "6:42:18 PM PT" */
-const stampNow = () => `${new Date().toLocaleTimeString("en-US", {
+/** when the backend sent the card, on the site's own clock: "6:42:18 PM PT" */
+const stamp = (at: number) => `${new Date(at).toLocaleTimeString("en-US", {
   timeZone: TZ, hour: "numeric", minute: "2-digit", second: "2-digit" })} PT`;
 
 export default function SuggestionCard({ competition, eventId }: {
@@ -2778,6 +2780,7 @@ export default function SuggestionCard({ competition, eventId }: {
       else setErr(status);
     };
     let d: CardResponse;
+    let readAt: number;
     try {
       const r = await fetch(`/api/card/${competition}/${eventId}`, { signal });
       if (!r.ok) {
@@ -2786,6 +2789,7 @@ export default function SuggestionCard({ competition, eventId }: {
         return failedAnswer(r);
       }
       d = await r.json();
+      readAt = Date.now() - heldMs(r);
     } catch {
       if (signal.aborted) return "stop";
       fail(0);
@@ -2794,7 +2798,7 @@ export default function SuggestionCard({ competition, eventId }: {
     if (signal.aborted) return "stop";
     held.current = d;
     setResp(d); setErr(null); setStale(false);
-    setUpdatedAt(stampNow()); setFetchedAt(Date.now());
+    setUpdatedAt(stamp(readAt)); setFetchedAt(readAt);
     // every minute in play; before kickoff on the match's own clock; never
     // again once it is finished (lib/cardPoll)
     const who = d?.card?.layers?.identity as Identity | undefined;

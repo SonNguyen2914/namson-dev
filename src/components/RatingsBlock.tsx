@@ -37,6 +37,7 @@
 // guessed from the hub's event list.
 import { useState } from "react";
 import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
+import { agedBy, heldMs } from "../lib/heldAge";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 
@@ -146,6 +147,7 @@ export default function RatingsBlock({ eventId }: { eventId: string }) {
       setSt({ kind: "off" });
       return "stop";
     }
+    if (d.latest) d.latest.age_s = agedBy(d.latest.age_s, heldMs(r));
     setSt({ kind: "read", d });
     return "ok";
   }, 60000, [eventId]);

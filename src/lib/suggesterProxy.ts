@@ -23,8 +23,11 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 // EVERY `fetch` IN THIS FILE IS A BACKEND READ, and goes through the one
 // that names a stopped backend: lib/backendOffline.
-import { backendFetch as fetch, relayOffline } from "./backendOffline";
+import { backendFetch as fetch, isOffline, relayOffline } from "./backendOffline";
 import { retryAfterSeconds } from "./retryAfter";
+import {
+  READ_AT_HEADER, askOnce, heldControl, holdFor, isShared, readAtValue,
+} from "./edgeHold";
 // The ONE table of competition display names this repo has. Imported so
 // a refusal can NAME the competition it is refusing instead of handing
 // the caller a bare slug; `pickerApi` imports nothing, so this is a
@@ -381,6 +384,73 @@ export function relayRetryAfter(
   if (s !== null) res.setHeader("Retry-After", String(s));
 }
 
+/** What one backend read came to. Everything after it is said per caller, so
+ *  callers that share a read (lib/edgeHold) each get the whole answer. */
+type Got =
+  | { kind: "threw"; err: unknown }
+  | { kind: "redirect"; status: number }
+  | { kind: "cut"; r: Response; err: unknown }
+  /** `body` is undefined when the bytes are not JSON */
+  | { kind: "read"; r: Response; raw: string; body: unknown; at: number };
+
+async function readBackend(url: string, init: RequestInit): Promise<Got> {
+  let r: Response;
+  try {
+    r = await fetch(url, { ...init, redirect: "manual" });
+  } catch (err) {
+    return { kind: "threw", err };
+  }
+  if (isRedirect(r)) {
+    await r.body?.cancel().catch(() => {});
+    return { kind: "redirect", status: r.status };
+  }
+  let raw: string;
+  try {
+    raw = await r.text();
+  } catch (err) {
+    return { kind: "cut", r, err };
+  }
+  const at = Date.now();
+  let body: unknown;
+  try { body = JSON.parse(raw); } catch { /* the caller names it */ }
+  return { kind: "read", r, raw, body, at };
+}
+
+/** The hold a finished read may have on `route`; null for all that is not a
+ *  whole answer. */
+const holdOf = (route: string, g: Got) =>
+  g.kind === "read" && g.r.status === 200
+    ? holdFor(route, g.body, g.r.headers, g.at) : null;
+
+/** A GET of a shared route: one read for everyone asking now. It carries
+ *  nothing of any caller's: no header, no cookie, no credential. */
+const readShared = (route: string, url: string, timeoutMs: number) =>
+  askOnce(url, () => readBackend(url, {
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(timeoutMs),
+  }), (g) => holdOf(route, g) !== null, timeoutMs);
+
+/** The headers of a shared answer: when it was read, always, and the CDN's
+ *  permission to keep it, for an anonymous request at the route's own
+ *  address. */
+function setHeld(
+  req: NextApiRequest, res: NextApiResponse, route: string, g: Got,
+): void {
+  const hold = holdOf(route, g);
+  if (!hold || g.kind !== "read") return;
+  res.setHeader(READ_AT_HEADER, readAtValue(g.at, hold));
+  if (!anonymous(req.headers)
+      || (req.url ?? "").split("?")[0] !== `/api/${route}`) return;
+  const control = heldControl(hold, Date.now() - g.at);
+  if (control) res.setHeader("Cache-Control", control);
+}
+
+/** The CDN refreshes a copy with the old one's ETag. A 304 would keep the
+ *  old copy's X-Read-At too, so a shared route always answers in full. */
+const answerInFull = (req: NextApiRequest) => {
+  delete req.headers["if-none-match"];
+};
+
 export async function proxy(
   req: NextApiRequest,
   res: NextApiResponse,
@@ -390,6 +460,8 @@ export async function proxy(
   /** Set on a 200 ONLY — see EDGE_CACHE_CONTROL. Never on an error, and
    *  cut to NOT_READY_CACHE_CONTROL when the 200 is not an answer yet. */
   cacheControl?: string,
+  /** The route's name when its answers are shared (lib/edgeHold). GET only. */
+  shared?: string,
 ) {
   // WALL 2 — see the block above. Checked BEFORE any socket opens, so a
   // refused path never reaches a backend at all.
@@ -402,17 +474,17 @@ export async function proxy(
         + "contacted.",
     });
   }
-  let r: Response;
-  try {
-    r = await fetch(`${BACKEND}${backendPath}`, {
+  const url = `${BACKEND}${backendPath}`;
+  if (shared) answerInFull(req);
+  const got = shared ? await readShared(shared, url, timeoutMs)
+    : await readBackend(url, {
       method: req.method,
       headers: { "Content-Type": "application/json" },
       body: ["POST", "PUT"].includes(req.method || "") ? JSON.stringify(req.body) : undefined,
       signal: AbortSignal.timeout(timeoutMs),
-      redirect: "manual",
     });
-  } catch (err) {
-    if (isTimeout(err)) {
+  if (got.kind === "threw") {
+    if (isTimeout(got.err)) {
       return res.status(504).json(timeoutAnswer(undefined, timeoutMs));
     }
     // NEVER REACHED. Nothing upstream is known, so there is no status
@@ -420,23 +492,20 @@ export async function proxy(
     return res.status(502).json({
       error: "Backend unreachable",
       reason: "backend_unreachable",
-      detail: String(err),
+      detail: String(got.err),
     });
   }
   // REACHED, and told to go elsewhere: named, never followed.
-  if (isRedirect(r)) {
-    await r.body?.cancel().catch(() => {});
-    return res.status(502).json(redirectAnswer(r.status));
+  if (got.kind === "redirect") {
+    return res.status(502).json(redirectAnswer(got.status));
   }
   // REACHED. From here the upstream status is a FACT and is relayed.
+  const r = got.r;
   relayRetryAfter(res, r);
-  let raw: string;
-  try {
-    raw = await r.text();
-  } catch (err) {
+  if (got.kind === "cut") {
     // the same clock covers the body: a backend that sends headers and
     // then stalls is a timeout, named as one, with its status kept
-    if (isTimeout(err)) {
+    if (isTimeout(got.err)) {
       return res.status(504).json({
         ...timeoutAnswer(`the backend answered ${r.status} and its body`,
                          timeoutMs),
@@ -448,26 +517,25 @@ export async function proxy(
       reason: "backend_body_unreadable",
       upstream_status: r.status,
       detail: `the backend answered ${r.status}, but the answer was cut off `
-        + `(${String(err)})`,
+        + `(${String(got.err)})`,
     });
   }
   if (relayOffline(res, r)) return;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
+  const parsed = got.body;
+  if (parsed === undefined) {
     // AN ANSWER, NOT AN ABSENCE — and not a payload either. The
     // backend's own status is carried as `upstream_status`; the status
     // this response travels under is DERIVED (see
     // statusForUnreadableAnswer) so that a 2xx upstream cannot hand a
     // reader this object typed as the payload it asked for.
     return res.status(statusForUnreadableAnswer(r.status))
-      .json(notJsonAnswer(r, raw));
+      .json(notJsonAnswer(r, got.raw));
   }
   if (cacheControl && r.status === 200) {
     res.setHeader("Cache-Control",
       saysNotReady(parsed) ? NOT_READY_CACHE_CONTROL : cacheControl);
   }
+  if (shared) setHeld(req, res, shared, got);
   res.status(r.status).json(parsed);
 }
 
@@ -495,8 +563,8 @@ export const EDGE_CACHE_CONTROL = held(60, 600);
 /** THE SLOW-CHANGING READS, HELD TOO (2026-12-21): ratings, counts, tables
  *  and fixture lists. Patterns, because the competition key and the league
  *  prefix are open sets. NOTHING LIVE BELONGS HERE: match hubs, minutes,
- *  live-performance, scoreboards, markets, odds and cards are read for what
- *  they say now. */
+ *  live-performance, scoreboards, markets, odds and cards are held by what
+ *  they say, for seconds (lib/edgeHold). */
 export const EDGE_CACHED_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/^field\/(leagues|cups|nations)$/, held(300, 600)],
   [/^site\/stats$/, held(600, 3600)],
@@ -524,6 +592,10 @@ export function saysNotReady(body: unknown): boolean {
  *  stale-while-revalidate: once it is 15 s old it must not be served again. */
 export const NOT_READY_CACHE_CONTROL = "public, s-maxage=15";
 
+/** A request that names nobody. */
+const anonymous = (h: NextApiRequest["headers"]): boolean =>
+  !h.cookie && !h.authorization && !h["x-admin-token"];
+
 /** The Cache-Control a 200 on this request may carry, or undefined.
  *  `proxy()` shortens it for a 200 that `saysNotReady`. */
 export function edgeCacheControl(
@@ -533,10 +605,7 @@ export function edgeCacheControl(
     : EDGE_CACHED_PATTERNS.find(([re]) => re.test(route))?.[1];
   if (!control) return undefined;
   if (new URLSearchParams(query).has("date")) return undefined;
-  if (headers.cookie || headers.authorization || headers["x-admin-token"]) {
-    return undefined;
-  }
-  return control;
+  return anonymous(headers) ? control : undefined;
 }
 
 // --------------------------------------------------------------------
@@ -1181,6 +1250,36 @@ export async function reach(url: string, init?: RequestInit):
   }
 }
 
+/** `reach`, for a hand-written relay of a shared route (the card): one read
+ *  for everyone asking now, handed to each caller as its own Response. `held`
+ *  puts the hold on that caller's answer once the relay is satisfied with
+ *  it. */
+export async function reachShared(route: string, backendPath: string):
+    Promise<Reached & { held: (req: NextApiRequest, res: NextApiResponse) => void }> {
+  const got = await readShared(route, `${BACKEND}${backendPath}`, PROXY_TIMEOUT_MS);
+  const held = (req: NextApiRequest, res: NextApiResponse) => {
+    answerInFull(req);
+    setHeld(req, res, route, got);
+  };
+  if (got.kind === "threw") {
+    return { reached: false, detail: String(got.err), timedOut: isTimeout(got.err), held };
+  }
+  if (got.kind === "redirect") {
+    return { reached: true, upstreamStatus: got.status, held,
+             res: Response.json(redirectAnswer(got.status), { status: 502 }) };
+  }
+  const { r } = got;
+  if (got.kind === "read" && isOffline(r)) {
+    return { reached: true, res: r, upstreamStatus: r.status, held };
+  }
+  const body = got.kind === "read" ? got.raw
+    : new ReadableStream({ start: (c) => c.error(got.err) });
+  const bare = [101, 204, 205, 304].includes(r.status);
+  return { reached: true, upstreamStatus: r.status, held,
+           res: new Response(bare ? null : body,
+                             { status: r.status, headers: r.headers }) };
+}
+
 // --------------------------------------------------------------------
 // THE LEAGUE CATCH-ALLS, IN ONE FUNCTION
 //
@@ -1337,9 +1436,11 @@ export function proxyLeague(
           + "here: no backend was contacted.",
     });
   }
-  return proxy(req, res, `/api/${prefix}/${segs}${qs}`, `/api/${prefix}/`,
-               proxyTimeoutMs(`${prefix}/${segs}`),
-               edgeCacheControl(`${prefix}/${segs}`, qs.slice(1), req.headers));
+  const route = `${prefix}/${segs}`;
+  return proxy(req, res, `/api/${route}${qs}`, `/api/${prefix}/`,
+               proxyTimeoutMs(route),
+               edgeCacheControl(route, qs.slice(1), req.headers),
+               isShared(route) ? route : undefined);
 }
 
 /** A response body, parsed, or a NAMED reason it could not be. `raw` is

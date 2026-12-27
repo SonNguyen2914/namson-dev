@@ -34,6 +34,7 @@ import AnalystPanel from "./analyst/AnalystPanel";
 import { isAnalystLeague } from "../lib/analyst/demos";
 import { countdown, pct, signedPct } from "../lib/suggesterApi";
 import { CUT_OFF, failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
+import { heldMs } from "../lib/heldAge";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 import ModelVsMarket from "./ModelVsMarket";
@@ -464,7 +465,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
   // the status and the backend's own sentence were thrown away and the
   // page could only say "unavailable".
   const [err, setErr] = useState<string | null>(null);
-  const [fetchedAt, setFetchedAt] = useState(0);      // when `book` was pulled
+  const [fetchedAt, setFetchedAt] = useState(0);      // when the backend answered with `book`
 
   // the card's code, asked for beside the match read rather than after it;
   // a failure here is silent, the card's own slot says it (above)
@@ -515,7 +516,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
     setTrader(d.traders_model && typeof d.traders_model === "object"
       ? d.traders_model : null);
     setErr(null);
-    setFetchedAt(Date.now());
+    setFetchedAt(Date.now() - heldMs(r));
     return d.match?.state === "post" ? "stop" : "ok";
   }, 30000, [eventId, cfg.api]);
 
