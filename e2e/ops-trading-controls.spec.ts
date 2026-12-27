@@ -398,6 +398,7 @@ test.describe("the joined page in an emergency", () => {
   test("a secret that cannot be sent: the lift says so, and not that the trader may be running", async ({ page }) => {
     await type(page, () => ({ body: st({ kill: true, kill_until: at(300) }) }));
     const sent = await capture(page, "trading-kill-lift", () => ({}));
+    await expect(page.getByTestId("ops-console")).toBeVisible();   // it draws the field anew
     await page.locator("#trading-secret").fill("\u201cmade-up\u201d");
     await page.getByTestId("kill-lift").getByRole("button", { name: "Lift operator kill" }).click();
     await page.getByTestId("kill-lift-confirm").click();
@@ -630,6 +631,9 @@ test.describe("the answer finds him", () => {
   test("the second factor is dropped after two minutes out of sight", async ({ page }) => {
     await page.clock.install();
     await type(page, () => ({ body: st() }), true);
+    // the console opening draws this field anew: typed before that, the
+    // text can go to the field that is on its way out
+    await expect(page.getByTestId("ops-console")).toBeVisible();
     const secret = page.locator("#trading-secret");
     await secret.fill("made-up-second-factor");
     await see(page, "hidden");

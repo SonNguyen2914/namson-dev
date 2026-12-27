@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import { hydrated, view } from "./operator-console";
 import { EMPTY_BOOK, at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
 import { attention, safetyTriggers, tickHold } from "../src/lib/consoleModel";
@@ -62,6 +63,7 @@ async function open(page: Page, status: () => Answer, o: { fakeClock?: boolean; 
   await page.route("**/api/ops/trading-book", (r) => r.fulfill(json({ body: o.book ? o.book() : qaBook() })));
   await page.route("**/api/ops/trading-candidates", (r) => r.fulfill(json({ body: qaCandidates() })));
   await page.route("**/api/ops/trading-ledger**", (r) => r.fulfill(json({ body: qaLedger() })));
+  await watchReads(page);
   await page.goto(`/ops/trading${o.hash ?? ""}`);
   await hydrated(page, o.fakeClock);
   await page.locator("#watch-token").fill(TOKEN);
@@ -184,7 +186,7 @@ test.describe("the first pill, every state", () => {
       up = false;
       for (let i = 0; i < 5; i++) {
         await page.clock.runFor(13_000);
-        await page.waitForTimeout(40);
+        await readsLanded(page);
       }
       await expect(page.getByTestId("rail-trading")).toHaveText("TradingNOT CONFIRMED");
       await expect(page.getByTestId("rail-kill")).toHaveText(kill);

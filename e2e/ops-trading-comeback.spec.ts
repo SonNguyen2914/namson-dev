@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import { OFFLINE_ANSWER } from "../src/lib/backendOffline";
 import { hydrated } from "./operator-console";
 import { at, qaBook, qaCandidates, qaLedger, qaStatusWithCareful } from "./console-fixtures";
@@ -42,6 +43,7 @@ async function open(page: Page, status: () => Answer, fakeClock = false) {
   await page.route("**/api/ops/trading-book", (r) => r.fulfill(json({ body: qaBook() })));
   await page.route("**/api/ops/trading-candidates", (r) => r.fulfill(json({ body: qaCandidates() })));
   await page.route("**/api/ops/trading-ledger**", (r) => r.fulfill(json({ body: qaLedger() })));
+  await watchReads(page);
   await page.goto("/ops/trading");
   await hydrated(page, fakeClock);
   await page.locator("#watch-token").fill(TOKEN);
@@ -234,12 +236,12 @@ test.describe("the app away, and back", () => {
       // each failed read has to land before the next is scheduled
       for (let i = 0; i < 40; i++) {
         await page.clock.runFor(15_000);
-        await page.waitForTimeout(25);
+        await readsLanded(page);
       }
       up = true;
       for (let i = 0; i < 4; i++) {
         await page.clock.runFor(15_000);
-        await page.waitForTimeout(50);
+        await readsLanded(page);
       }
       await expect(page.getByTestId("ops-console")).toBeVisible({ timeout: 2_000 });
       await expect(page.locator("#watch-token")).toHaveValue(TOKEN);
@@ -263,7 +265,7 @@ test.describe("the app away, and back", () => {
       up = false;
       for (let i = 0; i < 10; i++) {
         await page.clock.runFor(8_000);
-        await page.waitForTimeout(40);
+        await readsLanded(page);
       }
       await expect(said).toBeVisible();
       // the two 503s: only a database that is off is "not ready"
@@ -285,7 +287,7 @@ test.describe("the app away, and back", () => {
       up = true;
       for (let i = 0; i < 9; i++) {
         await page.clock.runFor(8_000);
-        await page.waitForTimeout(40);
+        await readsLanded(page);
       }
       await expect(said).toHaveCount(0);
       await expect(page.getByTestId("rail-trading")).not.toContainText("NOT CONFIRMED");
@@ -340,7 +342,7 @@ test.describe("the app away, and back", () => {
     up = false;
     for (let i = 0; i < 5; i++) {
       await page.clock.runFor(12_000);
-      await page.waitForTimeout(50);
+      await readsLanded(page);
     }
     await expect(page.getByTestId("rail-trading")).toContainText("NOT CONFIRMED");
     await expect(page.getByTestId("ops-error")).toContainText("The trading app is not answering");

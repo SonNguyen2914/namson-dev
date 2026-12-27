@@ -103,7 +103,8 @@ jobs:
             .next
             !.next/cache
           if-no-files-found: error
-          retention-days: 1
+          # "re-run failed jobs" fetches it again, days later too
+          retention-days: 7
 
   # HERMETIC SINCE 2026-09-25. This step used to run the whole suite
   # against the production backend (through the board hold-out) and

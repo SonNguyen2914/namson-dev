@@ -264,6 +264,9 @@ test.describe("the board page on a slow rebuild", () => {
     expect(asked).toBe(2);
     await expect(page.getByTestId("board-error")).toHaveCount(0);
     for (const [i, wait] of [15_000, 30_000, 60_000].entries()) {
+      // the wait starts when the last refusal is read, not when it is sent
+      await expect(page.getByTestId("board-retrying"))
+        .toContainText(`asking again in ${wait / 1000}s`);
       await page.clock.fastForward(wait + 1_000);
       await expect.poll(() => asked).toBe(3 + i);
     }

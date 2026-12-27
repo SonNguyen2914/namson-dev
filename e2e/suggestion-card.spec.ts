@@ -1,5 +1,6 @@
 import { OFFLINE_ANSWER } from "../src/lib/backendOffline";
 import { expect, test } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -972,6 +973,7 @@ test.describe("suggestion card (recorded payloads)", () => {
   test("a tab opened before kickoff turns into the live card by itself",
     async ({ page }) => {
       // 2026-12-27: a pre-match card was read once and never again
+      await watchReads(page);
       await page.clock.install({ time: new Date("2026-08-19T23:00:00Z") });
       await serveMatch(page);
       const pre = structuredClone(CARD_PAYLOAD);
@@ -988,6 +990,7 @@ test.describe("suggestion card (recorded payloads)", () => {
       expect(hit, "nothing to read before the lock").toBe(1);
       await page.clock.fastForward("08:00");
       await expect.poll(() => hit).toBe(2);
+      await readsLanded(page);
       await page.clock.fastForward("01:05");
       await expect(page.getByTestId("live-now")).toContainText("63'");
     });

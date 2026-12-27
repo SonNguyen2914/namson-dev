@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import { HELD_UP_POLL_MS, afterStatus } from "../src/lib/friendlyState";
 import { RETRY_AFTER_MAX_S, askedWaitMs, retryAfterSeconds } from "../src/lib/retryAfter";
 import { proxyLeague } from "../src/lib/suggesterProxy";
@@ -112,7 +113,11 @@ const fixture = (status: string) => ({ fixture: { fixture_id: 1234567, status,
   home: { name: "Alpha" }, away: { name: "Beta" }, goals: { home: null, away: null } } });
 
 async function minutes(page: Page, n: number) {
-  for (let i = 0; i < n; i += 1) await page.clock.runFor(60_000);
+  for (let i = 0; i < n; i += 1) {
+    await readsLanded(page);
+    await page.clock.runFor(60_000);
+  }
+  await readsLanded(page);
 }
 
 for (const status of ["PST", "CANC", "ABD"]) {
@@ -120,6 +125,7 @@ for (const status of ["PST", "CANC", "ABD"]) {
     let asked = 0;
     await page.route(FRIENDLY, (r) => { asked += 1; return r.fulfill(json(fixture(status))); });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/friendlies/1234567");
     await expect(page.getByTestId("fixture-title")).toBeAttached();
     await minutes(page, 60);
@@ -133,6 +139,7 @@ test("a suspended friendly is asked about every quarter hour, and a live one "
     let status = "SUSP";
     await page.route(FRIENDLY, (r) => { asked += 1; return r.fulfill(json(fixture(status))); });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/friendlies/1234567");
     await expect(page.getByTestId("fixture-title")).toBeAttached();
     await minutes(page, 14);
@@ -160,6 +167,7 @@ for (const [name, url, api, wait] of [
       return r.fulfill(json({ detail: "too many new lookups" }, 429, { "retry-after": "600" }));
     });
     await page.clock.install();
+    await watchReads(page);
     await page.goto(url);
     await expect.poll(() => asked).toBe(1);
     await minutes(page, wait - 1);
