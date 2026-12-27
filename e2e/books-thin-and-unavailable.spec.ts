@@ -143,6 +143,6 @@ test.describe("the friendly match page", () => {
     const empty = page.getByTestId("friendly-book-empty");
     await expect(empty).toHaveAttribute("data-status", "unavailable");
     await expect(empty.getByTestId("friendly-book-unavailable")).toHaveText(/unavailable/i);
-    await expect(empty).toContainText("not “no book exists”");
+    await expect(empty).toContainText("it may exist");
   });
 });

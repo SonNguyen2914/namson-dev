@@ -235,3 +235,19 @@ for (const width of [1440, 1024, 390]) {
       expect(overflow).toBe("auto");
     });
 }
+
+test("a tie is dated by the day it was played on, not by London's", async ({ page }) => {
+  // 2024-07-28T00:00Z was the evening of 27 July
+  await page.goto("/trivela/leagues-cup");
+  await page.getByRole("tab", { name: "2024" }).click();
+  const text = await page.locator("#lc-season").innerText();
+  const all = (DOC.seasons.find((s) => s.season === 2024)! as unknown as
+    { rounds: { ties: { date: string }[] }[] }).rounds.flatMap((r) => r.ties);
+  const day = (iso: string, timeZone: string) => new Intl.DateTimeFormat("en-GB",
+    { day: "2-digit", month: "short", year: "numeric", timeZone }).format(new Date(iso));
+  const want = new Set(all.map((t) => day(t.date, "America/Los_Angeles")));
+  const wrong = all.map((t) => day(t.date, "UTC")).filter((d) => !want.has(d));
+  expect(all.length).toBeGreaterThan(10);
+  for (const d of want) expect(text.toUpperCase()).toContain(d.toUpperCase());
+  for (const d of wrong) expect(text.toUpperCase()).not.toContain(d.toUpperCase());
+});

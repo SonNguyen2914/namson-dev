@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { PreviewOut } from "../../lib/analyst/analyst";
 import { isAnalystLeague } from "../../lib/analyst/demos";
+import { dataAge } from "../../lib/analyst/factSheet";
 import { RawFacts, Verified } from "./Verified";
 import { useAnalystStatus } from "./useAnalystStatus";
 
@@ -82,6 +83,7 @@ export default function AnalystPanel({ league, eventId, demo, defaultOpen = fals
   const out = load.s === "done" ? load.out : null;
   const p = out?.ok ? out.preview : undefined;
   const fallback = out && !out.ok;
+  const age = out?.sheet ? dataAge(out.sheet) : null;
 
   return (
     <section data-testid="analyst-panel" data-state={load.s === "loading" ? "loading" : p ? "preview" : fallback ? "fallback" : "failed"}
@@ -102,8 +104,8 @@ export default function AnalystPanel({ league, eventId, demo, defaultOpen = fals
           </span>
           <span data-testid="analyst-headline" className="mt-1.5 block text-[15px] leading-snug text-ink-hi">
             {load.s === "loading" && <span className="text-ink-low">VAR is checking Trivela&apos;s numbers…</span>}
-            {load.s === "failed" && <span className="text-ink-low">VAR could not read this match just now ({load.why}). The model&apos;s numbers above are unaffected.</span>}
-            {fallback && <span className="text-ink-low">The written read is unavailable ({out.fallbackReason ?? "no reply"}). Here are Trivela&apos;s own numbers.</span>}
+            {load.s === "failed" && <span className="text-ink-low">VAR could not read this match just now ({load.why}).</span>}
+            {fallback && <span className="text-ink-low">No written read ({out.fallbackReason ?? "no reply"}). Trivela&apos;s own numbers:</span>}
             {p && <Verified r={p.headline} />}
           </span>
         </span>
@@ -145,14 +147,21 @@ export default function AnalystPanel({ league, eventId, demo, defaultOpen = fals
                   {p.confidence}
                 </span>
                 {(p.why.concat(p.risks, [p.headline, p.market_view]).some((r) => r.flagged > 0)) && (
-                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-warn">some text could not be verified and was removed</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-warn">unverified text was removed</span>
                 )}
               </div>
             </div>
           )}
           {fallback && <RawFacts facts={out.sheet.facts} />}
           {load.s === "failed" && (
-            <p className="text-[13px] text-ink-low">Nothing here is a claim about the match. Try again later.</p>
+            <p className="text-[13px] text-ink-low">Try again later.</p>
+          )}
+          {/* what is checked and what is not, and how old the numbers are */}
+          {out && (
+            <p data-testid="analyst-honesty" className="mt-4 text-[12px] leading-relaxed text-ink-low">
+              {p && <>Written by an AI and can be wrong; only the numbers are checked. </>}
+              {age && <span data-testid="analyst-age">Numbers from: {age}.</span>}
+            </p>
           )}
           <p className="mt-4 flex flex-wrap items-center justify-between gap-2 font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-ink-faint">
             <span data-testid="analyst-footer">{ANALYST_FOOTER} · ✓ = VAR-checked against Trivela&apos;s data{out?.cached ? " · cached" : ""}</span>

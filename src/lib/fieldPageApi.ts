@@ -362,28 +362,24 @@ async function readField<T>(path: string, what: string,
     r = await fetch(path, { signal });
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e;
-    throw new Error(`the ${what} request never reached the server — check `
-      + "the connection and try again");
+    throw new Error("could not reach the server; check your connection");
   }
   const raw = await r.text();
   let body: unknown;
   try {
     body = JSON.parse(raw);
   } catch {
-    throw new Error(`the ${what} read answered ${r.status} with a body that `
-      + `is not JSON (${raw.length} characters) — an answer we could not `
-      + "read, not a field with no clubs in it");
+    throw new Error(`the ${what} answer could not be read (${r.status}, ${raw.length} characters)`);
   }
   if (!r.ok) {
     const b = body as { detail?: unknown; error?: unknown } | null;
     const said = typeof b?.detail === "string" ? b.detail
       : typeof b?.error === "string" ? b.error : "";
     throw new Error(said ? `${said} (${r.status})`
-      : `the ${what} read answered ${r.status}`);
+      : `${what} not read (${r.status})`);
   }
   if (body === null || typeof body !== "object") {
-    throw new Error(`the ${what} read answered ${r.status} with `
-      + `${JSON.stringify(body)} where a field was expected`);
+    throw new Error(`the ${what} answer had no ratings (${r.status}, ${JSON.stringify(body)})`);
   }
   return body as T;
 }

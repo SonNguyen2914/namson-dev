@@ -19,7 +19,7 @@ function Chip({ league, eventId, label }: { league: string; eventId: string; lab
     <Link data-testid="ask-var-chip" data-league={league} data-event={eventId}
       href={`/trivela/var?league=${encodeURIComponent(league)}&id=${encodeURIComponent(eventId)}`}
       aria-label={`ask Trivela VAR about ${label}`}
-      title="Ask Trivela VAR about this match: a verified read of Trivela's numbers. Analysis, not advice."
+      title="Ask Trivela VAR about this match. Analysis, not advice."
       className={`${WATCH_BOX} ml-2 inline-flex flex-none items-center whitespace-nowrap border-line text-ink-low hover:border-line-strong hover:text-ink-hi`}>
       ask VAR
     </Link>

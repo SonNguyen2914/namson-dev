@@ -199,7 +199,7 @@ for (const h of HUBS) {
       await hub(page, h.league, ["odds"]);
       await openHub(page, h);
       await expect
-        .poll(async () => (await words(page)).includes("SHADOW-ODDS READ FAILED"),
+        .poll(async () => (await words(page)).includes("SHADOW ODDS NOT READ"),
               { timeout: 10000 }).toBe(true);
     });
 
@@ -210,7 +210,7 @@ for (const h of HUBS) {
       await settled(page);
       expect((await slate(page).first().innerText()).replace(/\s+/g, " "))
         .toMatch(NO_FIXTURES);
-      expect(await words(page)).not.toContain("SHADOW-ODDS READ FAILED");
+      expect(await words(page)).not.toContain("SHADOW ODDS NOT READ");
     });
 
   test(`${h.name}: a dead standings feed is not "no standings"`,
@@ -245,7 +245,7 @@ test("friendlies: a dead market read is named — the cards do not read as "
     await friendlies(page, ["/api/friendlies/markets"]);
     await page.goto("/trivela/friendlies");
     await expect
-      .poll(async () => (await words(page)).includes("KALSHI MARKET READ FAILED"),
+      .poll(async () => (await words(page)).includes("KALSHI PRICES WERE NOT READ"),
             { timeout: 10000 }).toBe(true);
   });
 
@@ -254,17 +254,20 @@ test("friendlies: a dead xG read is named — the cards do not read as "
     await friendlies(page, ["/api/xg/friendlies**"]);
     await page.goto("/trivela/friendlies");
     await expect
-      .poll(async () => (await words(page)).includes("XG FORM READ FAILED"),
+      .poll(async () => (await words(page)).includes("XG FORM WAS NOT READ"),
             { timeout: 10000 }).toBe(true);
   });
 
 test("friendlies: healthy reads print no failure line at all",
   async ({ page }) => {
     await friendlies(page);
+    // the full slate is a read of its own: healthy here as well
+    await page.route("**/api/friendlies/fixtures**",
+      (r) => r.fulfill(json({ fixtures: [], count: 0 })));
     await page.goto("/trivela/friendlies");
     await expect(page.locator("body"))
       .toContainText(/no club friendlies/i);
     const w = await words(page);
-    expect(w).not.toContain("READ FAILED");
+    expect(w).not.toContain("NOT READ");
     expect(w).not.toContain("LOADING SCHEDULE");
   });

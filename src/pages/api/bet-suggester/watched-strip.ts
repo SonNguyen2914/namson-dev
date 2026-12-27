@@ -33,7 +33,7 @@
 // a refusal. It is labelled `proxy_unreachable` so the surface can name
 // which of the two it is looking at.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, timeoutAnswer } from "../../../lib/suggesterProxy";
+import { reach, relayJson, timeoutAnswer } from "../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -67,9 +67,8 @@ export default async function handler(
   if (!got.reached) {
     return res.status(502).json({
       error: "proxy_unreachable",
-      detail: "the strip's backend was never reached, so there is no "
-        + "answer to relay — this is not a refusal and not an empty "
-        + "watchlist",
+      detail: "the backend was not reached; this is not a refusal and not "
+        + "an empty watchlist",
       cause: got.detail,
     });
   }
@@ -86,15 +85,10 @@ export default async function handler(
     return res.status(502).json({
       error: "proxy_body_unreadable",
       upstream_status: r.status,
-      detail: `the strip's backend answered ${r.status} and the body `
-        + "could not be read to the end, so there is nothing to relay. "
-        + "THE BACKEND WAS REACHED: this is not `proxy_unreachable`, "
-        + "not a refusal, and not an empty watchlist",
+      detail: `the backend answered ${r.status}, but the answer was cut off. `
+        + "THE BACKEND WAS REACHED; this is not an empty watchlist",
       cause: String(err),
     });
   }
-  res.status(r.status);
-  res.setHeader("content-type",
-    r.headers.get("content-type") || "application/json");
-  return res.send(raw);
+  return relayJson(res, r, raw);
 }

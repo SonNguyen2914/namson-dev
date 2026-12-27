@@ -44,6 +44,8 @@ interface Props {
   /** The payload identity the children are drawing. When it changes,
    *  the boundary clears and lets them try again. */
   resetKey?: unknown;
+  /** told each time a render raised, for a surface that counts them. */
+  onCatch?: () => void;
   children: ReactNode;
 }
 
@@ -62,6 +64,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   // stopped rather than leaving that to a stack trace.
   componentDidCatch(err: unknown) {
     console.error("[ErrorBoundary] a guarded surface did not draw:", err);
+    this.props.onCatch?.();
   }
 
   componentDidUpdate(prev: Props) {

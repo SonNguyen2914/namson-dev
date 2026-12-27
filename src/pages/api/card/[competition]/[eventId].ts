@@ -14,9 +14,7 @@
 // unchanged so the client can render the real status.
 import { relayOffline } from "../../../../lib/backendOffline";
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, readJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
-
-const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
+import { queryBreach, reachShared, readJson, relayJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
 const COMPETITIONS = new Set(["mls-2026", "epl-2026", "la-liga-2026"]);
 
@@ -32,9 +30,10 @@ export const CARD_PROXY_OPEN: Record<string, {
       "the wrong-fixture guard below reads "
       + "`JSON.parse(raw)?.card?.layers?.identity?.espn_event_id` and "
       + "compares it ONLY when that optional chain produces a truthy "
-      + "value. Three different situations therefore pass the guard "
-      + "without it ever running, and none of them is distinguishable "
-      + "from a card whose identity matched: the body is not JSON; the "
+      + "value. Two different situations therefore pass the guard "
+      + "without it ever running, and neither is distinguishable "
+      + "from a card whose identity matched (a third, a body that is "
+      + "not JSON, is refused by relayJson since 2026-12-21): the "
       + "backend moves or renames that path (card.py builds it at ONE "
       + "site, `\"espn_event_id\": fx.espn_event_id`); or the value is "
       + "null. A guard that is disabled by the very drift it exists to "
@@ -70,8 +69,18 @@ export default async function handler(
       || !/^\d{1,12}$/.test(eventId)) {
     return res.status(404).json({ error: "unknown card route" });
   }
+  // the card takes no query
+  const route = `card/${competition}/${eventId}`;
+  const bad = queryBreach(route, (req.url ?? "").split("?")[1] ?? "");
+  if (bad) {
+    return res.status(400).json({
+      error: "invalid_parameter", reason: "invalid_parameter",
+      detail: `${bad}. This refusal is authored here: no backend was contacted.`,
+    });
+  }
   try {
-    const rg = await reach(`${BACKEND}/api/news/fixture/${eventId}`);
+    const rg = await reachShared(
+      `news/fixture/${eventId}`, `/api/news/fixture/${eventId}`);
     // a backend that did not answer in time is named as a timeout (504),
     // never as an unreachable one
     if (!rg.reached && rg.timedOut) {
@@ -81,17 +90,15 @@ export default async function handler(
       return res.status(502).json({
         error: "Backend unreachable",
         reason: "backend_unreachable",
-        detail: `the resolver was never reached (${rg.detail}), so no `
-          + "card can be asked for — this says nothing about whether "
-          + "the fixture or its card exists",
+        detail: `the match could not be looked up (${rg.detail}); it may `
+          + "still have a card",
       });
     }
     const rr = rg.res;
     if (relayOffline(res, rr)) return;
     if (!rr.ok) {
       return res.status(rr.status === 404 ? 404 : 502).json({
-        error: `event ${eventId} did not resolve to a live-plane fixture `
-          + `(resolver returned ${rr.status})`,
+        error: `match ${eventId} could not be looked up (${rg.upstreamStatus})`,
       });
     }
     const rp = await readJson(rr);
@@ -113,9 +120,7 @@ export default async function handler(
         error: "resolver_response_not_json",
         reason: "backend_response_not_json",
         upstream_status: rr.status,
-        detail: `${rp.why} — whether event ${eventId} has a live-plane `
-          + "fixture is UNKNOWN, and no card is served off an identity "
-          + "this route could not read",
+        detail: `${rp.why} — UNKNOWN whether match ${eventId} has a card`,
         body: rp.raw === null ? null : rp.raw.slice(0, 2000),
       });
     }
@@ -124,19 +129,17 @@ export default async function handler(
       ?.resolved_fixture;
     if (!resolved?.fixture_id) {
       return res.status(404).json({
-        error: `event ${eventId} resolves to no live-plane fixture — `
-          + "no card exists for it",
+        error: `no card exists for match ${eventId}`,
       });
     }
     if (resolved.competition !== competition) {
       return res.status(404).json({
-        error: `identity mismatch: event ${eventId} belongs to `
-          + `${resolved.competition}, not ${competition} — refusing to `
-          + "serve a cross-competition card",
+        error: `identity mismatch: match ${eventId} is in `
+          + `${resolved.competition}, not ${competition}`,
       });
     }
-    const cg = await reach(
-      `${BACKEND}/api/${competition}/card/${resolved.fixture_id}`);
+    const cg = await reachShared(
+      route, `/api/${competition}/card/${resolved.fixture_id}`);
     // a backend that did not answer in time is named as a timeout (504),
     // never as an unreachable one
     if (!cg.reached && cg.timedOut) {
@@ -146,9 +149,8 @@ export default async function handler(
       return res.status(502).json({
         error: "Backend unreachable",
         reason: "backend_unreachable",
-        detail: `the card read was never reached (${cg.detail}) for `
-          + `fixture ${resolved.fixture_id} — the identity resolved, `
-          + "so this is not an unknown fixture",
+        detail: `the card for match ${resolved.fixture_id} was not read `
+          + `(${cg.detail})`,
       });
     }
     const cr = cg.res;
@@ -170,9 +172,8 @@ export default async function handler(
         error: "Backend unreachable",
         reason: "backend_body_unreadable",
         upstream_status: cr.status,
-        detail: `the card route answered ${cr.status} and the body `
-          + `could not be read to the end (${String(err)}) — the `
-          + "backend was reached and the card may well exist",
+        detail: `the backend answered ${cr.status}, but the card was cut `
+          + `off (${String(err)}); it may exist`,
       });
     }
     if (cr.ok) {
@@ -185,19 +186,18 @@ export default async function handler(
           ?.espn_event_id;
         if (espn && String(espn) !== eventId) {
           return res.status(502).json({
-            error: `resolver mismatch: asked for event ${eventId} but `
-              + `the card identifies as event ${espn} — refusing to `
-              + "serve the wrong match's card; retry",
+            error: `wrong card: asked for match ${eventId}, got ${espn}; `
+              + "retry",
           });
         }
-      } catch { /* unparseable guard input never blocks the passthrough */ }
+      } catch { /* not JSON: relayJson below names it */ }
+      cg.held(req, res);
     }
     // CARD_PROXY_OPEN["identity_guard_can_be_skipped_silently"] applies
     // to the block above and is registered rather than closed here.
-    res.status(cr.status);
-    res.setHeader("content-type",
-      cr.headers.get("content-type") || "application/json");
-    return res.send(raw);
+    // Always application/json; a body that is not JSON is wrapped, so
+    // that case never reaches the caller as a card.
+    return relayJson(res, cr, raw);
   } catch (err) {
     // Both backend reads on this route go through `reach`, so an
     // unreachable backend is answered above by name. Anything still
@@ -205,9 +205,7 @@ export default async function handler(
     return res.status(500).json({
       error: "proxy_route_failed",
       reason: "proxy_route_failed",
-      detail: `this route threw while assembling the answer `
-        + `(${String(err)}). The backend is NOT known to be `
-        + "unreachable.",
+      detail: `this page's own server failed (${String(err)})`,
     });
   }
 }

@@ -19,32 +19,27 @@ export function ModelStateNote({ state, version }: {
   if (state === "dark") {
     return (
       <>
-        {version} is <em>dark</em>{" "}— unapproved, so no model number
-        appears anywhere on this page until it earns approval through
-        prospective evaluation.
+        {version} is <em>dark</em>: not approved, so no model numbers are shown.
       </>
     );
   }
   if (state === "unavailable") {
     return (
       <>
-        The model&apos;s state could not be read, so this page makes no
-        claim about it either way.
+        The model&apos;s state could not be read.
       </>
     );
   }
   if (state === "approved_no_runs") {
     return (
       <>
-        {version} is approved for shadow collection and has no complete run
-        yet, so there is no model number to show.
+        {version} has no complete run yet, so no model number.
       </>
     );
   }
   return (
     <>
-      Any model number shown beside them is {version} shadow output —
-      observational, never advice.
+      Model numbers are {version} shadow output, never advice.
     </>
   );
 }

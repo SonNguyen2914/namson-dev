@@ -18,8 +18,7 @@ export default function NotFound() {
           There is nothing at this address
         </h1>
         <p className="mt-3 max-w-xl text-sm leading-relaxed text-ink-low">
-          The link may be mistyped, or the page may have moved. Every
-          league, cup and match on this site can be reached from the board.
+          Every league, cup and match can be reached from the board.
         </p>
         <p className="mt-6">
           <Link href="/trivela"

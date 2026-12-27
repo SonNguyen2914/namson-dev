@@ -142,7 +142,7 @@ for (const width of [375, 1280]) {
         body: { detail: `no live-performance record for event ${EVENT}` } });
       await expect(block.getByTestId("ratings-off")).toContainText(
         RATINGS_COPY.off);
-      await expect(block).toContainText("This is not a zero");
+      await expect(block).toContainText("Not a zero");
       await expect(block.getByTestId("ratings-line")).toHaveCount(0);
       await expect(block.getByTestId("ratings-home")).toHaveCount(0);
       await framed(block);
@@ -235,9 +235,9 @@ for (const width of [375, 1280]) {
         home: side(null, 6.9, 0), away: side(6.7, null, 10) };
       const { block, errors } = await openHub(page, { status: 200, body });
       await expect(block.getByTestId("ratings-home-missing")).toHaveText(
-        "rating missing — no player on the pitch carries a rating yet");
+        "rating missing — no player is rated yet");
       await expect(block.getByTestId("ratings-away-missing")).toHaveText(
-        "rating missing — no pre-match expectation was frozen for this side");
+        "rating missing — no pre-match expectation");
       await framed(block);
       expect(errors).toEqual([]);
     });
@@ -295,3 +295,17 @@ test("the block is not on a hub before kickoff", async ({ page }) => {
   await expect(page.getByTestId("ratings-block")).toHaveCount(0);
   expect(asked).toBe(false);
 });
+
+test("a shared reading that is too old on arrival is held, not live",
+  async ({ page }) => {
+    // 178 s when the backend wrote it is live (two missed polls and a minute
+    // are 180); the copy is 4 s old when it reaches the page
+    await page.route("**/api/card/**", (r) => r.fulfill(json({}, 404)));
+    await page.route(`**/api/epl/match/${EVENT}`, (r) => r.fulfill(json(MATCH)));
+    const p = perf();
+    await page.route(`**/api/live-performance/${EVENT}`, (r) => r.fulfill({
+      ...json({ ...p, latest: { ...p.latest as object, age_s: 178 } }),
+      headers: { "x-read-at": `${Date.now() - 4_000};max=5` } }));
+    await page.goto(`/trivela/epl/${EVENT}`);
+    await expect(page.getByTestId("ratings-held")).toBeVisible();
+  });

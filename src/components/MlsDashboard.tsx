@@ -5,8 +5,9 @@
 // observational: every model number is labeled, none is a
 // recommendation, and real-money signals stay disabled server-side.
 import Link from "next/link";
-import { useState } from "react";
-import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
+import { useRef, useState } from "react";
+import { failedRead, feedDown, noTable, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
+import { nothingSoon, paced } from "../lib/quietPace";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
@@ -48,6 +49,8 @@ export default function MlsDashboard() {
   const [today, setToday] = useState<Load<Fixture[]>>({ s: "loading" });
   const [week, setWeek] = useState<Load<Fixture[]>>({ s: "loading" });
   const [tables, setTables] = useState<Load<Conference[]>>({ s: "loading" });
+  const [aged, setAged] = useState<string | null>(null);
+  const [bare, setBare] = useState("");
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
   // THE ODDS MAP IS A READ, NOT A DEFAULT. `{}` meant "no shadow number
@@ -66,11 +69,13 @@ export default function MlsDashboard() {
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/mls/standings").then(j)
-      .then((d) => alive && setTables(settle<Conference[]>(d?.conferences ?? [])))
-      .catch((e) => alive && setTables(failedRead(e)));
+      .then((d) => { if (!alive) return; setTables(settle<Conference[]>(d?.conferences ?? [])); setAged(tableAge(d)); setBare(noTable(d)); })
+      .catch((e) => { if (!alive) return; setTables(failedRead(e)); setAged(null); });
     return settled();
   }, 5 * 60_000, []);
 
+  // (every 5 minutes while no match is within a day: lib/quietPace)
+  const quiet = useRef(false);
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
   // (audit F5 — this was a bare setInterval).
@@ -78,8 +83,8 @@ export default function MlsDashboard() {
     let alive = true;
     signal.addEventListener("abort", () => { alive = false; });
     const { get, settled } = pollReads(signal);
-    get("/api/mls/scoreboard").then(j)
-      .then((d) => alive && setToday(settle<Fixture[]>(d?.fixtures ?? [])))
+    const board = get("/api/mls/scoreboard").then(j)
+      .then((d) => { if (!alive) return; quiet.current = nothingSoon(d?.fixtures ?? [], Date.now()); setToday(settle<Fixture[]>(d?.fixtures ?? [])); })
       .catch((e) => alive && setToday(failedRead(e)));
     get("/api/mls/markets").then(j)
       .then((d) => { if (!alive) return; setBooks(settle<GameBook[]>(d?.games ?? [])); setUnavail(unavailableOf(d)); })
@@ -91,7 +96,8 @@ export default function MlsDashboard() {
         for (const o of d.odds ?? []) map[o.espn_event_id] = o;
         setOdds({ s: "ok", d: map });
       }).catch((e) => alive && setOdds(failedRead(e)));
-    return settled();
+    await board;
+    return paced(await settled(), quiet.current);
   }, 60000, []);
 
   // ESPN's scoreboard bucket is a MATCHDAY, not a calendar day: when
@@ -110,28 +116,28 @@ export default function MlsDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
+  const slate = slateHeading(today, allToday, "ESPN live feed");
 
   return (
     <div className="space-y-14">
       <Reveal>
         <section>
-          <Eyebrow className="mb-2" tone="accent">fixtures · live data</Eyebrow>
+          <Eyebrow className="mb-2" tone="accent">fixtures{slate.live}</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">
-            {allToday ? "Today's slate" : "Next matchday"}{" "}
-            <span className="text-sm font-normal text-ink-low">
-              · ESPN live feed, 60s poll
-            </span>
+            {slate.title}
+            {slate.note && (
+              <span className="text-sm font-normal text-ink-low"> {slate.note}</span>
+            )}
           </h2>
           {odds.s === "error" && (
             <Empty>
-              mls shadow-odds read failed — no model number is shown on any
-              fixture below, and that is not the same as no run existing
+              mls shadow odds not read; runs may exist
             </Empty>
           )}
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>{feedDown(today, "mls fixture", "60s")}</Empty>
+            <Empty>{feedDown(today, "mls fixture")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no MLS fixtures scheduled</Empty>
           ) : (
@@ -165,15 +171,13 @@ export default function MlsDashboard() {
             </span>
           </h2>
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
-            Raw exchange prices. Where a fixture shows model numbers they
-            come from mls-2026-v0 running in <em>shadow mode</em> —
-            observational output logged for prospective validation, never
-            a recommendation. Real-money signals are disabled server-side.
+            Raw exchange prices. Model numbers come from mls-2026-v0 in{" "}
+            <em>shadow mode</em>: never a recommendation. This page places no orders.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
+            <Empty>{feedDown(books, "kalshi book")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>no open MLS books right now</Empty>
           ) : (
@@ -189,7 +193,7 @@ export default function MlsDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>{feedDown(week, "mls schedule", "5 min")}</Empty>
+            <Empty>{feedDown(week, "mls schedule")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no mls fixtures inside seven days</Empty>
           ) : (
@@ -220,12 +224,15 @@ export default function MlsDashboard() {
         <section>
           <Eyebrow className="mb-2" tone="accent">the table</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">Standings</h2>
+          {aged && (
+            <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>
+          )}
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>{feedDown(tables, "mls standings", "5 min")}</Empty>
+            <Empty>{feedDown(tables, "mls standings")}</Empty>
           ) : tables.d.length === 0 ? (
-            <Empty>the standings feed carried no table</Empty>
+            <Empty>{bare}</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {tables.d.map((c) => <ConferenceTable key={c.conference} c={c} />)}

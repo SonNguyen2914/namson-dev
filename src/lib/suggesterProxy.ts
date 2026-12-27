@@ -23,12 +23,17 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 // EVERY `fetch` IN THIS FILE IS A BACKEND READ, and goes through the one
 // that names a stopped backend: lib/backendOffline.
-import { backendFetch as fetch, relayOffline } from "./backendOffline";
+import { backendFetch as fetch, isOffline, relayOffline } from "./backendOffline";
+import { retryAfterSeconds } from "./retryAfter";
+import {
+  READ_AT_HEADER, askOnce, heldControl, holdFor, isShared, readAtValue,
+} from "./edgeHold";
 // The ONE table of competition display names this repo has. Imported so
 // a refusal can NAME the competition it is refusing instead of handing
 // the caller a bare slug; `pickerApi` imports nothing, so this is a
 // one-way edge and not a cycle.
-import { LEAGUE_LABEL } from "./pickerApi";
+import { DEFAULT_DAYS, LEAGUE_LABEL } from "./pickerApi";
+import { CUP_BOARD_COLUMNS } from "./cupsTab";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -43,8 +48,11 @@ export const RELAYED_BODY_CHARS = 2000;
  *  rather than typing the strings a second time. */
 export const PROXY_AUTHORED_ERRORS = {
   backend_unreachable: "the fetch itself threw: no status, no body, no "
-    + "answer of any kind. THE ONLY 502 this helper authors, and the "
-    + "only case in which nothing upstream is known.",
+    + "answer of any kind. The only case in which nothing upstream is "
+    + "known.",
+  backend_redirected: "the backend answered with a redirect (3xx). It is "
+    + "not followed: this proxy asks one fixed backend. 502, with the "
+    + "upstream status in `upstream_status`.",
   backend_body_unreadable: "the backend answered with a status and the "
     + "response body could not be read to the end (a broken stream). "
     + "The upstream status is known and travels as `upstream_status`; "
@@ -91,6 +99,55 @@ export const PROXY_AUTHORED_ERRORS = {
  *  a reached backend since 2026-09-07 and has the same requirement). */
 export function statusForUnreadableAnswer(upstream: number): number {
   return upstream >= 200 && upstream < 300 ? 502 : upstream;
+}
+
+/** A REDIRECT IS AN ANSWER, AND IT IS NOT FOLLOWED (2026-12-21). Every
+ *  backend fetch here is `redirect: "manual"`: the request goes to the one
+ *  address it was meant for or nowhere. The `Location` is not quoted back. */
+export const isRedirect = (r: Response): boolean =>
+  r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400);
+
+export function redirectAnswer(upstream: number) {
+  return {
+    error: "backend_redirected",
+    reason: "backend_redirected",
+    upstream_status: upstream,
+    detail: `the backend answered with a redirect (${upstream}); it was not `
+      + "followed",
+  };
+}
+
+/** The body authored for an answer that is not JSON — one shape for
+ *  `proxy()` and for every hand-written relay (`relayJson`). */
+export function notJsonAnswer(r: Response, raw: string) {
+  return {
+    error: "backend_response_not_json",
+    reason: "backend_response_not_json",
+    upstream_status: r.status,
+    upstream_content_type: r.headers.get("content-type"),
+    detail: `the backend answered ${r.status} with something that is not `
+      + `JSON (${raw.length} characters)`,
+    body: raw.slice(0, RELAYED_BODY_CHARS),
+    body_truncated: raw.length > RELAYED_BODY_CHARS,
+  };
+}
+
+/** RELAY AN ANSWER'S BYTES, ALWAYS AS `application/json` (2026-12-21). A
+ *  JSON body passes through byte for byte (the card's `content_hash` is over
+ *  those bytes); anything else is wrapped exactly as `proxy()` wraps it. */
+export function relayJson(
+  res: NextApiResponse, r: Response, raw: string,
+): void {
+  relayRetryAfter(res, r);
+  try {
+    JSON.parse(raw);
+  } catch {
+    return res.status(statusForUnreadableAnswer(r.status))
+      .json(notJsonAnswer(r, raw));
+  }
+  res.status(r.status);
+  res.setHeader("content-type", "application/json");
+  res.send(raw);
 }
 
 // --------------------------------------------------------------------
@@ -311,12 +368,88 @@ export function timeoutAnswer(what = "the backend", ms = PROXY_TIMEOUT_MS) {
   return {
     error: "backend_timeout",
     reason: "backend_timeout",
-    detail: `${what} did not answer within ${ms / 1000}s, so `
-      + "this proxy stopped waiting. The request may have been delivered; "
-      + "what is unknown is the answer. This is not an unreachable "
-      + "backend and not an empty payload.",
+    detail: `${what} did not answer within ${ms / 1000}s. `
+      + "The request may have been delivered.",
   };
 }
+
+/** THE BACKEND'S OWN WAIT TRAVELS WITH ITS REFUSAL (2026-12-22). Dropped
+ *  until then, so a page could not know how long a 429 or the friendlies'
+ *  503 asked it to stay away. As seconds, never the raw header. */
+export function relayRetryAfter(
+  res: Pick<NextApiResponse, "setHeader">, r: Pick<Response, "status" | "headers">,
+): void {
+  if (r.status !== 429 && r.status !== 503) return;
+  const s = retryAfterSeconds(r.headers.get("retry-after"));
+  if (s !== null) res.setHeader("Retry-After", String(s));
+}
+
+/** What one backend read came to. Everything after it is said per caller, so
+ *  callers that share a read (lib/edgeHold) each get the whole answer. */
+type Got =
+  | { kind: "threw"; err: unknown }
+  | { kind: "redirect"; status: number }
+  | { kind: "cut"; r: Response; err: unknown }
+  /** `body` is undefined when the bytes are not JSON */
+  | { kind: "read"; r: Response; raw: string; body: unknown; at: number };
+
+async function readBackend(url: string, init: RequestInit): Promise<Got> {
+  let r: Response;
+  try {
+    r = await fetch(url, { ...init, redirect: "manual" });
+  } catch (err) {
+    return { kind: "threw", err };
+  }
+  if (isRedirect(r)) {
+    await r.body?.cancel().catch(() => {});
+    return { kind: "redirect", status: r.status };
+  }
+  let raw: string;
+  try {
+    raw = await r.text();
+  } catch (err) {
+    return { kind: "cut", r, err };
+  }
+  const at = Date.now();
+  let body: unknown;
+  try { body = JSON.parse(raw); } catch { /* the caller names it */ }
+  return { kind: "read", r, raw, body, at };
+}
+
+/** The hold a finished read may have on `route`; null for all that is not a
+ *  whole answer. */
+const holdOf = (route: string, g: Got) =>
+  g.kind === "read" && g.r.status === 200
+    ? holdFor(route, g.body, g.r.headers, g.at) : null;
+
+/** A GET of a shared route: one read for everyone asking now. It carries
+ *  nothing of any caller's: no header, no cookie, no credential. */
+const readShared = (route: string, url: string, timeoutMs: number) =>
+  askOnce(url, () => readBackend(url, {
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(timeoutMs),
+  }), (g) => holdOf(route, g) !== null, timeoutMs);
+
+/** The headers of a shared answer: when it was read, always, and the CDN's
+ *  permission to keep it, for an anonymous request at the route's own
+ *  address. */
+function setHeld(
+  req: NextApiRequest, res: NextApiResponse, route: string, g: Got,
+): void {
+  const hold = holdOf(route, g);
+  if (!hold || g.kind !== "read") return;
+  res.setHeader(READ_AT_HEADER, readAtValue(g.at, hold));
+  if (!anonymous(req.headers)
+      || (req.url ?? "").split("?")[0] !== `/api/${route}`) return;
+  const control = heldControl(hold, Date.now() - g.at);
+  if (control) res.setHeader("Cache-Control", control);
+}
+
+/** The CDN refreshes a copy with the old one's ETag. A 304 would keep the
+ *  old copy's X-Read-At too, so a shared route always answers in full. */
+const answerInFull = (req: NextApiRequest) => {
+  delete req.headers["if-none-match"];
+};
 
 export async function proxy(
   req: NextApiRequest,
@@ -324,8 +457,11 @@ export async function proxy(
   backendPath: string,
   within: string,
   timeoutMs: number = PROXY_TIMEOUT_MS,
-  /** Set on a 200 ONLY — see EDGE_CACHE_CONTROL. Never on an error. */
+  /** Set on a 200 ONLY — see EDGE_CACHE_CONTROL. Never on an error, and
+   *  cut to NOT_READY_CACHE_CONTROL when the 200 is not an answer yet. */
   cacheControl?: string,
+  /** The route's name when its answers are shared (lib/edgeHold). GET only. */
+  shared?: string,
 ) {
   // WALL 2 — see the block above. Checked BEFORE any socket opens, so a
   // refused path never reaches a backend at all.
@@ -338,34 +474,38 @@ export async function proxy(
         + "contacted.",
     });
   }
-  let r: Response;
-  try {
-    r = await fetch(`${BACKEND}${backendPath}`, {
+  const url = `${BACKEND}${backendPath}`;
+  if (shared) answerInFull(req);
+  const got = shared ? await readShared(shared, url, timeoutMs)
+    : await readBackend(url, {
       method: req.method,
       headers: { "Content-Type": "application/json" },
       body: ["POST", "PUT"].includes(req.method || "") ? JSON.stringify(req.body) : undefined,
       signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch (err) {
-    if (isTimeout(err)) {
+  if (got.kind === "threw") {
+    if (isTimeout(got.err)) {
       return res.status(504).json(timeoutAnswer(undefined, timeoutMs));
     }
     // NEVER REACHED. Nothing upstream is known, so there is no status
-    // to relay and no body to quote. This is the only 502 below.
+    // to relay and no body to quote.
     return res.status(502).json({
       error: "Backend unreachable",
       reason: "backend_unreachable",
-      detail: String(err),
+      detail: String(got.err),
     });
   }
+  // REACHED, and told to go elsewhere: named, never followed.
+  if (got.kind === "redirect") {
+    return res.status(502).json(redirectAnswer(got.status));
+  }
   // REACHED. From here the upstream status is a FACT and is relayed.
-  let raw: string;
-  try {
-    raw = await r.text();
-  } catch (err) {
+  const r = got.r;
+  relayRetryAfter(res, r);
+  if (got.kind === "cut") {
     // the same clock covers the body: a backend that sends headers and
     // then stalls is a timeout, named as one, with its status kept
-    if (isTimeout(err)) {
+    if (isTimeout(got.err)) {
       return res.status(504).json({
         ...timeoutAnswer(`the backend answered ${r.status} and its body`,
                          timeoutMs),
@@ -376,39 +516,26 @@ export async function proxy(
       error: "Backend unreachable",
       reason: "backend_body_unreadable",
       upstream_status: r.status,
-      detail: `the backend answered ${r.status} and the body could not `
-        + `be read to the end (${String(err)}) — this is not an `
-        + "unreachable backend, and the status above is what it said",
+      detail: `the backend answered ${r.status}, but the answer was cut off `
+        + `(${String(got.err)})`,
     });
   }
   if (relayOffline(res, r)) return;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
+  const parsed = got.body;
+  if (parsed === undefined) {
     // AN ANSWER, NOT AN ABSENCE — and not a payload either. The
     // backend's own status is carried as `upstream_status`; the status
     // this response travels under is DERIVED (see
     // statusForUnreadableAnswer) so that a 2xx upstream cannot hand a
     // reader this object typed as the payload it asked for.
-    res.status(statusForUnreadableAnswer(r.status));
-    return res.json({
-      error: "backend_response_not_json",
-      reason: "backend_response_not_json",
-      upstream_status: r.status,
-      upstream_content_type: r.headers.get("content-type"),
-      detail: `the backend answered ${r.status} with a body that is not `
-        + `JSON (${raw.length} characters). That status is the `
-        + "backend's own and is quoted above unchanged; the body is "
-        + "quoted below rather than paraphrased. This is NOT an "
-        + "unreachable backend, and it is NOT an empty payload.",
-      body: raw.slice(0, RELAYED_BODY_CHARS),
-      body_truncated: raw.length > RELAYED_BODY_CHARS,
-    });
+    return res.status(statusForUnreadableAnswer(r.status))
+      .json(notJsonAnswer(r, got.raw));
   }
   if (cacheControl && r.status === 200) {
-    res.setHeader("Cache-Control", cacheControl);
+    res.setHeader("Cache-Control",
+      saysNotReady(parsed) ? NOT_READY_CACHE_CONTROL : cacheControl);
   }
+  if (shared) setHeld(req, res, shared, got);
   res.status(r.status).json(parsed);
 }
 
@@ -418,8 +545,9 @@ export async function proxy(
  *  Vercel's CDN do the same: a 200 is fresh for 60s and may be served
  *  stale for 10 more minutes while ONE request revalidates it.
  *
- *  ONLY THESE FOUR, ONLY UNDATED, ONLY ANONYMOUS, ONLY A 200. A `date`
- *  board is a different question; a request carrying a cookie, an
+ *  ONLY THE ROUTES NAMED HERE, ONLY UNDATED, ONLY ANONYMOUS, ONLY A 200.
+ *  A `date` board is a different question (no route takes the key today, and
+ *  if one ever does it is not held); a request carrying a cookie, an
  *  Authorization or an operator token is never cached even though this
  *  proxy forwards none of them; an error is never cached, so a 503 is
  *  not replayed for a minute after the backend recovered. Admin, ops,
@@ -428,19 +556,56 @@ export const EDGE_CACHED_ROUTES: ReadonlySet<string> = new Set([
   "picker/board", "picker/review", "championships/board",
   "championships/review", "board/soon",
 ]);
-export const EDGE_CACHE_CONTROL =
-  "public, s-maxage=60, stale-while-revalidate=600";
+const held = (fresh: number, stale: number) =>
+  `public, s-maxage=${fresh}, stale-while-revalidate=${stale}`;
+export const EDGE_CACHE_CONTROL = held(60, 600);
 
-/** The Cache-Control a 200 on this request may carry, or undefined. */
+/** THE SLOW-CHANGING READS, HELD TOO (2026-12-21): ratings, counts, tables
+ *  and fixture lists. Patterns, because the competition key and the league
+ *  prefix are open sets. NOTHING LIVE BELONGS HERE: match hubs, minutes,
+ *  live-performance, scoreboards, markets, odds and cards are held by what
+ *  they say, for seconds (lib/edgeHold). */
+export const EDGE_CACHED_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^field\/(leagues|cups|nations)$/, held(300, 600)],
+  [/^site\/stats$/, held(600, 3600)],
+  [/^comp\/[a-z][a-z-]{1,20}\/ratings$/, held(300, 900)],
+  [/^comp\/[a-z][a-z-]{1,20}\/tournament$/, held(60, 240)],
+  [/^[a-z0-9-]+\/(standings|schedule)$/, held(60, 120)],
+];
+
+/** A 200 THAT SAYS "NOT YET" OR "THE READ FAILED" (2026-12-21): a `pending`
+ *  list, `available: false`, or no fixtures or tables at all. Held like a
+ *  full answer it would outlive the failure. An honestly empty table looks
+ *  the same from here and is treated the same. */
+export function saysNotReady(body: unknown): boolean {
+  if (body === null || typeof body !== "object") return true;
+  const b = body as Record<string, unknown>;
+  const empty = (v: unknown) => v === null || v === undefined
+    || (typeof v === "object" && Object.keys(v).length === 0);
+  if (b.available === false) return true;
+  if ("pending" in b && b.pending !== false && !empty(b.pending)) return true;
+  return ["fixtures", "tables", "conferences"].some(
+    (k) => k in b && empty(b[k]));
+}
+
+/** Held for 15 s, so that a failure is not asked about once per visitor. No
+ *  stale-while-revalidate: once it is 15 s old it must not be served again. */
+export const NOT_READY_CACHE_CONTROL = "public, s-maxage=15";
+
+/** A request that names nobody. */
+const anonymous = (h: NextApiRequest["headers"]): boolean =>
+  !h.cookie && !h.authorization && !h["x-admin-token"];
+
+/** The Cache-Control a 200 on this request may carry, or undefined.
+ *  `proxy()` shortens it for a 200 that `saysNotReady`. */
 export function edgeCacheControl(
   route: string, query: string, headers: NextApiRequest["headers"],
 ): string | undefined {
-  if (!EDGE_CACHED_ROUTES.has(route)) return undefined;
+  const control = EDGE_CACHED_ROUTES.has(route) ? EDGE_CACHE_CONTROL
+    : EDGE_CACHED_PATTERNS.find(([re]) => re.test(route))?.[1];
+  if (!control) return undefined;
   if (new URLSearchParams(query).has("date")) return undefined;
-  if (headers.cookie || headers.authorization || headers["x-admin-token"]) {
-    return undefined;
-  }
-  return EDGE_CACHE_CONTROL;
+  return anonymous(headers) ? control : undefined;
 }
 
 // --------------------------------------------------------------------
@@ -1049,13 +1214,19 @@ export function proxyAllowlistDrift(
 
 /** A backend read that keeps "never reached" apart from "answered". */
 export type Reached =
-  | { reached: true; res: Response }
+  /** `upstreamStatus` is what the backend itself said. It differs from
+   *  `res.status` in one case: a redirect, where `res` is the named 502
+   *  `reach` authored in its place. */
+  | { reached: true; res: Response; upstreamStatus: number }
   | { reached: false; detail: string; timedOut: boolean };
 
 /** fetch(), with the throw turned into a value. NOTHING else is inside
  *  the try — the body is read by `readJson` below, so a body that
  *  cannot be parsed can never be reported as a backend that was never
  *  contacted.
+ *
+ *  A REDIRECT IS NOT FOLLOWED: it comes back as the named 502
+ *  (`redirectAnswer`), so every relay answers it by relaying it.
  *
  *  BOUNDED (2026-09-25) by the same PROXY_TIMEOUT_MS as `proxy()`, unless
  *  the caller brings its own signal. A timeout comes back as
@@ -1064,12 +1235,49 @@ export type Reached =
 export async function reach(url: string, init?: RequestInit):
     Promise<Reached> {
   try {
-    return { reached: true, res: await fetch(url, {
+    const r = await fetch(url, {
       ...init, signal: init?.signal ?? AbortSignal.timeout(PROXY_TIMEOUT_MS),
-    }) };
+      redirect: "manual",
+    });
+    if (!isRedirect(r)) {
+      return { reached: true, res: r, upstreamStatus: r.status };
+    }
+    await r.body?.cancel().catch(() => {});
+    return { reached: true, upstreamStatus: r.status,
+             res: Response.json(redirectAnswer(r.status), { status: 502 }) };
   } catch (err) {
     return { reached: false, detail: String(err), timedOut: isTimeout(err) };
   }
+}
+
+/** `reach`, for a hand-written relay of a shared route (the card): one read
+ *  for everyone asking now, handed to each caller as its own Response. `held`
+ *  puts the hold on that caller's answer once the relay is satisfied with
+ *  it. */
+export async function reachShared(route: string, backendPath: string):
+    Promise<Reached & { held: (req: NextApiRequest, res: NextApiResponse) => void }> {
+  const got = await readShared(route, `${BACKEND}${backendPath}`, PROXY_TIMEOUT_MS);
+  const held = (req: NextApiRequest, res: NextApiResponse) => {
+    answerInFull(req);
+    setHeld(req, res, route, got);
+  };
+  if (got.kind === "threw") {
+    return { reached: false, detail: String(got.err), timedOut: isTimeout(got.err), held };
+  }
+  if (got.kind === "redirect") {
+    return { reached: true, upstreamStatus: got.status, held,
+             res: Response.json(redirectAnswer(got.status), { status: 502 }) };
+  }
+  const { r } = got;
+  if (got.kind === "read" && isOffline(r)) {
+    return { reached: true, res: r, upstreamStatus: r.status, held };
+  }
+  const body = got.kind === "read" ? got.raw
+    : new ReadableStream({ start: (c) => c.error(got.err) });
+  const bare = [101, 204, 205, 304].includes(r.status);
+  return { reached: true, upstreamStatus: r.status, held,
+           res: new Response(bare ? null : body,
+                             { status: r.status, headers: r.headers }) };
 }
 
 // --------------------------------------------------------------------
@@ -1109,28 +1317,100 @@ export const QUERY_BOUNDS: ReadonlyArray<
 /** Parameters that are integers wherever they appear, bounded or not. */
 const INTEGER_PARAMS = ["days", "back", "limit", "hours", "season"];
 
+/** THE QUERY KEYS EACH ROUTE TAKES (2026-12-21). A route absent here takes
+ *  NO query at all; an unknown key, or a known one given twice, is the named
+ *  400. A route that gains a parameter gains it here. */
+export const QUERY_KEYS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
+  [/^(mls|epl|ligamx|laliga|friendlies)\/schedule$/, ["days"]],
+  [/^friendlies\/fixtures(\/\d{1,12})?$/, ["days"]],
+  [/^xg\/friendlies$/, ["days"]],
+  [/^comp\/[a-z][a-z-]{1,20}\/fixtures$/, ["days", "season"]],
+  [/^comp\/[a-z][a-z-]{1,20}\/drift$/, ["event", "hours"]],
+  [/^picker\/board$/, ["days", "leagues"]],
+  [/^picker\/review$/, ["back", "leagues"]],
+  // no `date`: the site never asks for a dated board
+  [/^championships\/board$/, ["days"]],
+  [/^championships\/review$/, ["back"]],
+  [/^board\/soon$/, ["days"]],
+];
+
+/** THE BOARDS' VALUES, NOT ONLY THEIR KEYS: these four routes answer the
+ *  questions the site asks and no others. `leagues` is the Cups tab's list
+ *  and the two narrowed pages (`/trivela/ucl`, `/trivela/efl-cup`); the
+ *  windows are DEFAULT_DAYS. e2e/proxy-hardening.spec.ts reads the pages and
+ *  holds the two equal. What only the e2e specs ask is in
+ *  HARNESS_QUERY_VALUES. */
+const BOARD_LEAGUES = ["ucl", "eflcup", CUP_BOARD_COLUMNS.join(",")];
+export const QUERY_VALUES: Readonly<
+  Record<string, Readonly<Record<string, readonly string[]>>>
+> = {
+  "picker/board": { days: [String(DEFAULT_DAYS)], leagues: BOARD_LEAGUES },
+  "picker/review": { back: [String(DEFAULT_DAYS)], leagues: BOARD_LEAGUES },
+  "championships/board": { days: [String(DEFAULT_DAYS)] },
+  "championships/review": { back: [String(DEFAULT_DAYS)] },
+};
+
+/** WHAT ONLY THE E2E SPECS ASK through the real proxy, on top of the site's
+ *  own values; a key absent from QUERY_KEYS is admitted with these values.
+ *  Read only when `harness()`, so a deployment refuses every one. */
+export const HARNESS_QUERY_VALUES: typeof QUERY_VALUES = {
+  "picker/board": { days: ["2"], leagues: ["mls"] },
+  "picker/review": { back: ["1", "7"], leagues: ["mls"], shots: ["true", "false"] },
+};
+
+/** Was this app started by playwright.config.ts? It is the only thing that
+ *  sets the variable; it is unset in every deployment. */
+const harness = () => process.env.SUGGESTER_E2E_QUERY_KEYS === "on";
+
+/** The harness's own keys (`__holdout_probe`, `__standin_delay_ms`, …),
+ *  answered by its local servers. */
+const harnessKey = (key: string) =>
+  harness() && /^__(holdout|standin)_[a-z0-9_]{1,40}$/.test(key);
+
+/** A VALUE THE SITE NO LONGER ASKS FOR IS USUALLY AN OLD TAB: one opened
+ *  before a deploy still sends that build's cup list or window. The page
+ *  prints a 4xx's `detail` on its failure card and does not retry it
+ *  (pickerApi `readBoard`), so this sentence reaches that tab's reader as it
+ *  is. Kept plain: `readFailure` replaces anything that looks like code. */
+export const STALE_PAGE_DETAIL =
+  "This tab shows an older version of the page. Reload the page.";
+
 /** Null when the query string is acceptable for this route, or the
- *  reason it is not. */
+ *  reason it is not. The caller's own bytes are never quoted back. */
 export function queryBreach(route: string, query: string): string | null {
   const params = new URLSearchParams(query);
   const bounds = QUERY_BOUNDS.find(([re]) => re.test(route))?.[1] ?? {};
-  const keys = new Set([...INTEGER_PARAMS, ...Object.keys(bounds)]);
-  for (const key of keys) {
+  const known = QUERY_KEYS.find(([re]) => re.test(route))?.[1] ?? [];
+  const values = ownEntry(QUERY_VALUES, route) ?? {};
+  const extra = (harness() && ownEntry(HARNESS_QUERY_VALUES, route)) || {};
+  for (const key of new Set(params.keys())) {
+    if (harnessKey(key)) continue;
+    if (!known.includes(key) && !ownEntry(extra, key)) {
+      return "the query carries a parameter this route does not take ("
+        + (known.length ? `it takes ${known.map((k) => `\`${k}\``).join(", ")}`
+          : "it takes none") + ")";
+    }
     const all = params.getAll(key);
-    if (all.length === 0) continue;
     if (all.length > 1) return `\`${key}\` is given ${all.length} times`;
-    if (!/^\d{1,4}$/.test(all[0])) return `\`${key}\` is not an integer`;
-    const b = bounds[key];
-    const n = Number(all[0]);
-    if (b && (n < b[0] || n > b[1]))
-      return `\`${key}\` must be between ${b[0]} and ${b[1]}`;
+    const value = all[0];
+    if (INTEGER_PARAMS.includes(key)) {
+      // one spelling per number: `08` would be a second CDN key for 8
+      if (!/^(0|[1-9]\d{0,3})$/.test(value)) return `\`${key}\` is not an integer`;
+      const b = bounds[key];
+      if (b && (Number(value) < b[0] || Number(value) > b[1]))
+        return `\`${key}\` must be between ${b[0]} and ${b[1]}`;
+    }
+    const allowed = [...(values[key] ?? []), ...(ownEntry(extra, key) ?? [])];
+    if (allowed.length > 0 && !allowed.includes(value))
+      return STALE_PAGE_DETAIL;
   }
   return null;
 }
 
 /** A league/catch-all proxy, whole: method, allowlist, query bounds,
  *  then `proxy()` confined to `/api/<prefix>/`. The query string is
- *  forwarded VERBATIM once it passes — e2e/proxy-forwarding.ts asserts
+ *  forwarded VERBATIM once every key and value is one the route takes
+ *  (`queryBreach`) — e2e/proxy-forwarding.ts asserts
  *  exactly that. */
 export function proxyLeague(
   req: NextApiRequest, res: NextApiResponse, prefix: string,
@@ -1150,13 +1430,17 @@ export function proxyLeague(
     return res.status(400).json({
       error: "invalid_parameter",
       reason: "invalid_parameter",
-      detail: `${bad} on ${prefix}/${segs}. This refusal is authored `
-        + "here: no backend was contacted.",
+      detail: bad === STALE_PAGE_DETAIL
+        ? `${bad} (No backend was contacted.)`
+        : `${bad} on ${prefix}/${segs}. This refusal is authored `
+          + "here: no backend was contacted.",
     });
   }
-  return proxy(req, res, `/api/${prefix}/${segs}${qs}`, `/api/${prefix}/`,
-               proxyTimeoutMs(`${prefix}/${segs}`),
-               edgeCacheControl(`${prefix}/${segs}`, qs.slice(1), req.headers));
+  const route = `${prefix}/${segs}`;
+  return proxy(req, res, `/api/${route}${qs}`, `/api/${prefix}/`,
+               proxyTimeoutMs(route),
+               edgeCacheControl(route, qs.slice(1), req.headers),
+               isShared(route) ? route : undefined);
 }
 
 /** A response body, parsed, or a NAMED reason it could not be. `raw` is
@@ -1173,15 +1457,15 @@ export async function readJson(r: Response): Promise<ParsedBody> {
     raw = await r.text();
   } catch (err) {
     return { ok: false, raw: null,
-             why: `the backend answered ${r.status} and the body could `
-                + `not be read to the end (${String(err)})` };
+             why: `the backend answered ${r.status}, but the answer was cut off `
+                + `(${String(err)})` };
   }
   try {
     return { ok: true, raw, body: JSON.parse(raw) };
   } catch {
     return { ok: false, raw,
-             why: `the backend answered ${r.status} with a body that is `
-                + `not JSON (${raw.length} characters, content-type `
+             why: `the backend answered ${r.status} with something that is not `
+                + `JSON (${raw.length} characters, content-type `
                 + `${r.headers.get("content-type") ?? "absent"})` };
   }
 }

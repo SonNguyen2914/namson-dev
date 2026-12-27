@@ -128,7 +128,7 @@ test.describe("trades & grounds on the console", () => {
       await openConsole(page, serveOk({ ...LEDGER_RECORDED, summary }));
       await view(page, "#performance");
       await expect(page.getByTestId("ledger-day-limit"))
-        .toContainText("daily loss limit $10.00 (from the status route)");
+        .toContainText("daily loss limit $10.00");
     });
 
   test("a P&L the backend could not read is said, and the totals say they "
@@ -137,7 +137,7 @@ test.describe("trades & grounds on the console", () => {
         totals: { ...LEDGER_RECORDED.summary.totals, unknown: 1 } };
       await openConsole(page, serveOk({ ...LEDGER_RECORDED, summary }));
       await expect(page.getByTestId("ledger-incomplete"))
-        .toContainText("incomplete: 1 row had a fill that could not be read");
+        .toContainText("incomplete: 1 row with an unreadable fill left out");
     });
 
   test("filters go to the backend as named parameters; clearing them asks "
@@ -191,7 +191,7 @@ test.describe("trades & grounds on the console", () => {
       await expect(page.getByTestId("ledger-row")).toHaveCount(LEDGER_PAGE_1.rows.length);
       await page.getByTestId("ledger-more").click();
       await expect(page.getByTestId("ledger-more-error")).toHaveText(
-        "the older page could not be read — HTTP 500 — the journal read fell over");
+        "older page not read — HTTP 500 — the journal read fell over");
       await expect(page.getByTestId("ledger-row")).toHaveCount(LEDGER_PAGE_1.rows.length);
       await expect(page.getByTestId("ledger-more")).toBeEnabled();
     });
@@ -241,7 +241,7 @@ test.describe("trades & grounds on the console", () => {
         expect(old[c], c).toBe("");
       }
       await expect(page.getByTestId("ops-ledger"))
-        .toContainText("blank cell = not recorded");
+        .toContainText("Blank cell = not recorded");
     });
 
   test("an empty window says so; filtered to nothing says that",
@@ -249,7 +249,7 @@ test.describe("trades & grounds on the console", () => {
       await openConsole(page, () => ({ status: 200, body: {
         ...LEDGER_RECORDED, rows: [], summary: null } }));
       await expect(page.getByTestId("ledger-none"))
-        .toHaveText("No orders on record in this window.");
+        .toHaveText("No orders in this window.");
       await expect(page.getByTestId("ledger-summary-absent"))
         .toContainText("summary not sent");
       await page.getByTestId("ledger-filter-competition").selectOption("mls");
@@ -259,17 +259,17 @@ test.describe("trades & grounds on the console", () => {
 
   for (const [what, answer, words] of [
     ["a refusal", { status: 403, body: { detail: "operator credentials required" } },
-      "token rejected — the backend refused it (operator credentials required)"],
+      "token rejected (operator credentials required)"],
     ["a server error", { status: 500, body: { detail: "the journal read fell over" } },
-      "the ledger read failed (HTTP 500) — the journal read fell over"],
+      "ledger read failed (HTTP 500) — the journal read fell over"],
     ["a 422 on a filter", { status: 422, body: { detail: "phase 'x' is not one of …" } },
-      "the ledger read failed (HTTP 422) — phase 'x' is not one of …"],
+      "ledger read failed (HTTP 422) — phase 'x' is not one of …"],
     ["a 200 that is not JSON", { status: 200, raw: "<html>gateway</html>" },
-      "the ledger read failed (HTTP 200) — the answer was not JSON"],
+      "ledger read failed (HTTP 200) — the answer was not JSON"],
     ["a 200 that is not an object", { status: 200, body: [] },
-      "the ledger read failed (HTTP 200) — the answer was not an object"],
+      "ledger read failed (HTTP 200) — unreadable answer"],
     ["a 200 with no rows list", { status: 200, body: { summary: LEDGER_RECORDED.summary } },
-      "the ledger read failed (HTTP 200) — the answer carried no rows list"],
+      "ledger read failed (HTTP 200) — the answer had no rows"],
   ] as [string, Answer, string][]) {
     test(`${what} is named, never drawn as an empty ledger`, async ({ page }) => {
       await openConsole(page, () => answer);
@@ -284,7 +284,7 @@ test.describe("trades & grounds on the console", () => {
     + "console stands", async ({ page }) => {
       await openConsole(page, () => ({ status: 404, body: { available: false } }));
       await expect(page.getByTestId("ledger-unavailable"))
-        .toContainText("Trades & grounds not available yet");
+        .toContainText("Not available yet");
       await expect(page.getByTestId("ledger-table")).toHaveCount(0);
       await expect(page.getByTestId("ops-strip")).toBeVisible();
       await view(page, "#portfolio");
@@ -298,9 +298,9 @@ test.describe("trades & grounds on the console", () => {
       // ONE DISCLAIMER (quiet pass): the header says it; the panel's words
       // are behind its ⓘ
       await expect(page.getByTestId("ops-disclosure")).toContainText("experimental · unproven");
-      await expect(s).toContainText("the trader's own estimate at the time");
+      await expect(s).toContainText("the trader's own estimate");
       await expect(s).toContainText("not evidence of an edge");
-      await expect(s).toContainText("your own manual bets are not here");
+      await expect(s).toContainText("not your manual bets");
       await expect(s).not.toContainText(/\bTAKE\b/);
     });
 

@@ -80,7 +80,7 @@ test.describe("a 200 is not a payload, on the viewer as on the page", () => {
       // The sentence is `fetchRatings`'s own, carried through
       // `readFailure`. It says there is NO PAYLOAD, which is the fact —
       // never that the competition has no field.
-      await expect(err).toContainText(/no payload|could not be read/i);
+      await expect(err).toContainText(/could not be read/i);
 
       // AND IT MUST NOT CLAIM THE OTHER THING. "nobody has measured this
       // competition" is a statement about the measurement; this was a
@@ -316,7 +316,7 @@ test.describe("an absent strength read is named", () => {
     await expect(cell).toBeVisible();
     // NAMED, not marked. The old branch returned exactly "—".
     expect((await cell.innerText()).trim()).not.toBe("—");
-    await expect(cell).toContainText(/no read attached/i);
+    await expect(cell).toContainText(/no rating/i);
   });
 
   test("a read that failed keeps its own named reason", async ({ page }) => {

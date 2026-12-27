@@ -147,7 +147,7 @@ test.describe("the console says why the trader skips in play", () => {
       // a code no registry names: itself, and said to have no words
       await expect(reasonRows(skips).nth(3)).toContainText("in-play brand new code");
       await expect(words(reasonRows(skips).nth(3))).toHaveAttribute("title",
-        /no plain words for this code yet.*inplay_brand_new_code/);
+        /no words for this code yet.*inplay_brand_new_code/);
     });
 
   test("the day's in-play refusals are drawn per reason, in plain words",
@@ -244,7 +244,7 @@ test.describe("the console says why the trader skips in play", () => {
         ...RECORDED_IP, v2: { error: "OperationalError" } }));
       for (const id of ["inplay-skips", "inplay-refusals"]) {
         await expect(page.getByTestId(id)).toContainText("not served");
-        await expect(page.getByTestId(id)).toContainText("failed on the backend");
+        await expect(page.getByTestId(id)).toContainText("failed");
         await expect(page.getByTestId(id)).not.toContainText("none");
       }
     });

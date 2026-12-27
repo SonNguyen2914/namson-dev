@@ -18,10 +18,18 @@
 // This module is imported by client components: it holds no secret and
 // reads nothing.
 
+import { cannotBeSent } from "./consoleSend";
+
 /** the request header the proxy reads (lower-case, as fetch sends it) */
 export const SECOND_FACTOR_REQUEST_HEADER = "x-trading-operator-secret";
 
 export const SECOND_FACTOR_MESSAGE = "This action needs the trading operator secret";
+
+/** WHAT TO SAY INSTEAD OF SENDING, when the secret as typed cannot travel in
+ *  a header (a curly quote or a hidden space from a copy); null when it can. */
+export const secretNotSent = (secret: string): string | null => cannotBeSent(secret)
+  ? "Not sent: the trading secret has a character that cannot be sent. Clear it and paste again. Nothing was changed."
+  : null;
 
 /** The header for a risk-raising press: the secret as typed, trimmed;
  *  nothing at all when none is held. */
@@ -44,9 +52,9 @@ export function secondFactorRefusal(status: number, body: unknown,
   }
   // the backend itself is not set up: no secret typed here would help
   if (/not set on this server|equals ADMIN_TOKEN/i.test(detail)) {
-    return `${SECOND_FACTOR_MESSAGE} — and the backend is refusing every such action: ${detail}.`;
+    return `${SECOND_FACTOR_MESSAGE} — and the backend refuses all of them: ${detail}.`;
   }
   return held
     ? `${SECOND_FACTOR_MESSAGE} — the secret entered was not accepted. Nothing was changed.`
-    : `${SECOND_FACTOR_MESSAGE} — enter it in the "trading secret" field beside the operator token. Nothing was changed.`;
+    : `${SECOND_FACTOR_MESSAGE} — enter it in the "trading secret" field. Nothing was changed.`;
 }

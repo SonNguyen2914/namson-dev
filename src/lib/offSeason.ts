@@ -44,6 +44,13 @@ export function asInstant(iso: string): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T12:00:00Z` : iso;
 }
 
+/** The year of a day that is not in this one (both in America/Los_Angeles),
+ *  "" otherwise. */
+export function otherYear(at: Date, now: Date = new Date()): string {
+  const y = YEAR.format(at);
+  return y === YEAR.format(now) ? "" : y;
+}
+
 /** "Sat Oct 17" — or "Tue Feb 2, 2027" when the match is not in this
  *  year (both in America/Los_Angeles) — for an ISO kickoff or match day;
  *  null for nothing parseable. `now` is the year it is measured against. */
@@ -53,7 +60,8 @@ export function returnDate(iso: string | null | undefined,
   const d = new Date(asInstant(iso));
   if (Number.isNaN(d.getTime())) return null;
   const day = DAY.format(d).replace(",", "");
-  return YEAR.format(d) === YEAR.format(now) ? day : `${day}, ${YEAR.format(d)}`;
+  const y = otherYear(d, now);
+  return y ? `${day}, ${y}` : day;
 }
 
 /** THE BACKEND'S ANSWER (`leagues[slug].next_match`): the kickoff of the
@@ -194,9 +202,8 @@ export function restLine(next: string | null | undefined, cup: boolean,
                          now: Date = new Date()): string {
   if (next && !Number.isNaN(new Date(asInstant(next)).getTime())) {
     const at = asInstant(next);
-    const y = YEAR.format(new Date(at));
-    const year = y === YEAR.format(now) ? "" : `, ${y}`;
-    return `next · ${label(at).toLowerCase()}${year}`;
+    const y = otherYear(new Date(at), now);
+    return `next · ${label(at).toLowerCase()}${y ? `, ${y}` : ""}`;
   }
   return cup ? `next round · ${NOT_ANNOUNCED}` : `next fixture · ${NOT_ANNOUNCED}`;
 }

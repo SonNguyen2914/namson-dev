@@ -21,7 +21,8 @@
 // agrees with it (no hydration mismatch), and a good answer replaces
 // figures after mount. There is no spinner, no skeleton and no error
 // text, because a number that has not arrived is a number the page
-// already has.
+// already has; one quiet line says when the baked ones were counted
+// (`bakedNote`).
 //
 // A FIGURE IS REPLACED ONLY BY A WHOLE, WELL-FORMED ONE. A figure the
 // backend has not counted yet is served as `raw: null` — never zero — and
@@ -39,7 +40,9 @@
 import { useEffect, useState } from "react";
 
 export type FigureKey = "matches" | "competitions" | "markets" | "tests";
-export type Figure = { key: FigureKey; display: string; label: string; sub?: string };
+export type Figure = { key: FigureKey; display: string; label: string; sub?: string;
+  /** set when the route served this one; absent on a baked figure */
+  live?: true };
 /** where the figures on screen came from */
 export type FigureSource = "baked" | "live";
 
@@ -81,11 +84,25 @@ export function mergeStats(body: unknown): { figures: Figure[]; source: FigureSo
     const display = text(r.display, 16);
     if (!display || !DISPLAY.test(display) || /^[0,]+\+?$/.test(display)) return f;
     live += 1;
-    return { key: f.key, display,
+    return { key: f.key, display, live: true as const,
       label: text(r.label, 60) ?? f.label,
       ...(f.key === "matches" ? { sub: text(r.sublabel, 60) ?? f.sub } : {}) };
   });
   return { figures, source: live > 0 ? "live" : "baked" };
+}
+
+/** When the baked figures were counted. */
+export const BAKED_WHEN = "October 2026";
+
+/** WHAT THE BAKED FIGURES SAY ABOUT THEMSELVES (2026-12-22): which of the
+ *  four were not read now, and when they were counted. Null when all four
+ *  are live. True from the server's first render, before any read. */
+export function bakedNote(figures: readonly Figure[]): string | null {
+  const baked = figures.filter((f) => !f.live);
+  if (baked.length === 0) return null;
+  const when = `counted in ${BAKED_WHEN}`;
+  return baked.length === figures.length ? when
+    : `${baked.map((f) => f.label).join(", ")}: ${when}`;
 }
 
 const READ_MS = 8000;

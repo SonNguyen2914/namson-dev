@@ -204,6 +204,9 @@ test.describe("the same rule on the Leagues tab", () => {
     (b.leagues as Record<string, Obj>).eredivisie.season =
       { state: "not_started", next_fixture: "2027-01-16T19:00Z" };
     await page.setViewportSize({ width: 1440, height: 900 });
+    // the line prints a year only when it is not this year's, so the clock
+    // is set: read on the real one, this turned red on 1 January 2027
+    await page.clock.install({ time: new Date(CUPS_CLOCK) });
     await remember(page, "leagues");
     await routeEight(page, b);
     await page.route("**/api/championships/**", (r) => r.fulfill(json(CHAMP_BOARD)));

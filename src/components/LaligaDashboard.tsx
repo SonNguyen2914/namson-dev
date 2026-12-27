@@ -21,8 +21,9 @@
 // still in flight, and one that FAILED. A permanent "loading…" is a lie,
 // and a failure that renders as "no fixtures" is a worse one.
 import Link from "next/link";
-import { useState } from "react";
-import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
+import { useRef, useState } from "react";
+import { failedRead, feedDown, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
+import { nothingSoon, paced } from "../lib/quietPace";
 import { pollReads, usePoll } from "../lib/usePoll";
 
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
@@ -105,6 +106,8 @@ export default function LaligaDashboard() {
   const [stateReadFailed, setStateReadFailed] =
     useState<{ odds: boolean; status: boolean }>({ odds: false, status: false });
 
+  const aged = standings.s === "ok" ? tableAge(standings.d) : null;
+
   // THE SLOW READS, every 5 minutes (2026-12-21, review P4): the week, the
   // table and the model's status change by the matchday, and were asked
   // every 60s beside the live three. Still a poll rather than a read per
@@ -122,13 +125,16 @@ export default function LaligaDashboard() {
     ]).then(([sc, stn, sts]) => {
       if (signal.aborted) return;
       setWeek(settle<Fixture[]>(sc ? sc.fixtures ?? [] : null, why["schedule?days=7"]));
-      setStandings(settle<StandingsPayload>(stn, why.standings));
+      // an answer without its tables is an empty table, never a crash
+      setStandings(settle<StandingsPayload>(stn ? { ...stn, tables: stn.tables ?? [] } : null, why.standings));
       setStatus(sts ?? null);
       setStateReadFailed((f) => ({ ...f, status: sts == null }));
     });
     return settled();
   }, 5 * 60_000, []);
 
+  // (every 5 minutes while no match is within a day: lib/quietPace)
+  const quiet = useRef(false);
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
   // (audit F5 — this was a bare setInterval).
@@ -139,7 +145,7 @@ export default function LaligaDashboard() {
     const why: Record<string, unknown> = {};
     const read = (sub: string) => get(`/api/laliga/${sub}`).then(j)
       .catch((e) => { why[sub] = e; return null; });
-    Promise.all([
+    const board = Promise.all([
       read("scoreboard"),
       read("markets"),
       // The odds board is EMPTY while the model is dark; polled anyway
@@ -148,6 +154,7 @@ export default function LaligaDashboard() {
       read("odds"),
     ]).then(([sb, mkt, od]) => {
       if (!alive) return;
+      if (sb) quiet.current = nothingSoon(sb.fixtures ?? [], Date.now());
       setToday(settle<Fixture[]>(sb ? sb.fixtures ?? [] : null, why.scoreboard));
       setBooks(settle<GameBook[]>(mkt ? mkt.games ?? [] : null, why.markets));
       setUnavail(unavailableOf(mkt));
@@ -163,7 +170,8 @@ export default function LaligaDashboard() {
         setOdds({ s: "ok", d: map });
       }
     });
-    return settled();
+    await board;
+    return paced(await settled(), quiet.current);
   }, 60000, []);
 
   // ESPN's scoreboard bucket is a MATCHDAY, not a calendar day — the
@@ -175,14 +183,14 @@ export default function LaligaDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
+  const slate = slateHeading(today, allToday, "ESPN live feed");
   const dark = model?.model_state === "dark" || model?.model_dark
     || status?.model_dark;
   // the odds read's own word; the status read stands in for "dark" only
   const modelState: ModelState = odds.s === "loading" ? "loading"
     : dark ? "dark" : modelStateOf(model?.model_state);
   const stateNote = status?.model_dark_note || (dark
-    ? "No odds render until an approval is earned through the evaluation "
-      + "ladder on real results." : null);
+    ? "No odds until the model is approved." : null);
   const blockers = status?.counts?.blockers ?? [];
   const nr = model?.no_runs_reason;
   // A FAILED ODDS READ IS NOT AN ABSENT PREDICTION. The map is handed
@@ -207,18 +215,14 @@ export default function LaligaDashboard() {
               className="mb-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
               The{" "}
               {stateReadFailed.odds && stateReadFailed.status
-                ? "shadow-odds and model-status reads"
-                : stateReadFailed.odds ? "shadow-odds read" : "model-status read"}
-              {" "}did not land. Whatever this section does not say about
-              the model below — its state, its blockers, its xG note — is
-              unread rather than unstated, and the version above it is
-              this page&apos;s own default, not something the backend
-              confirmed on this poll.
+                ? "shadow odds and model status were"
+                : stateReadFailed.odds ? "shadow odds were" : "model status was"}
+              {" "}not read. The version above is not confirmed.
             </p>
           )}
           <h2 className="mb-2 text-lg font-medium text-ink-hi">
             {dark
-              ? "Dark — no approval decision exists"
+              ? "Dark — not approved"
               : model?.model_state === "approved_no_runs"
                 ? "Approved, no runs yet"
                 : model?.model_state === "approved"
@@ -272,23 +276,22 @@ export default function LaligaDashboard() {
 
       <Reveal>
         <section>
-          <Eyebrow className="mb-2" tone="accent">fixtures · live data</Eyebrow>
+          <Eyebrow className="mb-2" tone="accent">fixtures{slate.live}</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">
-            {allToday ? "Today's slate" : "Next matchday"}{" "}
-            <span className="text-sm font-normal text-ink-low">
-              · ESPN live feed, 60s poll
-            </span>
+            {slate.title}
+            {slate.note && (
+              <span className="text-sm font-normal text-ink-low"> {slate.note}</span>
+            )}
           </h2>
           {odds.s === "error" && (
             <Empty>
-              la liga shadow-odds read failed — no model number is shown on
-              any fixture below, and that is not the same as no run existing
+              la liga shadow odds not read; runs may exist
             </Empty>
           )}
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>{feedDown(today, "la liga fixture", "60s")}</Empty>
+            <Empty>{feedDown(today, "la liga fixture")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no la liga fixtures scheduled</Empty>
           ) : (
@@ -324,12 +327,12 @@ export default function LaligaDashboard() {
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
             Raw exchange prices.{" "}
             <ModelStateNote state={modelState} version="laliga-2026-v0" />{" "}
-            Real-money signals are disabled server-side.
+            This page places no orders.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
+            <Empty>{feedDown(books, "kalshi book")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>no open la liga books right now</Empty>
           ) : (
@@ -345,7 +348,7 @@ export default function LaligaDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>{feedDown(week, "la liga schedule", "5 min")}</Empty>
+            <Empty>{feedDown(week, "la liga schedule")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -376,24 +379,24 @@ export default function LaligaDashboard() {
         <section>
           <Eyebrow className="mb-2" tone="accent">the table</Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">Standings</h2>
+          {aged && (
+            <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>
+          )}
           {standings.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : standings.s === "error" ? (
-            <Empty>{feedDown(standings, "la liga standings", "5 min")}</Empty>
+            <Empty>{feedDown(standings, "la liga standings")}</Empty>
           ) : standings.d.preseason || standings.d.tables.length === 0 ? (
             <Empty>
               {standings.d.preseason
-                ? "no standings yet — no match has been played this season. "
-                  + "ESPN serves 20 all-zero rows ranked alphabetically "
-                  + "here, and rendering that would fabricate an order"
+                ? "no standings yet — no match has been played this season"
                 // AN ANSWERED EMPTY READ MUST NOT BORROW THE FAILURE'S
                 // WORD. This branch said "standings unavailable", which
                 // is what the `error` branch two lines up says about a
                 // read that never landed — the same collapse pointing
                 // the other way. The feed answered here; it carried no
                 // table, and it did not say the season had not started.
-                : "the standings feed answered and carried no table — "
-                  + "not preseason, and not a failed read"}
+                : "no table sent"}
             </Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6">

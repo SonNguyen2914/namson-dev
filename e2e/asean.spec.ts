@@ -245,7 +245,7 @@ test("bracket cards ghost their slots as forecast, never model", async ({
   await expect(page.getByText(/Thailand 62%/).first()).toBeVisible();
   // the projected disclaimer sits under the cards
   await expect(
-    page.getByText(/pairings are not drawn until the groups finish/i)
+    page.getByText(/pairings wait for the groups to finish/i)
       .first(),
   ).toBeVisible();
   // the ghost line says forecast — the word "model:" may not appear

@@ -79,8 +79,8 @@ function Grounds({ r }: { r: LedgerRow }) {
       </p>
       {order && g.status !== "recorded" && (
         <p className="text-[12px] text-warn">
-          ◆ grounds {g.status === "truncated" ? "truncated — the inputs were too large to keep"
-            : "not recorded on this row"} — every ground below is named as such
+          ◆ grounds {g.status === "truncated" ? "truncated: too large to keep"
+            : "not recorded"}
         </p>
       )}
       <div className="grid gap-x-6 gap-y-1 lg:grid-cols-3">
@@ -88,13 +88,13 @@ function Grounds({ r }: { r: LedgerRow }) {
           <h4 className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-mid">Pricing</h4>
           {order ? (
             <>
-              <G field="fair" k="fair probability (its own)">{fairWords(g, r.side)}</G>
+              <G field="fair" k="fair (its own)">{fairWords(g, r.side)}</G>
               <G field="consensus" k="bookmaker consensus">{consensusWords(g.consensus)}</G>
               <G field="model" k="our model (unvalidated)">{modelWords(g.model)}</G>
               <G field="blend" k="blend & learner">{blendWords(g.blend)}</G>
               <G field="maker" k="maker price">{makerWords(g)}</G>
               <G field="fee" k="fee">{feeWords(g)}</G>
-              <G field="edge" k="edge after fee (its own estimate)">{edgeGroundWords(r)}</G>
+              <G field="edge" k="edge after fee (estimate)">{edgeGroundWords(r)}</G>
             </>
           ) : (
             <G field="handover" k={ROW_TYPE_WORDS[r.row_type]}>{handoverWords(g.handover)}</G>
@@ -208,7 +208,7 @@ function Row({ r, open, onToggle, boxW }: { r: LedgerRow; open: boolean; onToggl
           <span className="block truncate text-[11px] text-ink-low" title={`${compLabel(r.competition)} · kickoff ${when(fx.kickoff_utc)}`}>
             {compLabel(r.competition)} · {fx.kickoff_utc ? whenShort(fx.kickoff_utc) : NOT_RECORDED}
             {fx.key_source === "same_event" && (
-              <span data-testid="ledger-fixture-borrowed" title="fixture from an order on the same Kalshi event (not recorded on this row)"> · borrowed</span>
+              <span data-testid="ledger-fixture-borrowed" title="Fixture from another order on the same Kalshi event"> · borrowed</span>
             )}
           </span>
         </td>
@@ -305,9 +305,7 @@ function WouldBeLine({ s }: { s: WouldBeSummary | null }) {
       <p className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-low">
         <span data-testid="ledger-would-be-line" className="tc-num">{words}</span>
         <Info label="the would-be line" testid="ledger-would-be-info">
-          Not real money. Orders that were cancelled or expired with contracts unfilled: what those contracts
-          would have made at the order&apos;s own price, the fee included, against the market&apos;s result. Never
-          in the totals or the P&amp;L.
+          Not real money. What unfilled orders would have made, fee included. Never in the totals or the P&amp;L.
         </Info>
       </p>
       {s.by_reason.length > 0 && (
@@ -425,11 +423,8 @@ export function TradesView({ now, source, client, setClient, open, setOpen, stat
   return (
     <div className="space-y-3">
       <Panel testid="ops-ledger" title="Trades" cid="ledger" summary={summary}
-        info={<>Every order the trader placed and every contract you handed over to it: the grounds it recorded when
-          it placed, what became of the order, and — once its market settled in the trader&apos;s journal — the result
-          and that order&apos;s own P&amp;L. &ldquo;Edge&rdquo; is the trader&apos;s own estimate at the time, not
-          evidence of an edge, and our model&apos;s number is unvalidated. Only the trader&apos;s orders and handed-over contracts: your own manual
-          bets are not here. Prices in cents of the side bought (the YES book beside it); money in dollars.</>}
+        info={<>The trader&apos;s orders and handed-over contracts; not your manual bets. &ldquo;Edge&rdquo; is the
+          trader&apos;s own estimate, not evidence of an edge. Prices are for the side bought.</>}
         meta={l ? <Freshness at={at} now={now} cadenceMs={source.cadenceMs} failed={read.kind === "error"} /> : undefined}
         bodyClass="py-0">
 
@@ -499,7 +494,7 @@ export function TradesView({ now, source, client, setClient, open, setOpen, stat
               <button type="button" data-testid="ledger-export" onClick={exportCsv}
                 className={`${CTRL} border-tc-line-strong font-medium`}>Export CSV</button>
               <Info label="the CSV export">
-                The {rows.length} loaded rows · blank cell = not recorded · your own download, never research data.
+                The {rows.length} loaded rows. Blank cell = not recorded.
               </Info>
             </span>
           )}
@@ -508,24 +503,24 @@ export function TradesView({ now, source, client, setClient, open, setOpen, stat
         <div className="px-4 py-2">
           {read.kind === "unavailable" && (
             <p data-testid="ledger-unavailable" className="text-[12.5px] text-ink-low">
-              Trades &amp; grounds not available yet
+              Not available yet
             </p>
           )}
-          {read.kind === "refused" && <ErrorNote testid="ledger-error">token rejected — the backend refused it ({read.detail})</ErrorNote>}
-          {read.kind === "error" && <ErrorNote testid="ledger-error" tone="warn">the ledger read failed (HTTP {read.status}) — {read.detail}</ErrorNote>}
+          {read.kind === "refused" && <ErrorNote testid="ledger-error">token rejected ({read.detail})</ErrorNote>}
+          {read.kind === "error" && <ErrorNote testid="ledger-error" tone="warn">ledger read failed (HTTP {read.status}) — {read.detail}</ErrorNote>}
           {read.kind === "idle" && !l && <InfoNote>reading…</InfoNote>}
 
           {l && (
             <div data-testid="ledger-body" data-stale={stale || undefined}>
               {page?.scan_complete === false && (
                 <p data-testid="ledger-scan-partial" role="note" className="mb-1.5 text-[12px] text-warn"
-                  title="the summary and these rows cover those; narrow the dates to see older ones">
+                  title="Narrow the dates to see older ones">
                   ◆ only the newest {page.scan_max ?? "?"} journal rows were read
                 </p>
               )}
               {!l.summary ? (
-                <p data-testid="ledger-summary-absent" className="text-[12px] text-ink-low" title="the rows below are all there is">
-                  summary not sent by this backend
+                <p data-testid="ledger-summary-absent" className="text-[12px] text-ink-low" >
+                  summary not sent
                 </p>
               ) : t ? (
                 <div data-testid="ledger-totals" className="grid grid-cols-3 gap-x-5 gap-y-2 sm:grid-cols-6 xl:grid-cols-12">
@@ -548,21 +543,20 @@ export function TradesView({ now, source, client, setClient, open, setOpen, stat
               ) : <p className="text-[12px] text-ink-low">totals not sent</p>}
               {l.summary && !l.summary.complete && (
                 <p data-testid="ledger-incomplete" role="note" className="mt-1.5 text-[12px] text-warn">
-                  ◆ {`incomplete: ${t?.unknown ?? "some"} row${t?.unknown === 1 ? "" : "s"} had a fill `
-                    + "that could not be read, so their cost and P&L are not in these sums"}
+                  ◆ {`incomplete: ${t?.unknown ?? "some"} row${t?.unknown === 1 ? "" : "s"} with an unreadable fill left out`}
                 </p>
               )}
               <WouldBeLine s={l.would_be_summary} />
               <p data-testid="ledger-count" className="tc-num mt-2 text-[12px] text-ink-low">
                 {rows.length} row{rows.length === 1 ? "" : "s"}
                 {page?.matching !== null && page?.matching !== undefined && page.matching !== rows.length ? ` of ${page.matching}` : ""}
-                {" "}· {source.nextOffset !== null ? "more on the backend" : "all loaded"}
+                {" "}· {source.nextOffset !== null ? "more to load" : "all loaded"}
                 {sort && source.nextOffset !== null && (
                   <span data-testid="ledger-sort-note" className="text-ink-mid"> · sorted within loaded rows</span>
                 )}
                 {clientFiltered ? ` · ${shown.length} match the page's filters` : ""}
                 {l.unreadable > 0 && (
-                  <span className="text-warn"> · {l.unreadable} row{l.unreadable === 1 ? "" : "s"} unreadable (not a ledger row), not drawn</span>
+                  <span className="text-warn"> · {l.unreadable} row{l.unreadable === 1 ? "" : "s"} unreadable, not shown</span>
                 )}
 
                 {stale && <span className="text-warn"> · stale, {ago(now - at!)} old</span>}
@@ -574,7 +568,7 @@ export function TradesView({ now, source, client, setClient, open, setOpen, stat
         {l && (rows.length === 0 || shown.length === 0 ? (
           <div className="px-4 pb-4">
             <p data-testid="ledger-none" className="rounded-md border border-dashed border-tc-line px-3 py-3 text-[12.5px] text-ink-low">
-              {serverFiltered || clientFiltered ? "No orders match these filters." : "No orders on record in this window."}
+              {serverFiltered || clientFiltered ? "No orders match these filters." : "No orders in this window."}
             </p>
           </div>
         ) : (
@@ -611,10 +605,10 @@ export function TradesView({ now, source, client, setClient, open, setOpen, stat
             )}
             {source.more.error && (
               <p data-testid="ledger-more-error" role="alert" className="mt-1 text-[12px] text-warn">
-                the older page could not be read — {source.more.error}
+                older page not read — {source.more.error}
               </p>
             )}
-            <p className="mt-1.5 font-mono text-[10.5px] text-ink-faint" title={`generated ${when(l.generated_at)} · read every 60 s while a token is held`}>
+            <p className="mt-1.5 font-mono text-[10.5px] text-ink-faint" title={`generated ${when(l.generated_at)}`}>
               {l.version ?? "version not stated"}{l.env ? ` · ${l.env}` : ""}
             </p>
             {l.seal && <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[10.5px] text-ink-faint">seal <Info label="the seal" testid="ledger-seal">{l.seal}</Info></p>}

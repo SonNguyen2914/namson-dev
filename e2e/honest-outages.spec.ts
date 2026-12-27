@@ -82,11 +82,11 @@ test("the friendlies page clears 'not served yet' when the feed answers",
       { "**/api/friendlies/scoreboard": { fixtures: [] } });
     await page.clock.install();
     await page.goto("/trivela/friendlies");
-    await expect(page.getByText(/does not serve the friendlies api yet/i))
+    await expect(page.getByText(/not available from the server yet/i))
       .toBeVisible();
     api.up();
     await page.clock.runFor(61_000);
-    await expect(page.getByText("no club friendlies in ESPN's bucket"))
+    await expect(page.getByText("no club friendlies listed by ESPN"))
       .toBeVisible();
   });
 
@@ -106,7 +106,7 @@ test("a tournament read that met a 404 from in front of the backend is "
     await expect(page.getByText(/THE FORECAST IS BACK/)).toBeVisible();
   });
 
-// ---------------------------- 2. "retrying every …" is what the page does
+// ---------------------------- 2. a failed slow read is asked again
 
 const SLOW = [
   { name: "epl", path: "/trivela/leagues?league=epl", reads: 2 },
@@ -118,8 +118,8 @@ const SLOW = [
 const SHOWN: Record<string, string> = { epl: "Premier League", mls: "MLS",
   ligamx: "Liga MX", laliga: "La Liga" };
 for (const { name, path, reads } of SLOW) {
-  test(`${name}: a failed week or table is asked again in five minutes, as `
-    + "the page says, and not in a hidden tab", async ({ page }) => {
+  test(`${name}: a failed week or table is asked again in five minutes, `
+    + "and not in a hidden tab", async ({ page }) => {
       let week = 0;
       await page.route("**/api/**", (r) => r.fulfill(OFFLINE));
       // the friendlies page draws its sections only off a scoreboard
@@ -138,15 +138,13 @@ for (const { name, path, reads } of SLOW) {
         await expect(page.locator('button[aria-current="true"]'))
           .toHaveAttribute("aria-label", `switch to ${SHOWN[name]}`);
       }
-      // the league pages name the outage (2026-12-22, lib/feedRead); the
-      // friendlies page still says its feed and its pace
-      await expect(page.getByText(name === "friendlies"
-        ? /feed unavailable — retrying every 5 min/
-        : /server is offline right now — .*(schedule|standings) feed not read/))
+      // every page names the outage (2026-12-22, lib/feedRead)
+      await expect(page.getByText(
+        /server is offline right now — .*(schedule|standings) feed not read/))
         .toHaveCount(reads);
       expect(week).toBe(1);
       await page.clock.runFor(200_000);
-      expect(week, "asked before the five minutes the page names").toBe(1);
+      expect(week, "asked before its five minutes").toBe(1);
       await page.clock.runFor(101_000);
       await expect.poll(() => week).toBe(2);
       await page.evaluate(() => {
@@ -168,12 +166,12 @@ for (const league of ["epl", "laliga", "mls", "ligamx"]) {
       await page.route("**/api/**", (r) => r.fulfill(answer));
       const main = page.locator(".mode-stage");
       await page.goto(`/trivela/leagues?league=${league}`);
-      await expect(main.getByText(/the server is offline right now — .* feed not read, asking again by itself/))
+      await expect(main.getByText(/the server is offline right now — .* feed not read, asking again/))
         .toHaveCount(4);
       await expect(main).not.toContainText(/feed unavailable/);
       answer = json({ detail: "the database is busy" }, 503);
       await page.reload();
-      await expect(main.getByText(/feed unavailable — retrying every/)).toHaveCount(4);
+      await expect(main.getByText(/feed unavailable — retrying/)).toHaveCount(4);
       await expect(main).not.toContainText(/server is offline/);
     });
 }
@@ -196,8 +194,9 @@ for (const league of ["epl", "laliga", "mls", "ligamx"]) {
       await page.goto(`/trivela/leagues?league=${league}`);
       const main = page.locator(".mode-stage");
       await expect(main).toContainText(/no (mls )?fixtures (in the next|inside) seven days/);
-      await expect(main).toContainText(/carried no table/);
+      await expect(main).toContainText(/no table sent/);
       await expect(main).toContainText(/no open .* books right now/i);
+      await expect(main).toContainText("This page places no orders.");
       await expect(main).not.toContainText(
         /season starts|not started|2026-27 events|kicks off mid|tonight|produced a result yet|don't exist yet/i);
     });
@@ -244,10 +243,10 @@ for (const c of NONE) {
       const none = page.getByTestId(c.none);
       await expect(none).toHaveText("reading fixtures…");
       await expect(page.getByText("fixture counts not read")).toBeVisible();
-      await expect(page.locator("body")).not.toContainText(/\b0 upcoming\b/);
+      await expect(page.locator("body")).not.toContainText(/(?<!\d)0 upcoming\b/);
       release();
       await expect(none).toContainText(/no upcoming (fixtures|friendlies) in this window/);
-      await expect(page.locator("body")).toContainText(/\b0 upcoming\b/);
+      await expect(page.locator("body")).toContainText(/(?<!\d)0 upcoming\b/);
     });
 
   test(`${c.name}: a failed read counts nothing`, async ({ page }) => {
@@ -255,11 +254,11 @@ for (const c of NONE) {
     await page.route("**/api/friendlies/scoreboard",
       (r) => r.fulfill(json({ fixtures: [] })));
     await page.goto(c.path);
-    await expect(page.getByText(/read failed: HTTP 503 — the server is offline/).first())
+    await expect(page.getByText(/not (be loaded|read): HTTP 503 — the server is offline/).first())
       .toBeVisible();
     await expect(page.getByTestId(c.none)).toHaveCount(0);
     await expect(page.getByText("fixture counts not read")).toBeVisible();
-    await expect(page.locator("body")).not.toContainText(/\b0 upcoming\b/);
+    await expect(page.locator("body")).not.toContainText(/(?<!\d)0 upcoming\b/);
   });
 
   test(`${c.name}: a filter that hides every fixture is not an empty window`,
@@ -282,11 +281,11 @@ for (const [league, version] of [["laliga", "laliga-2026-v0"],
                                  ["ligamx", "liga-mx-2026-v0"]]) {
   const CASES: [string, ReturnType<typeof json>, RegExp][] = [
     ["dark", json({ odds: [], model_state: "dark" }),
-      new RegExp(`${version} is dark — unapproved`)],
+      new RegExp(`${version} is dark: not approved`)],
     ["approved", json({ odds: [], model_state: "approved" }),
-      new RegExp(`Any model number shown beside them is ${version} shadow output`)],
+      new RegExp(`Model numbers are ${version} shadow output`)],
     ["approved_no_runs", json({ odds: [], model_state: "approved_no_runs" }),
-      new RegExp(`${version} is approved for shadow collection`)],
+      new RegExp(`${version} has no complete run yet`)],
     ["failed", OFFLINE, /model's state could not be read/],
   ];
   for (const [name, odds, says] of CASES) {

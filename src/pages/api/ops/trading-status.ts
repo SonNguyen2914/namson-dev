@@ -24,7 +24,7 @@
 // `Cache-Control: private, no-store` on every answer: the payload is an
 // operator's account state and must never sit in a shared cache.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, timeoutAnswer } from "../../../lib/suggesterProxy";
+import { reach, relayJson, timeoutAnswer } from "../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -55,8 +55,7 @@ export default async function handler(
   if (!got.reached) {
     return res.status(502).json({
       error: "proxy_unreachable",
-      detail: "the trading status backend was never reached, so there is "
-        + "no answer to relay — this is not a refusal",
+      detail: "the trading app was not reached. This is not a refusal",
       cause: got.detail,
     });
   }
@@ -68,13 +67,9 @@ export default async function handler(
     return res.status(502).json({
       error: "proxy_body_unreadable",
       upstream_status: r.status,
-      detail: `the trading status backend answered ${r.status} and the `
-        + "body could not be read to the end, so there is nothing to relay",
+      detail: `the trading app answered ${r.status}, but the answer was cut off`,
       cause: String(err),
     });
   }
-  res.status(r.status);
-  res.setHeader("content-type",
-    r.headers.get("content-type") || "application/json");
-  return res.send(raw);
+  return relayJson(res, r, raw);
 }

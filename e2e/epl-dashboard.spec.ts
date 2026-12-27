@@ -71,7 +71,7 @@ test.describe("EPL hub", () => {
     async ({ page }) => {
       await serve(page);
       await page.goto("/trivela?league=epl");
-      await expect(page.getByText(/standings feed carried no table/i)).toBeVisible();
+      await expect(page.getByText(/no table sent/i)).toBeVisible();
       // no standings table exists — and in particular no club sits at #1
       await expect(page.getByText("AFC Bournemouth")).toHaveCount(0);
       await expect(page.locator("table")).toHaveCount(0);
@@ -89,7 +89,7 @@ test.describe("EPL hub", () => {
     }] });
     await page.goto("/trivela?league=epl");
     await expect(page.getByText("Liverpool").first()).toBeVisible();
-    await expect(page.getByText(/standings feed carried no table/i)).toHaveCount(0);
+    await expect(page.getByText(/no table sent/i)).toHaveCount(0);
     // rank order INSIDE the table (the page also shows Arsenal in a
     // fixture card above it, so the scope matters)
     const table = (await page.locator("table").innerText())

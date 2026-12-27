@@ -231,19 +231,19 @@ for (const key of NATIONS) {
     await expect(card).toContainText(/trader's model \(tested\) · shadow · not advice/i);
     await expect(card).toContainText("61.2%");
     await expect(card).toContainText("15.7%");
-    await expect(page.getByText(/no shadow model for this competition, and no trader/i)).toHaveCount(0);
+    await expect(page.getByText(/no model for this match/i)).toHaveCount(0);
     // 2. the refusal names a missing SHADOW model and points at the line
     const refusal = page.getByTestId("model-refusal");
     await expect(refusal).toContainText("no shadow model for this competition");
     await expect(refusal).toContainText("trader's model line above, when served");
-    await expect(refusal).not.toContainText("no model number appears");
+    await expect(refusal).not.toContainText(/no model (for this match|to compare)/i);
     await expect(refusal).not.toContainText("`");
     // 3. the chart: Kalshi is the market, the solid line is the ENGINE
     const src = page.getByTestId("mvm-source");
     await expect(src).toHaveAttribute("data-anchored", "yes");
     await expect(src).toContainText("Kalshi");
     await expect(src).toContainText(`${SERIES_OF[key]}-26SEP26NORSOU`);
-    await expect(src).toContainText("not the current open book");
+    await expect(src).toContainText("stored prices");
     await expect(src).toContainText("no model");
     await expect(page.getByTestId("mvm-legend")).toContainText("engine");
     await expect(page.getByTestId("mvm-legend")).toContainText("Kalshi");
@@ -251,8 +251,8 @@ for (const key of NATIONS) {
     await expect(page.getByTestId("mvm-col-model")).toHaveText("engine");
     await expect(page.getByTestId("mvm")).toContainText(`Gap = engine ${MINUS} Kalshi`);
     // 4. the panel reads the CURRENT open list, and says so
-    await expect(page.getByText(/no open kalshi book for this fixture right now/i)).toBeVisible();
-    await expect(page.getByTestId("book-vs-chart")).toContainText("CURRENT open list");
+    await expect(page.getByText(/no open kalshi book right now/i)).toBeVisible();
+    await expect(page.getByTestId("book-vs-chart")).toContainText("prices now");
     await expect(page.getByTestId("book-meta")).toContainText("settled book LEAVES the open list");
     await expect(page.getByText(/^TAKE$/)).toHaveCount(0);
     expect(errors).toEqual([]);
@@ -282,7 +282,7 @@ test("an untested trader with no read is named, and the markets card says both a
   await expect(page.getByTestId("traders-model")).toHaveAttribute("data-available", "no");
   await expect(page.getByTestId("traders-model-absent")).toContainText("fixture_not_keyed");
   await expect(page.getByTestId("markets-traders-model")).toHaveCount(0);
-  await expect(page.getByText(/no shadow model for this competition, and no trader's read of this match/i)).toBeVisible();
+  await expect(page.getByText(/no model for this match/i)).toBeVisible();
   await expect(page.getByTestId("mvm-absent")).toContainText("not on the live plane");
   expect(errors).toEqual([]);
 });
@@ -294,7 +294,7 @@ test("a payload without traders_model says the line was not served", async ({ pa
     [`**/api/comp/unl/match/${EVENT}`]: body,
     [`**/api/minutes/unl/${EVENT}`]: anchoredSeries("unl"),
   });
-  await expect(page.getByTestId("traders-model-missing")).toContainText("not in this payload");
+  await expect(page.getByTestId("traders-model-missing")).toContainText("not sent");
   expect(errors).toEqual([]);
 });
 

@@ -18,7 +18,7 @@ test("the 404 page answers 404 and points at the board", async ({ request }) => 
   const r = await request.get(NOWHERE);
   expect(r.status()).toBe(404);
   const main = /<main[\s\S]*<\/main>/.exec(await r.text())?.[0] ?? "";
-  expect(main).toContain("The link may be mistyped");
+  expect(main).toContain("can be reached from the board");
   expect(main).not.toContain("became the landing");
   expect([...main.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual(["/trivela"]);
 });

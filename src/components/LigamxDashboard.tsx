@@ -10,8 +10,9 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // every standings table carries the tournament ESPN names, and the
 // header states which tournament is being served.
 import Link from "next/link";
-import { useState } from "react";
-import { failedRead, feedDown, readJson as j, type FailedRead } from "../lib/feedRead";
+import { useRef, useState } from "react";
+import { failedRead, feedDown, noTable, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
+import { nothingSoon, paced } from "../lib/quietPace";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -51,6 +52,8 @@ export default function LigamxDashboard() {
   const [today, setToday] = useState<Load<Fixture[]>>({ s: "loading" });
   const [week, setWeek] = useState<Load<Fixture[]>>({ s: "loading" });
   const [tables, setTables] = useState<Load<TournamentTable[]>>({ s: "loading" });
+  const [aged, setAged] = useState<string | null>(null);
+  const [bare, setBare] = useState("");
   const [books, setBooks] = useState<Load<GameBook[]>>({ s: "loading" });
   const [unavail, setUnavail] = useState<UnavailableBook[]>([]);
   // THE ODDS MAP IS A READ, NOT A DEFAULT: `{}` reads as "no shadow
@@ -71,11 +74,13 @@ export default function LigamxDashboard() {
       .then((d) => alive && setWeek(settle<Fixture[]>(d?.fixtures ?? [])))
       .catch((e) => alive && setWeek(failedRead(e)));
     get("/api/ligamx/standings").then(j)
-      .then((d) => alive && setTables(settle<TournamentTable[]>(d?.tables ?? [])))
-      .catch((e) => alive && setTables(failedRead(e)));
+      .then((d) => { if (!alive) return; setTables(settle<TournamentTable[]>(d?.tables ?? [])); setAged(tableAge(d)); setBare(noTable(d)); })
+      .catch((e) => { if (!alive) return; setTables(failedRead(e)); setAged(null); });
     return settled();
   }, 5 * 60_000, []);
 
+  // (every 5 minutes while no match is within a day: lib/quietPace)
+  const quiet = useRef(false);
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
   // (audit F5 — this was a bare setInterval).
@@ -83,9 +88,10 @@ export default function LigamxDashboard() {
     let alive = true;
     signal.addEventListener("abort", () => { alive = false; });
     const { get, settled } = pollReads(signal);
-    get("/api/ligamx/scoreboard").then(j)
+    const board = get("/api/ligamx/scoreboard").then(j)
       .then((d) => {
         if (!alive) return;
+        quiet.current = nothingSoon(d?.fixtures ?? [], Date.now());
         setToday(settle<Fixture[]>(d?.fixtures ?? []));
         if (d.tournament) setTournament(d.tournament);
       }).catch((e) => alive && setToday(failedRead(e)));
@@ -104,7 +110,8 @@ export default function LigamxDashboard() {
         setOdds(failedRead(e));
         setModelState("unavailable");
       });
-    return settled();
+    await board;
+    return paced(await settled(), quiet.current);
   }, 60000, []);
 
   // ESPN's scoreboard bucket is a MATCHDAY, not a calendar day: when
@@ -121,6 +128,7 @@ export default function LigamxDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
+  const slate = slateHeading(today, allToday, "ESPN live feed");
 
   return (
     <div className="space-y-14">
@@ -128,25 +136,23 @@ export default function LigamxDashboard() {
         <section>
           <Eyebrow className="mb-2" tone="accent">
             {tournament?.label
-              ? `${tournament.label.toLowerCase()} · live data`
-              : "fixtures · live data"}
+              ? tournament.label.toLowerCase() : "fixtures"}{slate.live}
           </Eyebrow>
           <h2 className="mb-6 text-lg font-medium text-ink-hi">
-            {allToday ? "Today's slate" : "Next matchday"}{" "}
-            <span className="text-sm font-normal text-ink-low">
-              · ESPN live feed, 60s poll
-            </span>
+            {slate.title}
+            {slate.note && (
+              <span className="text-sm font-normal text-ink-low"> {slate.note}</span>
+            )}
           </h2>
           {odds.s === "error" && (
             <Empty>
-              liga mx shadow-odds read failed — no model number is shown on
-              any fixture below, and that is not the same as no run existing
+              liga mx shadow odds not read; runs may exist
             </Empty>
           )}
           {today.s === "loading" ? (
             <Empty>loading fixtures…</Empty>
           ) : today.s === "error" ? (
-            <Empty>{feedDown(today, "liga mx fixture", "60s")}</Empty>
+            <Empty>{feedDown(today, "liga mx fixture")}</Empty>
           ) : days.length === 0 ? (
             <Empty>no Liga MX fixtures scheduled</Empty>
           ) : (
@@ -182,13 +188,12 @@ export default function LigamxDashboard() {
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
             Raw exchange prices.{" "}
             <ModelStateNote state={modelState} version="liga-mx-2026-v0" />{" "}
-            Nothing here is a recommendation, and real-money signals are
-            disabled server-side.
+            Not a recommendation. This page places no orders.
           </p>
           {books.s === "loading" ? (
             <Empty>loading books…</Empty>
           ) : books.s === "error" ? (
-            <Empty>{feedDown(books, "kalshi book", "60s")}</Empty>
+            <Empty>{feedDown(books, "kalshi book")}</Empty>
           ) : books.d.length === 0 && unavail.length === 0 ? (
             <Empty>no open Liga MX books right now</Empty>
           ) : (
@@ -204,7 +209,7 @@ export default function LigamxDashboard() {
           {week.s === "loading" ? (
             <Empty>loading schedule…</Empty>
           ) : week.s === "error" ? (
-            <Empty>{feedDown(week, "liga mx schedule", "5 min")}</Empty>
+            <Empty>{feedDown(week, "liga mx schedule")}</Empty>
           ) : week.d.length === 0 ? (
             <Empty>no fixtures in the next seven days</Empty>
           ) : (
@@ -240,18 +245,18 @@ export default function LigamxDashboard() {
           </Eyebrow>
           <h2 className="mb-2 text-lg font-medium text-ink-hi">Standings</h2>
           <p className="mb-6 max-w-2xl text-xs leading-relaxed text-ink-low">
-            Liga MX plays two tournaments a season — Apertura (Jul–Dec)
-            and Clausura (Jan–May), each with its own table and its own
-            Liguilla. Every table below is labelled with the tournament
-            ESPN itself names; a tournament that has not kicked off shows
-            no table at all.
+            Two tournaments a season, each with its own table: Apertura
+            (Jul–Dec) and Clausura (Jan–May). No table before kick-off.
           </p>
+          {aged && (
+            <p data-testid="table-age" className="mb-4 text-xs text-ink-low">{aged}</p>
+          )}
           {tables.s === "loading" ? (
             <Empty>loading standings…</Empty>
           ) : tables.s === "error" ? (
-            <Empty>{feedDown(tables, "liga mx standings", "5 min")}</Empty>
+            <Empty>{feedDown(tables, "liga mx standings")}</Empty>
           ) : tables.d.length === 0 ? (
-            <Empty>the standings feed carried no table</Empty>
+            <Empty>{bare}</Empty>
           ) : (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               {tables.d.map((t) => <TournamentStandings key={t.table} t={t} />)}

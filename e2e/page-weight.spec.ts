@@ -185,5 +185,5 @@ test("P3: cards' code that cannot be downloaded is said, not left loading",
     await routeEight(page);
     await page.goto("/trivela");
     await expect(page.getByTestId("board-error"))
-      .toContainText("could not be downloaded. Reload the page");
+      .toContainText("did not load. Reload the page");
   });

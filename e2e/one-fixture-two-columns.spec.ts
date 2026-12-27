@@ -211,15 +211,14 @@ test("the rank slot's hover says why there is no position, and says it "
     await open(page);
     const slot = cardIn(page, COLS[0]).getByTestId("refused-rank");
     const title = await slot.getAttribute("title");
-    expect(title).toContain("no position in the day's ladder");
-    /* NOT THE CLUB SENTENCE. "has no row in the table this column ranks
-       on" is FALSE here — both clubs have rows, in two tables nobody has
+    expect(title).toContain("this match is not ranked");
+    /* NOT THE CLUB SENTENCE. "has no row in this column's table"
+       is FALSE here — both clubs have rows, in two tables nobody has
        measured against each other. Substituting a different subject into
        a false sentence would have hidden the defect instead of fixing
        it. */
-    expect(title).not.toContain("has no row in the table");
-    expect(title).toContain("both are");
-    expect(title).toContain("rated");
+    expect(title).not.toContain("has no row in");
+    expect(title).toContain("are rated on two different tables");
   });
 
 test("EVERY SENTENCE IN THE PANEL IS THE PAYLOAD'S — the card authors no "
@@ -412,7 +411,7 @@ test("both clubs' OWN figures are drawn — rank out of its own ordering, "
       // and the SIZE of each ordering rides with the position, which is
       // what makes them read as incommensurable rather than comparable
       expect(await pair.getAttribute("title"))
-        .toContain("NOT differenced");
+        .toContain("NOT comparable");
       await expect(pair).toHaveAttribute("data-home-rank", String(s.home.rank));
       await expect(pair).toHaveAttribute("data-away-rank", String(s.away.rank));
 

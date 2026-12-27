@@ -24,7 +24,7 @@
 // to be written on, and `watchlist.declare` has no `source` parameter
 // left to write one with.
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, timeoutAnswer } from "../../../../lib/suggesterProxy";
+import { reach, relayJson, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -77,16 +77,9 @@ export default async function handler(
       error: "Backend unreachable",
       reason: "backend_body_unreadable",
       upstream_status: r.status,
-      detail: `the backend answered ${r.status} and the body could not `
-        + `be read to the end (${String(err)}) — the request WAS `
-        + "delivered and its answer is unknown. The route it reached "
-        + "appends nothing (watchlist.held_positions_view reports "
-        + "`writes_nothing`), so what is unknown here is the answer, "
-        + "not the state of the declared set",
+      detail: `the backend answered ${r.status}, but the answer was cut off `
+        + `(${String(err)}); your watched matches did not change`,
     });
   }
-  res.status(r.status);
-  res.setHeader("content-type",
-    r.headers.get("content-type") || "application/json");
-  return res.send(raw);
+  return relayJson(res, r, raw);
 }

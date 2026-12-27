@@ -270,8 +270,7 @@ test.describe("the board page on a slow rebuild", () => {
     const card = page.getByTestId("board-error");
     await expect(card).toBeVisible();
     await expect(card).toContainText(/the board could not be built/i);
-    await expect(card).toContainText(
-      "Nothing is being shown from an earlier request");
+    await expect(card).toContainText("try again");
     await expect(page.locator('[data-testid="league-col"]')).toHaveCount(0);
     expect(asked).toBe(5);
     // bounded, not a loop

@@ -696,7 +696,7 @@ test("the rank heading names the sort actually running, and says so when "
     // shape. No single key is true of the board, and it says so rather
     // than picking one column's and stating it as everyone's.
     await expect(head).toHaveText(/each column.s own key/i);
-    await expect(note).toContainText(/except where a column names its own/i);
+    await expect(note).toContainText(/unless a column names its own/i);
     // the false claim specifically
     await expect(note).not.toContainText(/GD\/g gap/i);
 
@@ -1134,12 +1134,11 @@ test("the framing names the sort this board actually runs, and keeps every "
     // and a page that named it would be printing the one number it
     // refuses
     await expect(intro).toContainText(/ranked by shape/i);
-    await expect(intro).not.toContainText(/how far apart the two clubs sit/i);
+        await expect(intro).not.toContainText(/the gap between the two clubs/i);
     // the three decision-safety sentences are carried verbatim, exactly
     // as on the default board
-    await expect(intro).toContainText(/neither line moves a card/i);
-    await expect(intro)
-      .toContainText(/No model ranks this page\. Each card's model and market lines are display only, a shadow read and not advice/i);
+        await expect(intro)
+      .toContainText(/No model ranks this page\. Model and market lines are display only, a shadow read and not advice/i);
     await expect(intro).toContainText(/nothing here is a recommendation/i);
     await expect(intro).toContainText(/you are the one who picks/i);
   });
@@ -1153,7 +1152,7 @@ test("the default board is UNCHANGED by any of this", async ({ page }) => {
     await expect(page.getByTestId("league-col").first()).toBeAttached();
     // its framing still names the table gap, its columns are still many
     await expect(page.getByTestId("board-framing"))
-      .toContainText(/how far apart the two clubs sit/i);
+      .toContainText(/the gap between the two clubs/i);
     expect(await page.getByTestId("league-col").count())
       .toBeGreaterThan(1);
   });
@@ -1920,7 +1919,7 @@ test("a live match this board cannot place is NAMED, not dropped",
     const said = page.getByTestId("live-unplaceable");
     await expect(said).toBeVisible();
     await expect(said).toHaveAttribute("data-count", "1");
-    await expect(said).toContainText("cannot place in a column");
+    await expect(said).toContainText("without a column here");
     // and the FULL board still draws it, which is what the line says
     await openBoard(page, "/trivela", {
       ...STRIP_ENVELOPE,
@@ -2059,8 +2058,8 @@ test("with the competition off the board, the narrowed page reports NO RANKING â
        nothing in, and it must not appear on one it never ranked. */
     const empty = col(page, "ucl").getByTestId("col-empty");
     await expect(empty).toHaveAttribute("data-holds", "unasked");
-    await expect(empty).toContainText("carries no column for");
-    await expect(empty).toContainText("not a count");
+    await expect(empty).toContainText("The board does not rank");
+    await expect(empty).toContainText("Matches may exist");
     await expect(empty).not.toContainText("in the next 7 days");
 
     // and the chip that says why there are no chips

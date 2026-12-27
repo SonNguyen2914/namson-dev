@@ -12,8 +12,10 @@
 // that id is what the per-match route below takes.
 import Link from "next/link";
 import { useState } from "react";
+import { liveLabel } from "../lib/liveStatus";
 import { usePoll } from "../lib/usePoll";
-import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
+import { failedAnswer } from "../lib/retryAfter";
+import { CUT_OFF, failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 
 import MarketVsRead, { MarketVsReadInline, type MarketVsReadData }
   from "./MarketVsRead";
@@ -61,9 +63,8 @@ type Row = {
 };
 
 function when(r: Row) {
-  if (r.status === "1H" || r.status === "2H" || r.status === "HT") {
-    return `LIVE ${r.elapsed ?? ""}'`;
-  }
+  const live = liveLabel(r.status, r.elapsed);
+  if (live) return live;
   if (!r.kickoff_utc) return "";
   const d = new Date(r.kickoff_utc);
   if (Number.isNaN(d.getTime())) return "";
@@ -97,8 +98,8 @@ function StrengthCell({ s, home, away }: {
     return (
       <span data-testid="strength-unattached"
         className="font-mono text-[10px] text-ink-faint"
-        title="this fixture carries no strength block at all — no rating read was attached to it, which is not the same as a read that failed">
-        no read attached
+        title="no rating was sent">
+        no rating
       </span>
     );
   }
@@ -165,9 +166,15 @@ export default function AllFriendlies() {
     if (!r.ok) {
       const why = await failureOf(r);
       if (!signal.aborted) setErr(why);
+      return failedAnswer(r);
+    }
+    let d;
+    try {
+      d = await r.json();
+    } catch {
+      if (!signal.aborted) setErr(CUT_OFF);
       return "failed";
     }
-    const d = await r.json();
     if (signal.aborted) return "stop";
     setRead(true);
     setRows(d.fixtures || []);
@@ -206,10 +213,9 @@ export default function AllFriendlies() {
     <section className="mt-14">
       <Eyebrow tone="accent">all friendlies · every match</Eyebrow>
       <h2 className="mt-3 text-xl text-ink-hi">Full slate</h2>
+      
       <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-low">
-        Every club friendly API-Football lists across the window — not just
-        the ones a betting venue happens to price, and not just the ones
-        ESPN&apos;s friendly bucket names. Tap any match for its own page.
+        Every club friendly API-Football lists. Tap a match for its page.
       </p>
 
       <div className="mt-4 flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-wide">
@@ -249,14 +255,16 @@ export default function AllFriendlies() {
         ))}
         {meta.registry === false && (
           <span className="text-ink-faint">
-            kalshi registry unread — listing state unknown, not &quot;unlisted&quot;
+            kalshi list not read; listings unknown
           </span>
         )}
       </div>
 
       {err && (
-        <p className="mt-4 font-mono text-[11px] text-ink-faint">
-          the fixtures read failed: {err} — retrying, less often while it keeps failing
+        <p role="status" className="mt-4 font-mono text-[11px] text-ink-faint">
+          {read
+            ? `the last refresh FAILED (${err}) — the matches below are old, not current. Retrying.`
+            : `fixtures not read: ${err} — retrying`}
         </p>
       )}
 
@@ -368,23 +376,19 @@ export default function AllFriendlies() {
       )}
 
       <p className="mt-4 font-mono text-[10px] leading-relaxed text-ink-faint">
-        strength read = an expected POINTS SHARE (draws counted as half)
-        from clubelo.com or worldclubratings.com, whichever covers both
-        clubs — not a win probability, not a forecast, not a model output.
-        Unrated clubs say why rather than showing a number.
+        strength read = expected POINTS SHARE (a draw counts half) from
+        clubelo.com or worldclubratings.com. Not a win probability or a
+        forecast.
       </p>
       {meta.kalshiListed != null && meta.kalshiTradeable != null && (
         <p className="mt-2 font-mono text-[10px] leading-relaxed text-ink-faint">
-          kalshi carries {meta.kalshiListed} club-friendly events in total,
-          but only {meta.kalshiTradeable} have an open market — the rest are
-          settled past matches. Only the second number is a count of things
-          you could bet on now.
+          kalshi: {meta.kalshiTradeable} open markets of{" "}
+          {meta.kalshiListed} club-friendly events.
         </p>
       )}
+      
       <p className="mt-2 font-mono text-[10px] leading-relaxed text-ink-faint">
-        finished and cancelled matches are excluded: the fixture sweep is
-        date-scoped, so without that filter the previous day&apos;s results
-        sat at the top of the list.
+        finished and cancelled matches are not shown.
       </p>
     </section>
   );
