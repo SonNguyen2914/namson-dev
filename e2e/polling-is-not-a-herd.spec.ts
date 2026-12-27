@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import { routeEight } from "./eight-columns";
 import { nextDelay, MAX_BACKOFF_MS } from "../src/lib/usePoll";
 
@@ -56,6 +57,7 @@ test("an anonymous tab never asks for the operator-only watched strip",
       return r.fulfill(json({ detail: "operator only" }, 403));
     });
     await page.clock.install();
+    await watchReads(page);
     await routeEight(page);
     await page.goto("/trivela");
     await page.waitForSelector('[data-testid="league-col"]');
@@ -75,6 +77,7 @@ test("with the operator token the strip is read — and not while the tab is "
     await page.route("**/api/bet-suggester/live-watchlist**",
       (r) => r.fulfill(json({ detail: "operator token refused" }, 403)));
     await page.clock.install();
+    await watchReads(page);
     await routeEight(page);
     await page.goto("/trivela");
     await page.waitForSelector('[data-testid="league-col"]');
@@ -86,7 +89,7 @@ test("with the operator token the strip is read — and not while the tab is "
     await expect.poll(() => asked).toBeGreaterThan(0);
 
     await setHidden(page, true);
-    await page.clock.runFor(5_000);      // let any read in flight settle
+    await readsLanded(page);
     const whileHidden = asked;
     await page.clock.runFor(120_000);
     expect(asked, "a hidden tab kept polling the strip").toBe(whileHidden);
@@ -118,11 +121,15 @@ test("a failing read backs off instead of retrying at full cadence",
       return r.fulfill(json({ detail: "the scoreboard is down" }, 503));
     });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/friendlies");
     await expect.poll(() => asked).toBe(1);
     // ten minutes at a 60s cadence was eleven reads; with the backoff
     // (60s, 60s, 60-120s, 120-240s, 240-300s…) it is at most six
-    for (let i = 0; i < 20; i += 1) await page.clock.runFor(30_000);
+    for (let i = 0; i < 20; i += 1) {
+      await readsLanded(page);
+      await page.clock.runFor(30_000);
+    }
     expect(asked).toBeGreaterThan(1);
     expect(asked, "a 503 was retried at full cadence").toBeLessThanOrEqual(6);
   });
@@ -142,6 +149,7 @@ test("a read still in flight is never stacked on, and a hidden tab does "
       return r.fulfill(json({ fixtures: [] }));
     });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/friendlies");
     await expect.poll(() => asked).toBe(1);
     // five cadences while the first read hangs: the old setInterval asked
@@ -170,6 +178,7 @@ test("a read still in flight is never stacked on, and a hidden tab does "
       .toBeVisible();
     await page.clock.runFor(61_000);
     await expect.poll(() => asked).toBe(2);
+    await readsLanded(page);
 
     // hidden: nothing, however long
     await setHidden(page, true);
@@ -211,8 +220,12 @@ test("the tournament read stops for the session after the backend says "
       return r.fulfill(json({ detail: "no tournament for ucl" }, 404));
     });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/comp/ucl");
     await expect.poll(() => asked).toBe(1);
-    for (let i = 0; i < 4; i += 1) await page.clock.runFor(300_000);
+    for (let i = 0; i < 4; i += 1) {
+      await readsLanded(page);
+      await page.clock.runFor(300_000);
+    }
     expect(asked, "a 404 that means 'absent' was asked again").toBe(1);
   });

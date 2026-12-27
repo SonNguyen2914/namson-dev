@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { routeEight } from "./eight-columns";
+import { readsLanded, watchReads } from "./reads-landed";
 
 // WHAT A VISIT DOWNLOADS (website review 2026-12-21: P2, P4, P5, P7).
 // Hermetic: every /api/ read is served here, and ESPN's crest host too.
@@ -43,6 +44,7 @@ async function serveLeague(page: Page, fixtures = 3) {
 test("P4: La Liga polls the live three every minute, the slow three every five",
   async ({ page }) => {
     await page.clock.install({ time: new Date("2026-12-21T12:00:00Z") });
+    await watchReads(page);
     const asked = await serveLeague(page);
     await page.goto("/trivela/leagues?league=laliga");
     await expect(page.getByText("served-blocker")).toBeVisible();
@@ -50,6 +52,7 @@ test("P4: La Liga polls the live three every minute, the slow three every five",
     expect(asked).toMatchObject({ scoreboard: 1, markets: 1, odds: 1,
                                   schedule: 1, standings: 1, status: 1 });
     for (let n = 2; n <= 4; n += 1) {
+      await readsLanded(page);
       await page.clock.runFor(61_000);
       await expect.poll(() => asked.odds).toBe(n);
       await expect.poll(() => asked.scoreboard).toBe(n);

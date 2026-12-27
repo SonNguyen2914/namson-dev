@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 
 // WHAT A PAGE SAYS WHILE A READ IS DOWN, AND AFTER IT COMES BACK
 // (website review 2026-12-21). Every read is served here; none reaches a
@@ -33,10 +34,12 @@ test("a competition page says the server is offline, and comes back",
   async ({ page }) => {
     const api = await outage(page, OFFLINE, { "**/api/comp/ucl/fixtures**": UCL });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/comp/ucl");
     await expect(page.getByTestId("comp-read-failed"))
       .toContainText("the server is offline right now");
     await expect(page.getByText("not served here")).toHaveCount(0);
+    await readsLanded(page);
     api.up();
     await page.clock.runFor(61_000);
     await expect(page.locator("main h1")).toHaveText("Champions League");
@@ -47,6 +50,7 @@ test("the board says the server is offline while it asks again",
   async ({ page }) => {
     await outage(page, OFFLINE, {});
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela");
     const retrying = page.getByTestId("board-retrying");
     await expect(retrying).toContainText("The server is offline right now");
@@ -68,8 +72,10 @@ test("a competition page that read a 404 recovers when a later read answers",
   async ({ page }) => {
     const api = await outage(page, NOT_FOUND, { "**/api/comp/ucl/fixtures**": UCL });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/comp/ucl");
     await expect(page.getByText("not served here")).toBeVisible();
+    await readsLanded(page);
     api.up();
     await page.clock.runFor(61_000);
     await expect(page.locator("main h1")).toHaveText("Champions League");
@@ -81,9 +87,11 @@ test("the friendlies page clears 'not served yet' when the feed answers",
     const api = await outage(page, NOT_FOUND,
       { "**/api/friendlies/scoreboard": { fixtures: [] } });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/friendlies");
     await expect(page.getByText(/not available from the server yet/i))
       .toBeVisible();
+    await readsLanded(page);
     api.up();
     await page.clock.runFor(61_000);
     await expect(page.getByText("no club friendlies listed by ESPN"))
@@ -100,8 +108,10 @@ test("a tournament read that met a 404 from in front of the backend is "
         : json({ available: false, reason: "THE FORECAST IS BACK" }));
     });
     await page.clock.install();
+    await watchReads(page);
     await page.goto("/trivela/comp/asean");
     await expect.poll(() => asked).toBe(1);
+    await readsLanded(page);
     await page.clock.runFor(301_000);
     await expect(page.getByText(/THE FORECAST IS BACK/)).toBeVisible();
   });
@@ -130,6 +140,7 @@ for (const { name, path, reads } of SLOW) {
         return r.fulfill(OFFLINE);
       });
       await page.clock.install();
+      await watchReads(page);
       await page.goto(path);
       // the carousel's first paint is MLS whatever the link asks for (see
       // failed-read-is-not-empty's openHub): without this the two failure
@@ -143,10 +154,12 @@ for (const { name, path, reads } of SLOW) {
         /server is offline right now — .*(schedule|standings) feed not read/))
         .toHaveCount(reads);
       expect(week).toBe(1);
+      await readsLanded(page);
       await page.clock.runFor(200_000);
       expect(week, "asked before its five minutes").toBe(1);
       await page.clock.runFor(101_000);
       await expect.poll(() => week).toBe(2);
+      await readsLanded(page);
       await page.evaluate(() => {
         Object.defineProperty(document, "visibilityState",
           { configurable: true, get: () => "hidden" });

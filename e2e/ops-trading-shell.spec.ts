@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import { hydrated, view } from "./operator-console";
 import {
   qaBook, qaCandidates, qaLedger, qaStatus, qaStatusWarning, qaStatusWithCareful,
@@ -32,6 +33,7 @@ async function open(page: Page, o: { status?: unknown; hash?: string; fakeClock?
   await page.route("**/api/ops/trading-book", (r) => { reads.book.push(r.request()); return r.fulfill(json(200, qaBook())); });
   await page.route("**/api/ops/trading-candidates", (r) => { reads.cand.push(r.request()); return r.fulfill(json(200, qaCandidates())); });
   await page.route("**/api/ops/trading-ledger**", (r) => { reads.ledger.push(r.request()); return r.fulfill(json(200, qaLedger())); });
+  await watchReads(page);
   await page.goto(`/ops/trading${o.hash ?? ""}`);
   await hydrated(page, o.fakeClock);
   await page.locator("#watch-token").fill(TOKEN);
@@ -105,7 +107,7 @@ test.describe("the console's shell", () => {
       const n = reads.cand.length;
       await page.clock.runFor(16_000);
       await expect.poll(() => reads.cand.length, "the candidates are read again").toBeGreaterThan(n);
-      await page.clock.runFor(500);
+      await readsLanded(page);
 
       await expect(page.getByTestId("cand-search")).toHaveValue("vs");
       await expect(page.locator('[data-testid="cand-decision"][data-decision="skipped"]')).toHaveAttribute("aria-pressed", "true");

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 
 /* A LIVE MINUTE HAS AN AGE (audit W8-FE-01, 2026-11-15).
  *
@@ -106,6 +107,7 @@ async function open(page: Page, at: number,
   await page.route("**/api/bet-suggester/watched-strip**", (r) =>
     r.fulfill(json({ detail: "no token" }, 401)));
   await page.clock.install({ time: at });
+  await watchReads(page);
   await page.goto("/trivela");
   await page.getByTestId("picker-row").first().waitFor({ timeout: 15_000 });
   return asks;
@@ -125,7 +127,7 @@ async function setHidden(page: Page, hidden: boolean) {
 async function advance(page: Page, ms: number) {
   for (let left = ms; left > 0; left -= 15_000) {
     await page.clock.runFor(Math.min(15_000, left));
-    await page.waitForTimeout(50);
+    await readsLanded(page);
   }
 }
 

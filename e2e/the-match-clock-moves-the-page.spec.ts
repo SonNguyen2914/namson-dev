@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import { nextCardRead } from "../src/lib/cardPoll";
 import { isLiveStatus, liveLabel } from "../src/lib/liveStatus";
 import { nothingSoon, paced, QUIET_POLL_MS } from "../src/lib/quietPace";
@@ -74,6 +75,7 @@ for (const league of ["mls", "epl", "laliga", "ligamx"]) {
   test(`${league}: the page slows down while the next match is weeks away`,
     async ({ page }) => {
       await page.clock.install({ time: new Date("2026-12-27T18:00:00Z") });
+      await watchReads(page);
       const at: number[] = [];
       let date = "2027-02-20T19:30Z";
       await page.route(`**/api/${league}/**`, (r) => {
@@ -84,17 +86,15 @@ for (const league of ["mls", "epl", "laliga", "ligamx"]) {
       });
       await page.goto(`/trivela/leagues?league=${league}`);
       await expect(page.getByText("Columbus Crew").first()).toBeVisible();
-      // the round's answers land in real time; the next read is timed after
-      const settle = () => page.waitForTimeout(500);
-      await settle();
+      await readsLanded(page);
       const n = at.length;
       await page.clock.fastForward("03:00");
-      await settle();
+      await readsLanded(page);
       expect(at.length, "quiet").toBe(n);
       date = "2026-12-27T19:30Z";
       await page.clock.fastForward("02:05");
       await expect.poll(() => at.length).toBe(n + 1);
-      await settle();
+      await readsLanded(page);
       await page.clock.fastForward("01:05");
       await expect.poll(() => at.length, "a match today").toBe(n + 2);
     });
@@ -103,6 +103,7 @@ for (const league of ["mls", "epl", "laliga", "ligamx"]) {
 test("one empty scoreboard in the middle of a match is made good a minute later",
   async ({ page }) => {
     await page.clock.install({ time: new Date("2026-12-27T20:00:00Z") });
+    await watchReads(page);
     let n = 0;
     await page.route("**/api/epl/**", (r) => {
       if (!r.request().url().includes("/scoreboard")) return r.fulfill(json({}));
@@ -113,11 +114,11 @@ test("one empty scoreboard in the middle of a match is made good a minute later"
     });
     await page.goto("/trivela/leagues?league=epl");
     await expect(page.getByText("Arsenal").first()).toBeVisible();
-    await page.waitForTimeout(500);
+    await readsLanded(page);
     await page.clock.fastForward("01:01");
     await expect.poll(() => n).toBe(2);
     await expect(page.getByText("Arsenal")).toHaveCount(0);
-    await page.waitForTimeout(500);
+    await readsLanded(page);
     await page.clock.fastForward("01:01");
     await expect(page.getByText("Arsenal").first()).toBeVisible();
   });
@@ -127,6 +128,7 @@ test("a page that slept through its wait reads as soon as it is seen again",
     // a device asleep stops its timers and not its clock: setSystemTime moves
     // the time without firing a timer
     await page.clock.install({ time: new Date("2026-12-27T10:00:00Z") });
+    await watchReads(page);
     let n = 0;
     await page.route("**/api/epl/**", (r) => {
       if (!r.request().url().includes("/scoreboard")) return r.fulfill(json({}));
@@ -137,7 +139,7 @@ test("a page that slept through its wait reads as soon as it is seen again",
     });
     await page.goto("/trivela/leagues?league=epl");
     await expect(page.getByText("Arsenal").first()).toBeVisible();
-    await page.waitForTimeout(500);
+    await readsLanded(page);
     expect(n).toBe(1);
     await page.clock.setSystemTime(new Date("2026-12-28T20:00:00Z"));
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

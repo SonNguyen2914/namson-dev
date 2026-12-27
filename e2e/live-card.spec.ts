@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import { armToken } from "./operator-token";
 // THE ABSENT-CLOCK WORDS ARE THE READER'S. Typing the sentence into
 // this file would let the surface and the guard drift apart and still
@@ -1565,6 +1566,7 @@ for (const [what, status, body, words] of [
     async ({ page }) => {
       let up = false;
       await page.clock.install();
+      await watchReads(page);
       await page.route("**/api/picker/board**", (r) => r.fulfill(json(BOARD)));
       await page.route("**/api/picker/review**", (r) => r.fulfill(json(REVIEW)));
       await page.route("**/api/bet-suggester/watched-strip**", (r) => r.fulfill(up
@@ -1576,12 +1578,12 @@ for (const [what, status, body, words] of [
       await expect(page.getByTestId("live-section-unread")).toContainText(words);
       for (let i = 0; i < 40; i++) {
         await page.clock.runFor(15_000);
-        await page.waitForTimeout(25);
+        await readsLanded(page);
       }
       up = true;
       for (let i = 0; i < 4; i++) {
         await page.clock.runFor(15_000);
-        await page.waitForTimeout(50);
+        await readsLanded(page);
       }
       await expect(page.getByTestId("live-card")).toHaveCount(1, { timeout: 3_000 });
       await expect(page.getByTestId("live-section-unread")).toHaveCount(0);

@@ -12,6 +12,7 @@
  *  timers from mount.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 
 const json = (b: unknown, status = 200) => ({
   status, contentType: "application/json", body: JSON.stringify(b),
@@ -30,6 +31,7 @@ async function okThenDown(page: Page, glob: string, first: unknown) {
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/**", (r) => r.fulfill(json({ detail: "stub" }, 503)));
   await page.clock.install();
+  await watchReads(page);
 });
 
 test("the competition viewer says its fixtures are held after a failed refresh",
@@ -44,6 +46,7 @@ test("the competition viewer says its fixtures are held after a failed refresh",
     await page.goto("/trivela/comp/ucl");
     await expect(page.locator("main h1")).toHaveText("UEFA Champions League");
     await expect(page.getByTestId("feed-stale")).toHaveCount(0);
+    await readsLanded(page);
     await page.clock.runFor("01:05");
     const stale = page.getByTestId("feed-stale");
     await expect(stale).toContainText("last refresh FAILED");
@@ -64,6 +67,7 @@ test("a friendly's page says its feed is held after a failed refresh",
     await page.goto("/trivela/friendlies/55");
     await expect(page.getByText("Liverpool").first()).toBeVisible();
     await expect(page.getByTestId("feed-stale")).toHaveCount(0);
+    await readsLanded(page);
     await page.clock.runFor("00:35");
     const stale = page.getByTestId("feed-stale");
     await expect(stale).toContainText("last refresh FAILED");
@@ -85,6 +89,7 @@ test("the friendlies dashboard says its scoreboard is held after a failed refres
     await page.goto("/trivela/friendlies");
     await expect(page.getByText("Liverpool").first()).toBeVisible();
     await expect(page.getByTestId("feed-stale")).toHaveCount(0);
+    await readsLanded(page);
     await page.clock.runFor("01:05");
     const stale = page.getByTestId("feed-stale");
     await expect(stale).toContainText("last refresh FAILED");

@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { readsLanded, watchReads } from "./reads-landed";
 import { hydrated, view } from "./operator-console";
 import {
   qaBook, qaCandidates, qaLedger, qaStatusWithCareful,
@@ -27,6 +28,7 @@ async function open(page: Page, o: { hash?: string; ledger?: unknown; fakeClock?
   await page.route("**/api/ops/trading-book", (r) => r.fulfill(json(200, qaBook())));
   await page.route("**/api/ops/trading-candidates", (r) => r.fulfill(json(200, qaCandidates())));
   await page.route("**/api/ops/trading-ledger**", (r) => { reads.ledger += 1; return r.fulfill(json(200, o.ledger ?? qaLedger())); });
+  await watchReads(page);
   await page.goto(`/ops/trading${o.hash ?? ""}`);
   await token(page, o.fakeClock);
   return reads;
@@ -203,7 +205,7 @@ test.describe("every console table sorts the same way", () => {
     const n = reads.ledger;
     await page.clock.runFor(61_000);
     await expect.poll(() => reads.ledger, "the ledger is read again").toBeGreaterThan(n);
-    await page.clock.runFor(500);
+    await readsLanded(page);
     await expect(ariaOf(page.getByTestId("ledger-sort-pnl"))).toHaveAttribute("aria-sort", "descending");
     expect(await page.getByTestId("ledger-row").evaluateAll((els) => els.map((e) => e.getAttribute("data-row-id")))).toEqual(order);
     await view(page, "#overview");
