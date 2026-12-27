@@ -268,6 +268,15 @@ function fmtTime(iso?: string | number | null): string {
     month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** ESPN's line under a match ("FT", "Postponed"). When it is a kickoff in
+ *  Eastern time ("10/13 - 3:00 PM EDT") the same moment in this site's zone. */
+function kickoffLine(m: Match): string | undefined {
+  const at = m.date ? new Date(m.date) : null;
+  if (!at || Number.isNaN(at.getTime()) || !/\d [AP]M E[DS]T$/.test(m.detail ?? "")) return m.detail;
+  return at.toLocaleString("en-US", { timeZone: TZ, month: "short",
+    day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+}
+
 /** "10m before kickoff" from a second count; null when there is none.
  *  Whole minutes — a freeze clock is not a stopwatch — and a negative
  *  lead is said as AFTER kickoff rather than hidden. */
@@ -569,6 +578,12 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
         {/* before the first read lands (or while it fails) the page still
             has its heading; the team names replace it below (2026-12-21) */}
         {!m && <h1 data-testid="hub-title-pending" className="sr-only">{docTitle}</h1>}
+        {!err && !m && (
+          <p data-testid="feed-loading" role="status"
+            className="mt-10 text-center font-mono text-[11px] text-ink-faint">
+            loading the match…
+          </p>
+        )}
         {err && !m && (
           <p data-testid="feed-failed" role="status"
             className="mt-10 rounded-2xl border border-dashed border-warn/40 px-4 py-8 text-center font-mono text-[11px] leading-relaxed text-warn">
@@ -614,7 +629,8 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
                 <div className="mb-4 flex items-center justify-between gap-3">
                   <span className="flex items-baseline gap-3">
                     <Eyebrow tone="accent">
-                      {live ? `live · ${m.minute ?? ""}` : m.detail}
+                      {live ? `live · ${m.minute ?? ""}`
+                        : <span data-testid="hub-kickoff">{kickoffLine(m)}</span>}
                     </Eyebrow>
                     {m.date && !live && !post && !notPlayed
                       && <KickCountdown at={m.date} />}
@@ -625,7 +641,7 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
                 </div>
                 <VenueLine v={venue.v} source={venue.source} m={m}
                   slug={cfg.boardQuery} />
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
                   <TeamBlock s={m.home} form={formOf(m, m.home.abbrev)} />
                   {notPlayed ? (
                     <div data-testid="hub-score" data-postponed="true"
@@ -1102,7 +1118,7 @@ function TeamBlock({ s, right, form }: {
   s: Side; right?: boolean; form?: string;
 }) {
   return (
-    <div className={`flex min-w-0 items-center gap-3 ${
+    <div className={`flex min-w-0 items-center gap-2 sm:gap-3 ${
       right ? "flex-row-reverse text-right" : ""}`}>
       {s.logo && (
         <CrestImage src={s.logo} size={40} eager />
@@ -1111,7 +1127,7 @@ function TeamBlock({ s, right, form }: {
         <p className="truncate text-sm font-semibold text-ink-hi [font-family:var(--font-archivo)] [font-stretch:97%] sm:text-base">
           {s.name}
         </p>
-        <p className={`flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wide text-ink-faint ${
+        <p className={`flex flex-wrap items-center gap-x-1.5 gap-y-1 font-mono text-[10px] uppercase tracking-wide text-ink-faint ${
           right ? "justify-end" : ""}`}>
           <span>{s.abbrev}</span>
           <FormStrip form={form} name={s.name} />
