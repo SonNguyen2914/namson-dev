@@ -946,6 +946,52 @@ test.describe("suggestion card (recorded payloads)", () => {
       expect(hit).toBe(after);
     });
 
+  test("a pre-match card whose refresh fails says that it is old",
+    async ({ page }) => {
+      await page.clock.install({ time: new Date("2026-08-19T23:00:00Z") });
+      await serveMatch(page);
+      const pre = structuredClone(CARD_PAYLOAD);
+      pre.card.layers.identity.status = "pre";
+      let hit = 0;
+      await page.route(`**/api/card/mls-2026/${EVENT}`, (r) => {
+        hit += 1;
+        return hit === 2 ? r.fulfill({ status: 500, contentType: "application/json", body: "{}" })
+          : r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(pre) });
+      });
+      await page.goto(`/trivela/mls/${EVENT}`);
+      await expect(page.getByText("REFUSED").first()).toBeVisible();
+      await expect(page.getByTestId("card-stale")).toHaveCount(0);
+      await page.clock.fastForward("31:00");
+      await expect(page.getByTestId("card-stale")).toContainText("4:00:");
+      await expect(page.getByText("REFUSED").first()).toBeVisible();
+      await page.clock.fastForward("01:05");
+      await expect.poll(() => hit).toBe(3);
+      await expect(page.getByTestId("card-stale")).toHaveCount(0);
+    });
+
+  test("a tab opened before kickoff turns into the live card by itself",
+    async ({ page }) => {
+      // 2026-12-27: a pre-match card was read once and never again
+      await page.clock.install({ time: new Date("2026-08-19T23:00:00Z") });
+      await serveMatch(page);
+      const pre = structuredClone(CARD_PAYLOAD);
+      pre.card.layers.identity.status = "pre";
+      let hit = 0;
+      await page.route(`**/api/card/mls-2026/${EVENT}`, (r) => {
+        hit += 1;
+        return r.fulfill({ status: 200, contentType: "application/json",
+          body: JSON.stringify(hit < 3 ? pre : withLiveNow(LIVE_NOW)) });
+      });
+      await page.goto(`/trivela/mls/${EVENT}`);
+      await expect(page.getByText("REFUSED").first()).toBeVisible();
+      await page.clock.fastForward("15:00");
+      expect(hit, "nothing to read before the lock").toBe(1);
+      await page.clock.fastForward("08:00");
+      await expect.poll(() => hit).toBe(2);
+      await page.clock.fastForward("01:05");
+      await expect(page.getByTestId("live-now")).toContainText("63'");
+    });
+
   test("a card WITH live_now broadcasts the minute, the score and all "
     + "three probabilities, first in the in-play section",
     async ({ page }) => {
@@ -970,7 +1016,7 @@ test.describe("suggestion card (recorded payloads)", () => {
       // where the number comes from, and when it was captured
       await expect(live).toContainText(/frozen T-10 lock/);
       await expect(live).toContainText("2026-08-21T19:53:02.114820+00:00");
-      await expect(live).toContainText(/updated \d\d:\d\d:\d\dZ/);
+      await expect(live).toContainText(/updated \d{1,2}:\d\d:\d\d [AP]M PT/);
       // decision safety travels with the live numbers
       await expect(live).toContainText(/shadow · not advice/);
       // FIRST in the in-play section — the readout, not a footnote
@@ -1016,7 +1062,7 @@ test.describe("suggestion card (recorded payloads)", () => {
       await expect(page.getByTestId("live-now")).toHaveCount(0);
       await expect(page.getByText(/live now/i)).toHaveCount(0);
       await expect(page.getByText(/frozen T-10 lock/i)).toHaveCount(0);
-      await expect(page.getByText(/updated \d\d:\d\d:\d\dZ/))
+      await expect(page.getByText(/updated \d{1,2}:\d\d:\d\d [AP]M PT/))
         .toHaveCount(0);
     });
 

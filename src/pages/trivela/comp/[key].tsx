@@ -22,9 +22,10 @@ import Head from "next/head";
 import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
 import { useState } from "react";
+import { liveLabel } from "../../../lib/liveStatus";
 import { usePoll } from "../../../lib/usePoll";
 import { failedAnswer } from "../../../lib/retryAfter";
-import { failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
+import { CUT_OFF, failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
 import FieldAxes, { Ratings } from "../../../components/FieldAxes";
 import ErrorBoundary from "../../../components/ErrorBoundary";
 import { fetchRatings } from "../../../lib/fieldApi";
@@ -97,20 +98,9 @@ type Markets = {
   listed_events?: number; tradeable_events?: number;
 };
 
-/** API-Football's in-play short statuses beyond the two halves: a cup
- *  knockout in extra time (ET), at the break before it (BT) or in its
- *  shootout (P) is live, not a kickoff still to come. */
-const LIVE_STATUS: Record<string, string> = {
-  "1H": "LIVE", "2H": "LIVE", HT: "LIVE", LIVE: "LIVE", INT: "LIVE",
-  ET: "LIVE ET", BT: "ET BREAK", P: "PENS",
-};
-
 function when(f: Fixture) {
-  const live = f.status ? LIVE_STATUS[f.status] : undefined;
-  if (live) {
-    return f.status === "BT" || f.status === "P"
-      ? live : `${live} ${f.elapsed ?? ""}'`;
-  }
+  const live = liveLabel(f.status, f.elapsed);
+  if (live) return live;
   if (!f.kickoff_utc) return "";
   const d = new Date(f.kickoff_utc);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-US", {
@@ -234,7 +224,14 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
       await markets;
       return failedAnswer(r);
     }
-    const j = await r.json();
+    let j;
+    try {
+      j = await r.json();
+    } catch {
+      if (!signal.aborted) setErr(CUT_OFF);
+      await markets;
+      return "failed";
+    }
     if (signal.aborted) return "stop";
     setD(j); setErr(null);
     await markets;

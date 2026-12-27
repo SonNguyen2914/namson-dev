@@ -33,6 +33,7 @@
 // page sideways at any viewport; the one genuinely wide thing, the
 // unreconstructed-phase fixture table, gets its own `overflow-x-auto`.
 import { useState } from "react";
+import { TZ } from "../lib/matchday";
 import { Eyebrow } from "./ui";
 
 export type Tie = {
@@ -81,8 +82,10 @@ export type Season = {
   };
 };
 
+// the day it was played on, as everywhere on the site: read in UTC, every
+// evening match in the Americas was printed a day late (2026-12-27)
 const DAY = new Intl.DateTimeFormat("en-GB", {
-  day: "2-digit", month: "short", year: "numeric", timeZone: "UTC",
+  day: "2-digit", month: "short", year: "numeric", timeZone: TZ,
 });
 const day = (iso: string) => DAY.format(new Date(iso));
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { TZ } from "../src/lib/matchday";
+import { TZ_WORDS } from "../src/lib/matchday";
 
 // THE PROSE ABOVE THE BOARD (2026-09-06 cut).
 //
@@ -109,7 +109,7 @@ test("the times note keeps the zone and sends the rest to the legend",
     const note = page.getByTestId("board-times");
     await expect(note).toBeVisible();
     // the zone the page actually renders kickoffs in, not a typed one
-    await expect(note).toContainText(TZ);
+    await expect(note).toContainText(TZ_WORDS);
     
     // WHAT MOVED: what the "built" stamp is and how long it is kept.
     // Gone from the top of the page…

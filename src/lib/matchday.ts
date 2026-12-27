@@ -33,6 +33,8 @@
 // The rule that follows: this constant is set from what the operator has
 // SAID, and from nothing else. If it is ever unclear, ask.
 export const TZ = "America/Los_Angeles";
+/** the same zone in a reader's words; it moves with TZ */
+export const TZ_WORDS = "Pacific time";
 
 // Calendar-day identity IN LA. Deliberately not the ISO date (see above):
 // a 23:30Z and a 00:30Z kickoff are one evening here, and splitting them

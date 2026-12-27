@@ -700,7 +700,9 @@ export function SimpleTable({ head, rows, empty, testid, right = [], minWidth, s
   };
   const order = sortId ? sortRows(rows.map((_, i) => i), sort, (i, k) => valOf(i, Number(k))) : rows.map((_, i) => i);
   return (
-    <div className="tc-scroll overflow-x-auto">
+    // a table with no sort button in it is itself a stop for the keyboard
+    <div tabIndex={sortId ? undefined : 0} role={sortId ? undefined : "group"} aria-label={sortId ? undefined : `${head[0]} table`}
+      className="tc-scroll overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent">
       <table data-testid={testid} data-sort-table={sortId} className="w-full border-collapse text-[12.5px]"
         style={minWidth ? { minWidth } : undefined}>
         <thead>

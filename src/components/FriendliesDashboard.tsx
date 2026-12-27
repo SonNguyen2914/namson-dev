@@ -211,7 +211,7 @@ export default function FriendliesDashboard() {
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
   const slate = slateHeading({ s: today === null ? "loading" : down ? "error" : "ok" },
-    [maps, xg], allToday, "ESPN club.friendly feed");
+    allToday, "ESPN club.friendly feed");
 
   if (notDeployed) {
     return (
@@ -295,7 +295,7 @@ export default function FriendliesDashboard() {
                 : maps.s === "error"
                   ? "kalshi prices were not read"
                   : "xG form was not read"}
-              {" "}— they may exist
+              {" "}— retrying
             </Empty>
           )}
           {today === null ? (

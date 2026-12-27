@@ -23,6 +23,7 @@
 //   * A read that falls due while `document.hidden` is not made. It is
 //     made the moment the tab is visible again, and the chain resumes
 //     from there.
+//   * A wait that ran out while the device slept is over when it wakes.
 //   * After a failure the next read comes at the normal cadence; after
 //     consecutive failures the delay doubles per failure, with jitter (so
 //     a hundred tabs that failed together do not retry together), capped
@@ -77,6 +78,12 @@ export function delayAfter(
   return asked > 0 ? Math.max(own, Math.round(asked * (1 + rand() / 10))) : own;
 }
 
+/** No single timer is longer. A sleeping laptop or phone stops its timers, so
+ *  a wait is measured on the wall clock too: looked at again each minute, and
+ *  the moment the tab is seen again (2026-12-27: a page told to wait for hours
+ *  went on waiting after the match had begun). */
+const STEP_MS = 60_000;
+
 const hidden = () =>
   typeof document !== "undefined" && document.visibilityState === "hidden";
 
@@ -102,15 +109,27 @@ export function usePoll(
     let stopped = false;
     let dueWhileHidden = false;
     let failures = 0;
+    /** the wall-clock time the next read is due; null while none is waiting */
+    let dueAt: number | null = null;
 
+    const wait = (left: number) => {
+      const step = Math.min(left, STEP_MS);
+      timer = setTimeout(() => {
+        // a clock set back must not stretch the wait: the steps count too
+        if (left <= step || Date.now() >= (dueAt ?? 0)) run();
+        else wait(left - step);
+      }, step);
+    };
     const schedule = (after: PollOutcome) => {
       if (stopped || ctl.signal.aborted) return;
-      timer = setTimeout(() => run(),
-        delayAfter(after, intervalMs, failures, Math.random, maxBackoffMs));
+      const ms = delayAfter(after, intervalMs, failures, Math.random, maxBackoffMs);
+      dueAt = Date.now() + ms;
+      wait(ms);
     };
 
     const run = async (first = false) => {
-      timer = undefined;
+      clearTimeout(timer);
+      dueAt = null;
       if (stopped || ctl.signal.aborted || inFlight) return;
       // the FIRST read is made even in a tab opened in the background, so
       // the page has something to show when it is looked at; every later
@@ -133,7 +152,8 @@ export function usePoll(
     };
 
     const onVisibility = () => {
-      if (!hidden() && dueWhileHidden) {
+      if (hidden()) return;
+      if (dueWhileHidden || (dueAt !== null && Date.now() >= dueAt)) {
         dueWhileHidden = false;
         run();
       }

@@ -12,7 +12,7 @@
 // exists for these fixtures, and no number here is an edge.
 
 import type { RatingsAsOf } from "./ratingsAsOf";
-import type { NextMatch } from "./offSeason";
+import { otherYear, type NextMatch } from "./offSeason";
 import { detailText } from "./httpFailure";
 import { saysBackendOffline } from "./backendOffline";
 
@@ -1395,7 +1395,8 @@ export function nationalColumn(
          group tables hold results, and the chip says when it resumes. */
       const played = Object.values(standings).some((g) => g.some((r) => r.gp > 0));
       const first = stages[0];
-      stage = { text: `${played ? "next" : "starts"} ${DM.format(new Date(nextBeyond)).toLowerCase()}`,
+      const at = new Date(nextBeyond);
+      stage = { text: `${played ? "next" : "starts"} ${DM.format(at)} ${otherYear(at)}`.trim().toLowerCase(),
                 title: `${first?.label ?? "the competition"} — ${first?.dates ?? ""}`.trim() };
     }
   } else {

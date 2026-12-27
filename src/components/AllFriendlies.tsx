@@ -12,9 +12,10 @@
 // that id is what the per-match route below takes.
 import Link from "next/link";
 import { useState } from "react";
+import { liveLabel } from "../lib/liveStatus";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
-import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
+import { CUT_OFF, failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 
 import MarketVsRead, { MarketVsReadInline, type MarketVsReadData }
   from "./MarketVsRead";
@@ -62,9 +63,8 @@ type Row = {
 };
 
 function when(r: Row) {
-  if (r.status === "1H" || r.status === "2H" || r.status === "HT") {
-    return `LIVE ${r.elapsed ?? ""}'`;
-  }
+  const live = liveLabel(r.status, r.elapsed);
+  if (live) return live;
   if (!r.kickoff_utc) return "";
   const d = new Date(r.kickoff_utc);
   if (Number.isNaN(d.getTime())) return "";
@@ -168,7 +168,13 @@ export default function AllFriendlies() {
       if (!signal.aborted) setErr(why);
       return failedAnswer(r);
     }
-    const d = await r.json();
+    let d;
+    try {
+      d = await r.json();
+    } catch {
+      if (!signal.aborted) setErr(CUT_OFF);
+      return "failed";
+    }
     if (signal.aborted) return "stop";
     setRead(true);
     setRows(d.fixtures || []);
@@ -256,7 +262,9 @@ export default function AllFriendlies() {
 
       {err && (
         <p role="status" className="mt-4 font-mono text-[11px] text-ink-faint">
-          fixtures not read: {err} — retrying
+          {read
+            ? `the last refresh FAILED (${err}) — the matches below are old, not current. Retrying.`
+            : `fixtures not read: ${err} — retrying`}
         </p>
       )}
 

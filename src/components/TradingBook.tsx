@@ -527,7 +527,7 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
                     <SortTh key={`${h}-${i}`} label={h} k={c[0]} type={c[1]} sort={sort} onSort={press}
                       right={RIGHT.has(i)} className={TH} testid={`book-sort-${c[0]}`} />
                   ) : (
-                    <th key={`${h}-${i}`} scope="col" className={`${TH} text-left`}>{h}</th>
+                    <th key={`${h}-${i}`} scope="col" className={`${TH} text-left`}>{h || <span className="sr-only">actions</span>}</th>
                   );
                 })}
               </tr>

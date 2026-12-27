@@ -1360,3 +1360,6 @@ img.glyph-soft   { opacity: 0.11; filter: grayscale(1) brightness(1.1); }
 /* the console's tables: a sticky head inside its own scroll box */
 .tc-table thead th { position: sticky; top: 0; z-index: 1; background: var(--tc-panel); }
 .tc-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) transparent; }
+/* what is absolute inside a scroll box (the screen reader's words) belongs to
+   the box: without this it widened the whole page on a phone (2026-12-27) */
+@layer base { .tc-scroll { position: relative; } }
