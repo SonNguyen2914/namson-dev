@@ -54,6 +54,9 @@
 // exactly what it rendered before this readout existed.
 import { useEffect, useRef, useState } from "react";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
+import { OFFLINE_DETAIL, saysBackendOffline } from "../lib/backendOffline";
+import { notYetCertain } from "../lib/runningCertainty";
 import {
   MatchStates, STATE_ABSENT_WORDS, readMatchStates,
 } from "../lib/suggesterApi";
@@ -765,6 +768,12 @@ export const INPLAY_DECLARED_KEYS: readonly string[] = [
 
 const signed4 = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(4)}`;
 const pct1 = (v?: number) => (v == null ? "—" : `${v.toFixed(1)}%`);
+/** pct1 for `live_now`, which is on the payload only while the match is in
+ *  play: `>99.9%`, never `100.0%` */
+const runningPct1 = (v: number) => {
+  const over = notYetCertain(v, 1, true);
+  return over ? `${over}%` : pct1(v);
+};
 const band = (lo?: number, hi?: number) =>
   lo == null || hi == null ? "" : `${lo.toFixed(1)}–${hi.toFixed(1)}`;
 const cents = (v?: number) =>
@@ -778,7 +787,7 @@ const usd = (c?: number | null) =>
 // A block with nothing to say says so in words. Returns the block's own
 // refusal text when it carries one, else null (= render the content).
 function refusalOf(b: unknown): string | null {
-  if (b == null) return "absent from the card payload";
+  if (b == null) return "not sent";
   if (typeof b === "string") return b;   // e.g. a bare refusal string
   if (typeof b !== "object") return null;
   const o = b as { refused?: unknown; unavailable?: unknown };
@@ -845,7 +854,7 @@ function collectRefusals(layers: CardLayers | undefined):
   const out: { key: string; text: string }[] = [];
   const push = (key: string, v: unknown) => {
     const r = refusalOf(v);
-    if (r && r !== "absent from the card payload") out.push({ key, text: r });
+    if (r && r !== "not sent") out.push({ key, text: r });
   };
   for (const k of ["market", "ftts", "precedents", "splits", "style_notes"]) {
     push(k, (layers as Record<string, unknown>)[k]);
@@ -882,30 +891,25 @@ function CardState({ layers, headline }: {
       className="rounded-xl border border-skylive/30 bg-skylive/5 px-4 py-3.5">
       <p className="text-[13px] font-semibold leading-snug text-ink-hi">
         {noBook
-          ? "This card has no market to price against — so it prices nothing."
-          : `${refusals.length} of this card's layers are refusing.`}
+          ? "No market, so no price on this card."
+          : `${refusals.length} parts of this card are missing.`}
       </p>
       <p className="mt-1.5 text-[12px] leading-relaxed text-ink-mid">
         {noBook ? (
           <>
-            <b className="text-ink-hi">
-              {refusals.length} blocks below refuse, and they all refuse for
-              the same reason:
-            </b>{" "}
-            no stored book for this fixture. That single absence is what turns
-            the headline into {String(headline?.value ?? "REFUSED")}, and it is
-            why the {refusedNames} blocks each say “no book” in their own words.
+            <b className="text-ink-hi">No stored book for this match.</b>{" "}
+            So the headline is {String(headline?.value ?? "REFUSED")} and
+            these say “no book”: {refusedNames}.
           </>
         ) : (
-          <>The {refusedNames} blocks each name their own reason below.</>
+          <>Each gives its reason below: {refusedNames}.</>
         )}
       </p>
       {surviving.length > 0 && (
         <p className="mt-1.5 text-[12px] leading-relaxed text-ink-mid">
-          Everything measured from{" "}
-          <b className="text-ink-hi">football rather than price</b> is still
-          here and still valid: {surviving.join(", ")}. Read this card for what
-          the teams do, not for what to back.
+          Still valid, from{" "}
+          <b className="text-ink-hi">football rather than price</b>:{" "}
+          {surviving.join(", ")}. This is not what to back.
         </p>
       )}
     </div>
@@ -918,33 +922,21 @@ function CardState({ layers, headline }: {
  *  could not be derived and would have to be written per card. */
 const GLOSSARY: Record<string, string> = {
   "fee-inclusive edge":
-    "The edge left AFTER the exchange fee is subtracted, using the exact "
-    + "per-order rounding — not the headline edge. It is the only number "
-    + "this project acts on, which is why a card with no ask cannot "
-    + "produce one.",
+    "The edge left after the exchange fee. No ask, no edge.",
   "T-10 lock":
-    "A snapshot taken 10 minutes before kickoff. It is the canonical "
-    + "frozen book: once taken, later price moves cannot rewrite what the "
-    + "card claimed beforehand.",
+    "Prices frozen 10 minutes before kickoff. They never change after.",
   "price-native":
-    "The live model reads strength from the market price itself. With no "
-    + "book there is no price, so it has nothing to read — which is why it "
-    + "refuses rather than falling back to a guess.",
+    "The live model reads strength from the market price. No price, no "
+    + "read.",
   "de-vigged":
-    "A book with the bookmaker's margin removed, so the three prices sum "
-    + "to 100%. Only then can they be read as probabilities.",
+    "Prices with the bookmaker's margin removed, so they sum to 100%.",
   "Wilson band":
-    "The range the true rate plausibly sits in given how few matches were "
-    + "observed. A wide band means few matches — do not lean on the "
-    + "headline number.",
+    "The likely range of the true rate. A wide band means few matches.",
   "shrunk":
-    "Raw is what actually happened. Shrunk pulls that toward the league "
-    + "average in proportion to how few matches it rests on, so a rate "
-    + "from 25 matches moves a lot and one from 228 barely moves.",
+    "Pulled toward the league average: the fewer the matches, the "
+    + "stronger the pull. Raw is what happened.",
   "clean_11v11":
-    "Measured only on matches with eleven players a side throughout. A "
-    + "sending-off changes the game so completely that those matches are "
-    + "excluded rather than averaged in.",
+    "Only matches with no red card.",
 };
 
 function Gloss({ term, children }: { term: string; children?: React.ReactNode }) {
@@ -983,7 +975,7 @@ function CardSection({ eyebrow, children }: {
 /* ---------- headline: the one number that orders action ---------- */
 
 function HeadlineBlock({ h }: { h?: Headline }) {
-  if (!h) return <RefusalNote text="headline absent from the card payload" />;
+  if (!h) return <RefusalNote text="headline not sent" />;
   if (h.value === "REFUSED" || typeof h.value !== "number") {
     return (
       <div>
@@ -1391,7 +1383,7 @@ function PickBlock({ p }: { p?: Refusable<PickLayer> }) {
       {gateRefusal && <RefusalNote text={gateRefusal} />}
       <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-ink-faint">
         {pk.run_type ?? "run"} ·{" "}
-        {pk.canonical_t10_lock ? "canonical t-10 lock" : "not the t-10 lock"}
+        {pk.canonical_t10_lock ? "t-10 lock" : "not the t-10 lock"}
         {pk.captured_at ? ` · captured ${pk.captured_at}` : ""}
         {pk.run_id ? ` · ${pk.run_id}` : ""}
       </p>
@@ -1442,7 +1434,7 @@ function RatesRow({ b, pick }: { b: BaseRates; pick?: string }) {
 }
 
 function FttsBlock({ f }: { f?: FttsLayer }) {
-  if (!f) return <RefusalNote text="ftts absent from the card payload" />;
+  if (!f) return <RefusalNote text="ftts not sent" />;
   const r = refusalOf(f);
   const lr = f.lambda_ratio;
   return (
@@ -1582,7 +1574,7 @@ function SplitsBlock({ s }: { s?: SplitsLayer }) {
       </div>
       {s?.source && (
         <p className="mt-2 font-mono text-[9px] leading-relaxed text-ink-faint">
-          {s.source} · 95% Wilson bands beneath each percentage
+          {s.source} · 95% bands below
         </p>
       )}
     </div>
@@ -1746,7 +1738,7 @@ function StyleSideTable({ s }: { s?: StyleSide }) {
 
 function StyleBlock({ s }: { s?: StyleLayer }) {
   if (!s) {
-    return <RefusalNote text="style_notes absent from the card payload" />;
+    return <RefusalNote text="style_notes not sent" />;
   }
   const r = refusalOf(s);
   return (
@@ -1787,10 +1779,7 @@ const LIVE_SIDES = [
 ];
 
 const LIVE_MEANING =
-  "computed from the frozen T-10 lock and the current minute and score:"
-  + " the collector's engine anchors on the belief the T-10 lock froze"
-  + " before kickoff and advances it to the state on the tape. The card"
-  + " quotes the number that tick wrote — it never re-solves one here.";
+  "From the frozen T-10 lock, the minute and the score.";
 
 /* ---------- live state: the counts the collector SAW ---------- */
 
@@ -1903,7 +1892,7 @@ function LiveStateBlock({ st }: { st: LiveState }) {
           the tooltip — and the same rule the exposure honesty line
           follows. */}
       <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">
-        match state · observed on the tape, not modelled
+        match state · observed, not modelled
       </p>
       {/* the same closure one level down, at the level `window` was
           found hiding: a state key nobody declared is NAMED. */}
@@ -1918,10 +1907,8 @@ function LiveStateBlock({ st }: { st: LiveState }) {
       {st.window !== undefined && (
         <p data-testid="live-window-registered"
           className="rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 font-mono text-[9px] leading-relaxed text-warn">
-          this row carries a WINDOWED read — what accrued in the last
-          few match-minutes — and this surface does not draw it. The
-          counts above are cumulative over the whole match, which is a
-          different fact. {UNRENDERED_PAYLOAD_FIELDS.window.closes_when}
+          counts are for the whole match; a read of the last few minutes was
+          sent but is not shown
         </p>
       )}
       {st.basis && (
@@ -1956,11 +1943,7 @@ function LiveStateBlock({ st }: { st: LiveState }) {
           {!share && pos && (isNum(pos.home) !== isNum(pos.away)) && (
             <p data-testid="possession-unscaled"
               className="font-mono text-[9px] leading-relaxed text-ink-faint">
-              one side only — with no second number there is no share to
-              draw and no way to tell whether the tape counted this
-              0-100 or 0-1, so it prints as it arrived and carries no
-              unit. The missing half is not completed from 100 minus
-              this one.
+              one side only, shown as sent, without a unit
             </p>
           )}
           {share && (
@@ -2506,17 +2489,14 @@ function LiveNowBlock({ l, updatedAt, stale, tick, fetchedAt, exposure,
           {LIVE_SIDES.some((s) => !isNum(p?.[s.key])) && (
             <p data-testid="live-prob-incomplete"
               className="mt-1 font-mono text-[9px] leading-relaxed text-warn">
-              the bar draws only the outcomes the tape row carried a
-              number for — {LIVE_SIDES.filter((s) => !isNum(p?.[s.key]))
-                .map((s) => s.key).join(", ")} carried none, so no
-              segment stands in for it and the widths below do not sum
-              to the whole.
+              no number for {LIVE_SIDES.filter((s) => !isNum(p?.[s.key]))
+                .map((s) => s.key).join(", ")}, so the bar is not whole
             </p>
           )}
           <div className="mt-1.5 flex items-baseline justify-between font-mono text-lg tabular-nums">
             {LIVE_SIDES.map((s) => (
               <span key={s.key} className={s.num}>
-                {p?.[s.key] != null ? pct1(p[s.key]! * 100) : "—"}
+                {p?.[s.key] != null ? runningPct1(p[s.key]! * 100) : "—"}
               </span>
             ))}
           </div>
@@ -2554,7 +2534,7 @@ function LiveNowBlock({ l, updatedAt, stale, tick, fetchedAt, exposure,
       )}
 
       <p className="mt-3 font-mono text-[9px] leading-relaxed text-ink-faint">
-        captured {l.captured_at ?? "— (the tape row carried no capture time)"}
+        captured {l.captured_at ?? "— (time not sent)"}
         {l.lambdas?.home != null && l.lambdas?.away != null
           ? ` · λ ${l.lambdas.home.toFixed(4)} / ${l.lambdas.away.toFixed(4)}`
           : ""}
@@ -2597,10 +2577,7 @@ function UnaccountedKeys({ o, declared, where, testid }: {
       {extra.map((k) => (
         <p key={k} data-testid={`${testid}-key`} data-key={k}
           className="rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 font-mono text-[10px] leading-relaxed text-warn">
-          {where} carries <span className="font-mono">{k}</span>, and this
-          surface has no recorded shape for it — so it is named rather
-          than drawn or dropped. Whatever finding it holds is NOT on this
-          card.
+          {where} carries <span className="font-mono">{k}</span>, which is NOT shown on this card.
         </p>
       ))}
     </div>
@@ -2637,9 +2614,7 @@ function InplayBlock({ p, updatedAt, stale, tick, fetchedAt, positions }: {
         <p data-testid="tape-history-unreadable"
           className="rounded-lg border border-warn/40 px-3 py-2 font-mono text-[10px] leading-relaxed text-warn">
           {p.tape_history.consequence
-            ?? "the state-tape history read FAILED and the payload "
-              + "carried no sentence saying what that fails closed on — "
-              + "this is a failed read, not an empty tape"}
+            ?? "the match history read FAILED; this is not an empty history"}
         </p>
       )}
       {/* first and dominant while the fixture is in play; absent from
@@ -2763,8 +2738,9 @@ export default function SuggestionCard({ competition, eventId }: {
   eventId: string;
 }) {
   const [resp, setResp] = useState<CardResponse | null>(null);
-  // null = in flight; a number = HTTP status; 0 = network failure
-  const [err, setErr] = useState<number | null>(null);
+  // null = in flight; a number = HTTP status; 0 = network failure;
+  // "offline" = the proxy's named 503 for a stopped backend
+  const [err, setErr] = useState<number | "offline" | null>(null);
   // a refresh that fails keeps the last good numbers on screen and says
   // so — blanking a live card would read as "the match stopped"
   const [stale, setStale] = useState(false);
@@ -2790,7 +2766,7 @@ export default function SuggestionCard({ competition, eventId }: {
      a held card), keep polling while the card broadcasts, and stop once
      a pre or post card has been read — it cannot change on its own. */
   usePoll(async (signal) => {
-    const fail = (status: number) => {
+    const fail = (status: number | "offline") => {
       if (signal.aborted) return;
       // only a FIRST fetch with nothing to hold becomes the error
       // panel; a failed refresh marks the held card stale instead
@@ -2800,7 +2776,11 @@ export default function SuggestionCard({ competition, eventId }: {
     let d: CardResponse;
     try {
       const r = await fetch(`/api/card/${competition}/${eventId}`, { signal });
-      if (!r.ok) { fail(r.status); return "failed"; }
+      if (!r.ok) {
+        const body: unknown = await r.json().catch(() => null);
+        fail(saysBackendOffline(r.status, body) ? "offline" : r.status);
+        return failedAnswer(r);
+      }
       d = await r.json();
     } catch {
       if (signal.aborted) return "stop";
@@ -2837,8 +2817,8 @@ export default function SuggestionCard({ competition, eventId }: {
 
         {err !== null ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
-            card unavailable — {err === 0 ? "backend unreachable"
-              : `http ${err}`}
+            card unavailable — {err === "offline" ? OFFLINE_DETAIL
+              : err === 0 ? "backend unreachable" : `http ${err}`}
           </p>
         ) : resp === null ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
@@ -2846,7 +2826,7 @@ export default function SuggestionCard({ competition, eventId }: {
           </p>
         ) : !card ? (
           <p className="rounded-2xl border border-dashed border-line px-4 py-8 text-center font-mono text-[11px] uppercase tracking-[0.15em] text-ink-faint">
-            card unavailable — the response carried no card payload
+            card unavailable
           </p>
         ) : (
           <div className="space-y-4">
@@ -2873,7 +2853,7 @@ export default function SuggestionCard({ competition, eventId }: {
                   (id as Identity).venue ?? "venue —",
                   (id as Identity).status ?? "status —",
                   `venue class: ${(id as Identity).venue_class
-                    ?? "— (not on the payload)"}`,
+                    ?? "— (not sent)"}`,
                 ].join(" · ")}
               </p>
             )}

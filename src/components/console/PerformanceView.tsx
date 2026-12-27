@@ -70,7 +70,7 @@ function DayBar({ pnl, limit, scale }: { pnl: number | null; limit: number | nul
   );
 }
 
-function Days({ days: sent, limit, limitFrom }: { days: DayBucket[] | null; limit: number | null; limitFrom: "summary" | "status" | null }) {
+function Days({ days: sent, limit }: { days: DayBucket[] | null; limit: number | null }) {
   const { sort, press } = useTableSort("perf-days");
   const days = sent ? sortRows(sent, sort, (d, k) => bucketVal(d, k)) : null;
   const scale = Math.max(limit ?? 0, ...(days ?? []).map((d) => Math.abs(d.settled_pnl_dollars ?? 0)), 0.01);
@@ -79,9 +79,9 @@ function Days({ days: sent, limit, limitFrom }: { days: DayBucket[] | null; limi
       <p data-testid="ledger-day-limit" className="mb-1.5 flex items-center gap-1.5 text-[12px] text-ink-low">
         {limit === null ? "no limit line" : `limit ${usd(limit)}`}
         <Info label="the daily loss limit">
-          {limit === null ? "Daily loss limit not stated, so no line is drawn."
-            : `The daily loss limit ${usd(limit)}${limitFrom === "status" ? " (from the status route)" : ""} is the dashed line.`}
-          {" "}By the day an order was placed, as the backend summed it.
+          {limit === null ? "Daily loss limit not stated."
+            : `Dashed line: daily loss limit ${usd(limit)}.`}
+          {" "}By the day the order was placed.
         </Info>
       </p>
       {days === null ? <InfoNote>by-day totals not sent</InfoNote>
@@ -180,7 +180,6 @@ export function PerformanceView({ now, source, go, statusDailyLimit }: {
   const s = l?.summary ?? null;
   const t = s?.totals ?? null;
   const limit = s?.daily_loss_limit_dollars ?? statusDailyLimit;
-  const limitFrom = s?.daily_loss_limit_dollars != null ? "summary" : statusDailyLimit !== null ? "status" : null;
   const days = useMemo(() => (s?.by_day ? [...s.by_day].sort((a, b) => a.key.localeCompare(b.key)) : null), [s]);
   const filtered = Object.values(source.filters).some((v) => v !== "");
   const byComp = useMemo(() => (s?.by_competition ? [...s.by_competition]
@@ -204,15 +203,15 @@ export function PerformanceView({ now, source, go, statusDailyLimit }: {
     <div data-testid="ops-performance" className="grid grid-cols-12 gap-3">
       <div className="col-span-12">
         <Panel title="Performance" cid="performance" summary={mainSum}
-          info="A small, capped experiment: a handful of settled orders cannot separate skill from chance. These are counts and sums as the backend summed them — no figure here is evidence of an edge."
+          info="A small, capped experiment: too few settled orders to tell skill from chance. Not evidence of an edge."
           meta={<>
           {l ? <Freshness at={source.last!.at} now={now} cadenceMs={source.cadenceMs} /> : null}
-          {filtered ? <span className="text-warn" title="ledger filters active (set in Trades)"> · ◆ filtered: {Object.entries(source.filters).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}</span> : null}
+          {filtered ? <span className="text-warn" title="filters set in Trades"> · ◆ filtered: {Object.entries(source.filters).filter(([, v]) => v).map(([k, v]) => `${k} ${v}`).join(", ")}</span> : null}
         </>}>
-          {source.read.kind === "unavailable" ? <InfoNote>Ledger not on this backend</InfoNote>
-            : source.read.kind === "error" && !l ? <ErrorNote tone="warn">the ledger read failed (HTTP {source.read.status}) — {source.read.detail}</ErrorNote>
+          {source.read.kind === "unavailable" ? <InfoNote>Ledger not available</InfoNote>
+            : source.read.kind === "error" && !l ? <ErrorNote tone="warn">ledger read failed (HTTP {source.read.status}) — {source.read.detail}</ErrorNote>
               : !l ? <InfoNote>reading…</InfoNote>
-                : !s ? <p data-testid="ledger-summary-absent" className="text-[12px] text-ink-low">summary not sent by this backend</p> : (
+                : !s ? <p data-testid="ledger-summary-absent" className="text-[12px] text-ink-low">summary not sent</p> : (
                   <>
                     {t && (
                       <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4 xl:grid-cols-7">
@@ -222,14 +221,14 @@ export function PerformanceView({ now, source, go, statusDailyLimit }: {
                           sub={`n = ${settled ?? "?"} settled rows`} />
                         <Metric size="lg" label="W–L–U" value={wlu(t)} sub="Won · lost · unsettled" />
                         <Metric size="lg" label="Fees" value={usd(t.fees_dollars)} sub={`In ${usd(t.cost_dollars)} filled cost`} />
-                        <Metric size="lg" label="Open cost" value={usd(t.open_cost_dollars)} sub="Filled and unsettled — not a P&L" />
+                        <Metric size="lg" label="Open cost" value={usd(t.open_cost_dollars)} sub="Filled, unsettled; not a P&L" />
                         <Metric size="lg" label="Orders" value={count(t.orders)} sub={`${count(t.filled)} filled · ${count(t.not_filled)} not filled`} />
                         <Metric size="lg" label="Rows" value={count(t.rows)} sub="Orders and hand-over rows" />
                         {t.unknown !== null && t.unknown > 0 && <Metric size="lg" label="P&L unknown" value={`◆ ${count(t.unknown)}`} tone="text-warn" sub="A fill could not be read" />}
                       </div>
                     )}
                     {!s.complete && (
-                      <p className="mt-2 text-[12px] text-warn" title="rows whose fill could not be read are not in these sums">◆ incomplete: unreadable fills not summed</p>
+                      <p className="mt-2 text-[12px] text-warn" title="rows with an unreadable fill are left out">◆ incomplete: unreadable fills left out</p>
                     )}
                   </>
                 )}
@@ -239,13 +238,13 @@ export function PerformanceView({ now, source, go, statusDailyLimit }: {
       {s && (
         <>
           <div className="col-span-12 2xl:col-span-7">
-            <Panel title="Settled P&L by day" cid="pnl-chart" summary={daySum} info="Hover or focus a day for its exact figures. Settled P&L by the day the order was placed, as the backend summed it.">
+            <Panel title="Settled P&L by day" cid="pnl-chart" summary={daySum} info="By the day the order was placed. Hover or focus a day for its figures.">
               {days && days.length ? <DailyPnlChart testid="pnl-chart" days={days} limit={limit} height={200} />
                 : <InfoNote>{days === null ? "by-day totals not sent" : "no day in this window"}</InfoNote>}
             </Panel>
           </div>
           <div className="col-span-12 2xl:col-span-5">
-            <Panel title="By competition" cid="by-comp-bars" summary={groupSum(byComp, compL)} info="Ranked by settled P&L; hover a row for its n, W–L–U and cost.">
+            <Panel title="By competition" cid="by-comp-bars" summary={groupSum(byComp, compL)} info="Hover a row for its n, W–L–U and cost.">
               {byComp === null ? <InfoNote>not sent</InfoNote> : byComp.length === 0 ? <InfoNote>none in this window</InfoNote> : (
                 <BarList signed testid="perf-by-comp" items={byComp.map((g) => ({
                   key: g.key, value: g.settled_pnl_dollars ?? 0,
@@ -259,17 +258,17 @@ export function PerformanceView({ now, source, go, statusDailyLimit }: {
           <div className="col-span-12">
             <Panel title="Day by day" cid="days" summary={daySum}>
               {/* the table AS SENT (the chart above is drawn in date order) */}
-              <Days days={s.by_day} limit={limit} limitFrom={limitFrom} />
+              <Days days={s.by_day} limit={limit} />
             </Panel>
           </div>
           <div className="col-span-12 lg:col-span-6">
-            <Panel title="By competition · table" cid="by-comp-table" summary={groupSum(s.by_competition, compL)} info="Every competition the window holds.">
+            <Panel title="By competition · table" cid="by-comp-table" summary={groupSum(s.by_competition, compL)} >
               <GroupTable id="competition" groups={s.by_competition} label={compL}
                 order={(a, b) => (COMP_ORDER.get(a.key) ?? 99) - (COMP_ORDER.get(b.key) ?? 99) || a.key.localeCompare(b.key)} />
             </Panel>
           </div>
           <div className="col-span-12 lg:col-span-6">
-            <Panel title="By market type" cid="by-family" summary={groupSum(s.by_family, famLabel)} info="CLV by market type is not served by the ledger route.">
+            <Panel title="By market type" cid="by-family" summary={groupSum(s.by_family, famLabel)} >
               <GroupTable id="family" groups={s.by_family} label={famLabel} />
             </Panel>
           </div>
@@ -281,7 +280,7 @@ export function PerformanceView({ now, source, go, statusDailyLimit }: {
           </div>
           <div className="col-span-12 lg:col-span-4">
             <Panel title="By edge at placement" cid="by-edge" summary={groupSum(s.by_edge_bucket, edgeBucketWords)}
-              info="The trader's own estimate. Does a larger estimated edge go with better results? Read the settled P&L down this table with the n beside it. With samples this small, a difference between bands is not a finding.">
+              info="The trader's own estimate. Samples this small cannot show a difference between bands.">
               <GroupTable id="edge" groups={s.by_edge_bucket} label={edgeBucketWords} />
             </Panel>
           </div>

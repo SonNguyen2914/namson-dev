@@ -13,7 +13,7 @@ test("MLS board loads in league mode with the shadow framing", async ({ page }) 
     .toBeVisible();
   // shadow / not-advice framing is present on the market copy
   await expect(page.getByText(/shadow mode/i).first()).toBeVisible();
-  await expect(page.getByText(/real-money signals are disabled/i).first())
+  await expect(page.getByText(/this page places no orders/i).first())
     .toBeVisible();
 });
 

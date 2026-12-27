@@ -33,7 +33,7 @@ const ReviewCards = dynamic(loadCards, {
   loading: ({ error }) => error ? (
     <p data-testid="review-code-error"
       className="mt-3 rounded-lg border border-live/30 bg-live/5 px-3 py-2.5 font-mono text-[11px] leading-relaxed text-live">
-      The finished cards could not be loaded. Reload the page to try again.
+      The finished matches did not load. Reload the page.
     </p>
   ) : (
     <p data-testid="review-code-loading"
@@ -75,8 +75,7 @@ function ReviewRefusalRow({ r }: { r: ReviewRefusal }) {
  *  payload precisely because it states the backend's own rule. This one
  *  states what THIS COMPONENT draws, so this component is its source. */
 const FIT_METHOD_NOTE =
-  "Two answers, never one. The scoreboard and the tape can disagree, "
-  + "and when they do that is the thing worth looking at.";
+  "The score and the shots can disagree.";
 
 /** The tail's method note, said once, behind the letter `i`.
  *
@@ -248,12 +247,12 @@ export function ReviewTail({
         aria-controls={`review-body-${slug}`}
         title={!known
           ? (loading
-              ? `still reading the last ${back} day${back === 1 ? "" : "s"} — how many finished is not known yet`
+              ? `still reading the last ${back} day${back === 1 ? "" : "s"}`
               : !error && !read
-                ? `the finished-matches read did not cover ${leagueLabel(slug)}, so how many finished is not known — open this for what that means`
-                : `the last ${back} day${back === 1 ? "" : "s"} could not be read, so how many finished is not known — open this for the reason`)
+                ? `${leagueLabel(slug)} was not read — open for details`
+                : `the last ${back} day${back === 1 ? "" : "s"} could not be read — open for the reason`)
           : rows.length > 0
-            ? `${rows.length} match${rows.length === 1 ? "" : "es"} finished in the last ${back} day${back === 1 ? "" : "s"} — press to ${open ? "put them away" : "read them"}`
+            ? `${rows.length} match${rows.length === 1 ? "" : "es"} finished in the last ${back} day${back === 1 ? "" : "s"} — press to ${open ? "close" : "open"}`
             : `nothing finished in the last ${back} day${back === 1 ? "" : "s"}`}
         className="group flex flex-1 items-baseline gap-2 text-left">
         <span aria-hidden
@@ -368,9 +367,9 @@ export function ReviewTail({
             {failureSentence(tailFailure)}
           </p>
           <p className="mt-1 text-[11px] leading-relaxed text-ink-low">
-            The finished matches could not be loaded. Nothing is being shown
-            from an earlier request.
+            The finished matches could not be loaded.
           </p>
+          
         </div>
       ) : !read ? (
         /* STATE 2 OF THREE, AND THE ONE WITH NO BRANCH UNTIL NOW.
@@ -390,10 +389,7 @@ export function ReviewTail({
           className="mt-3 rounded-xl border border-dashed border-line-strong bg-elev p-4">
           <Eyebrow>not read — not zero</Eyebrow>
           <p className="mt-2 text-sm leading-relaxed text-ink-mid">
-            The finished-matches read did not cover {leagueLabel(slug)}.
-            No window was measured for this competition, so nothing here
-            says how many of its fixtures finished — least of all that
-            none did.
+            {leagueLabel(slug)} was not read. Some matches may have finished.
           </p>
           {/* The reason, WHEN THE PAGE HAS ONE. A blank where a reason
               would go is honest; an invented reason is not. */}
@@ -410,10 +406,7 @@ export function ReviewTail({
           <p className="font-mono text-[11px] leading-relaxed text-live">
             {leagueLabel(slug)} could not be read — {failureSentence(leagueFailure)}.
           </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-ink-low">
-            This league&apos;s finished fixtures could not be read. The
-            failure costs this tail, not the page.
-          </p>
+          
         </div>
       ) : sorted.length > 0 ? (
         <ReviewCards rows={sorted} />
@@ -439,11 +432,9 @@ export function ReviewTail({
               <ReviewRefusalRow key={r.event_id} r={r} />
             ))}
           </ul>
+          
           <p className="mt-2.5 text-[11px] leading-relaxed text-ink-low">
-            A fixture the provider files as over that never actually
-            completed — postponed or abandoned. It is listed rather than
-            counted as a nil-nil, because reading one as a result would
-            invent a match nobody played.
+            Postponed or abandoned; no result.
           </p>
         </div>
       )}
@@ -453,11 +444,7 @@ export function ReviewTail({
           oversight someone will later "fix". */}
       <p data-testid="no-tally-note"
         className="mt-4 text-[11px] leading-relaxed text-ink-faint">
-        No tally is kept here, and none will be. A handful of finished
-        matches cannot tell a real read apart from luck, so a count of how
-        often the favourite won would look like evidence this page does not
-        have. Each match says what happened and whether the two verdicts
-        agreed; the reading is yours.
+        No tally: a handful of matches cannot tell a good read from luck.
       </p>
 
       {/* The confirm rule, once, VERBATIM from the payload — not retyped

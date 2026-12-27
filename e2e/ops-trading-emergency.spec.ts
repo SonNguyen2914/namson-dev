@@ -11,7 +11,7 @@ import { OPERATOR_WRITE_PATHS, parseMinutesBody } from "../src/lib/operatorRelay
 // refusals are asked of the real route):
 //
 //   - TWO PRESSES IN THE PAGE: one press sends nothing and arms a five-
-//     second "Confirm KILL · 5"; a second press inside it sends; after it,
+//     second "Confirm KILL 24 h · 5"; a second press inside it sends; after it,
 //     the button disarms. Keyboard works the same.
 //   - the body is `{minutes}`: 60, the minutes to the trading day's end, or
 //     1440 — checked and rebuilt by the proxy, 1..1440 only;
@@ -83,10 +83,11 @@ test.describe("KILL and HALT", () => {
     const menu = await controls(page);
     const kill = menu.getByTestId("menu-emergency-kill");
     await expect(kill).toHaveText("KILL");
+    await menu.getByTestId("menu-emergency-dur-hour").click();
     await kill.click();
-    await expect(kill).toHaveText("Confirm KILL · 5");
+    await expect(kill).toHaveText("Confirm KILL 1 h · 5");
     await page.clock.runFor(1_100);
-    await expect(kill).toHaveText("Confirm KILL · 4");
+    await expect(kill).toHaveText("Confirm KILL 1 h · 4");
     expect(sent).toEqual([]);                          // the first press sends nothing
     await kill.click();
     await expect(menu.getByTestId("menu-emergency-result")).toContainText("KILL set — until");
@@ -101,13 +102,13 @@ test.describe("KILL and HALT", () => {
     const menu = await controls(page);
     const halt = menu.getByTestId("menu-emergency-halt");
     await halt.click();
-    await expect(halt).toHaveText("Confirm HALT · 5");
+    await expect(halt).toHaveText("Confirm HALT 24 h · 5");
     await page.clock.runFor(5_300);
     await expect(halt).toHaveText("HALT");
     await expect(halt).not.toHaveAttribute("data-armed", /./);
     // a press now ARMS again — it does not send
     await halt.click();
-    await expect(halt).toHaveText(/^Confirm HALT · \d$/);
+    await expect(halt).toHaveText(/^Confirm HALT 24 h · \d$/);
     expect(sent).toEqual([]);
   });
 
@@ -137,7 +138,7 @@ test.describe("KILL and HALT", () => {
     await open(page, () => qaStatusWithCareful());
     let menu = await controls(page);
     await expect(menu.getByTestId("menu-emergency-halt")).toBeDisabled();
-    await expect(menu.getByTestId("menu-emergency-halt-note")).toHaveText("◆ HALT not on this backend yet");
+    await expect(menu.getByTestId("menu-emergency-halt-note")).toHaveText("◆ HALT not available yet");
     await expect(menu.getByTestId("menu-emergency-kill")).toBeEnabled();
 
     // a status that names it, and a 404 on the press: an app that is off
@@ -197,7 +198,7 @@ test.describe("KILL and HALT", () => {
     // a second copy of the same buttons, one shared memory
     await expect(page.getByTestId("rail-controls")).toBeVisible();
     // both say they cannot override TRADING_KILL, and nothing says resume
-    await expect(safety.getByTestId("emergency-info")).toContainText("Neither can lift or override TRADING_KILL");
+    await expect(safety.getByTestId("emergency-info")).toContainText("Neither lifts TRADING_KILL");
     await expect(page.getByTestId("ops-console")).not.toContainText(/\bresume\b/i);
     // other views: the rail carries the controls
     await view(page, "#trades");
@@ -227,7 +228,7 @@ test.describe("KILL and HALT", () => {
     const kill = menu.getByTestId("menu-emergency-kill");
     await kill.focus();
     await page.keyboard.press("Enter");
-    await expect(kill).toHaveText(/^Confirm KILL · \d$/);
+    await expect(kill).toHaveText(/^Confirm KILL 24 h · \d$/);
     await page.keyboard.press("Enter");
     await expect(menu.getByTestId("menu-emergency-result")).toContainText("KILL set");
     expect(sent).toHaveLength(1);
@@ -246,7 +247,7 @@ test.describe("KILL and HALT", () => {
     }
     expect(parseMinutesBody({ minutes: 1440 })).toEqual({ ok: true, payload: { minutes: 1440 } });
     expect(describeEmergency("kill", 401, { error: "token_missing" }).text).toBe("KILL not sent: no operator token.");
-    expect(describeEmergency("kill", 403, null).text).toBe("KILL refused: token rejected.");
+    expect(describeEmergency("kill", 403, null).text).toBe("KILL NOT SET: the operator token was refused. Set TRADING_KILL = true on Railway.");
     for (const s of [200, 404, 401, 403, 500, 504]) {
       expect(describeEmergency("halt", s, { available: false }).text).not.toMatch(/resume/i);
     }

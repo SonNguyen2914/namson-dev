@@ -24,6 +24,7 @@ import type { NextApiRequest, NextApiResponse } from "next";
 // EVERY `fetch` IN THIS FILE IS A BACKEND READ, and goes through the one
 // that names a stopped backend: lib/backendOffline.
 import { backendFetch as fetch, relayOffline } from "./backendOffline";
+import { retryAfterSeconds } from "./retryAfter";
 // The ONE table of competition display names this repo has. Imported so
 // a refusal can NAME the competition it is refusing instead of handing
 // the caller a bare slug; `pickerApi` imports nothing, so this is a
@@ -311,11 +312,20 @@ export function timeoutAnswer(what = "the backend", ms = PROXY_TIMEOUT_MS) {
   return {
     error: "backend_timeout",
     reason: "backend_timeout",
-    detail: `${what} did not answer within ${ms / 1000}s, so `
-      + "this proxy stopped waiting. The request may have been delivered; "
-      + "what is unknown is the answer. This is not an unreachable "
-      + "backend and not an empty payload.",
+    detail: `${what} did not answer within ${ms / 1000}s. `
+      + "The request may have been delivered.",
   };
+}
+
+/** THE BACKEND'S OWN WAIT TRAVELS WITH ITS REFUSAL (2026-12-22). Dropped
+ *  until then, so a page could not know how long a 429 or the friendlies'
+ *  503 asked it to stay away. As seconds, never the raw header. */
+export function relayRetryAfter(
+  res: Pick<NextApiResponse, "setHeader">, r: Pick<Response, "status" | "headers">,
+): void {
+  if (r.status !== 429 && r.status !== 503) return;
+  const s = retryAfterSeconds(r.headers.get("retry-after"));
+  if (s !== null) res.setHeader("Retry-After", String(s));
 }
 
 export async function proxy(
@@ -359,6 +369,7 @@ export async function proxy(
     });
   }
   // REACHED. From here the upstream status is a FACT and is relayed.
+  relayRetryAfter(res, r);
   let raw: string;
   try {
     raw = await r.text();
@@ -376,9 +387,8 @@ export async function proxy(
       error: "Backend unreachable",
       reason: "backend_body_unreadable",
       upstream_status: r.status,
-      detail: `the backend answered ${r.status} and the body could not `
-        + `be read to the end (${String(err)}) — this is not an `
-        + "unreachable backend, and the status above is what it said",
+      detail: `the backend answered ${r.status}, but the answer was cut off `
+        + `(${String(err)})`,
     });
   }
   if (relayOffline(res, r)) return;
@@ -397,11 +407,8 @@ export async function proxy(
       reason: "backend_response_not_json",
       upstream_status: r.status,
       upstream_content_type: r.headers.get("content-type"),
-      detail: `the backend answered ${r.status} with a body that is not `
-        + `JSON (${raw.length} characters). That status is the `
-        + "backend's own and is quoted above unchanged; the body is "
-        + "quoted below rather than paraphrased. This is NOT an "
-        + "unreachable backend, and it is NOT an empty payload.",
+      detail: `the backend answered ${r.status} with something that is not `
+        + `JSON (${raw.length} characters)`,
       body: raw.slice(0, RELAYED_BODY_CHARS),
       body_truncated: raw.length > RELAYED_BODY_CHARS,
     });
@@ -1173,15 +1180,15 @@ export async function readJson(r: Response): Promise<ParsedBody> {
     raw = await r.text();
   } catch (err) {
     return { ok: false, raw: null,
-             why: `the backend answered ${r.status} and the body could `
-                + `not be read to the end (${String(err)})` };
+             why: `the backend answered ${r.status}, but the answer was cut off `
+                + `(${String(err)})` };
   }
   try {
     return { ok: true, raw, body: JSON.parse(raw) };
   } catch {
     return { ok: false, raw,
-             why: `the backend answered ${r.status} with a body that is `
-                + `not JSON (${raw.length} characters, content-type `
+             why: `the backend answered ${r.status} with something that is not `
+                + `JSON (${raw.length} characters, content-type `
                 + `${r.headers.get("content-type") ?? "absent"})` };
   }
 }

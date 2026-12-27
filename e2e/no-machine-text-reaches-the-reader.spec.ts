@@ -218,7 +218,7 @@ test("a whole league that failed is named without its endpoint",
     const box = column(page).getByTestId("col-error");
     await expect(box).toBeVisible();
     await expect(box).toContainText("404");
-    await expect(box).toContainText("contributes no fixtures");
+    await expect(box).toContainText("its matches are not shown");
     assertNoMachineText("the failed-league box",
                         (await box.textContent()) ?? "");
     assertNoMachineText("the failed column", await columnText(page));
@@ -261,7 +261,7 @@ test("a league whose finished tail failed is named without its endpoint",
     const tail = column(page).getByTestId("review-league-error");
     await expect(tail).toBeVisible();
     await expect(tail).toContainText("404");
-    await expect(tail).toContainText("costs this tail");
+    
     assertNoMachineText("the tail's league-failure box",
                         (await tail.textContent()) ?? "");
   });
@@ -415,12 +415,10 @@ test("a Python exception on the rebuild's reason key does not reach the "
     }
 
     /* AND IT IS NOT HIDDEN EITHER, which is the half a forbidding guard
-       would be satisfied by deleting. The slot is there, it says the
-       reason could not be put into words, and it says where the words
-       went. */
+              would be satisfied by deleting. The slot is there, and it says the
+       reason is not known. */
     await expect(slot).toHaveAttribute("data-reason", "unnamed");
-    await expect(slot).toContainText(/not one this page can put into words/i);
-    await expect(slot).toContainText(/console/i);
+        await expect(slot).toContainText(/unknown reason/i);
     await expect(column(page).getByTestId("origin-chip"))
       .toContainText(/no pre-kickoff read/i);
 
@@ -505,7 +503,7 @@ test("no reason at all is SAID, never left as a sentence that stops",
        alike. */
     const slot = await openBanner(page, null);
     await expect(slot).toHaveAttribute("data-reason", "absent");
-    await expect(slot).toContainText(/no reason came back/i);
+    await expect(slot).toContainText(/no reason given/i);
     await expect(slot).not.toHaveText("");
   });
 

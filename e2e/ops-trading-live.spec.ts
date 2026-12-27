@@ -21,7 +21,7 @@ import { hydrated, view } from "./operator-console";
 //     default arm / reward basis / arms in use / every focus competition as
 //     a row, the settlement-read outcomes (each in words) and the
 //     unreadable-fill count render;
-//   - a backend that sends none of them says "not on this backend" for
+//   - a backend that sends none of them says "not available" for
 //     each — and a backend that sends ZEROS draws zeros (non-vacuity).
 //
 // Fully mocked with page.route; values invented, dates derived from now.
@@ -204,7 +204,7 @@ test.describe("live value on the book", () => {
       await expect(page.getByTestId("book-live-unmarked"))
         .toContainText("1 without one, not counted");
       await expect(page.getByTestId("book-live-note"))
-        .toContainText("the loss halts still count an in-play position at its cost");
+        .toContainText("the loss halts count in-play positions at cost");
     });
 
   test("the live value moves with the book, read again every 15 s",
@@ -286,7 +286,7 @@ test.describe("in-play v2, learning, hand-over and settlement reads", () => {
     await view(page, "#portfolio");
     const ho = page.getByTestId("ops-handover");
     for (const s of ["handed-over contracts", "in 1 markets", "managed contracts",
-      "in 2 markets", "yours (manual) contracts", "risk-lowering closes today",
+      "in 2 markets", "your contracts", "Closes today that went over a cap",
       "clips", "reconcile ok"]) {
       await expect(ho, s).toContainText(s);
     }
@@ -317,14 +317,14 @@ test.describe("in-play v2, learning, hand-over and settlement reads", () => {
     await expect(out.locator("tbody tr")).toHaveCount(4);
     await expect(out.locator("tbody tr").nth(0)).toHaveText(/settled\s*1\s*2/);
     await expect(out.locator("tbody tr").nth(0).locator("td span").first()).toHaveAttribute("title",
-      "settled — the account's settlement data gave one yes/no result");
+      "settled with a yes/no result");
     await expect(out.locator("tbody tr").nth(1)).toHaveText(/not listed yet.*\s*1\s*9/);
     await expect(out.locator("tbody tr").nth(1)).toContainText("not listed yet");
     await expect(out.locator("tbody tr").nth(2)).toContainText("unclear result");
     await expect(out.locator("tbody tr").nth(3)).toContainText("read refused");
     const st = page.getByTestId("ops-settlements");
-    for (const t of ["due a read", "a win is never assumed", "asked Kalshi",
-      "30 over the window", "settled rows today", "the last 240 ticks",
+    for (const t of ["to read", "the halts value a closed market at 0", "asked Kalshi",
+      "30 over the window", "settled today", "the last 240 ticks",
       "passes nothing held awaits a result 200 · asked Kalshi 40"]) {
       await expect(st, t).toContainText(t);
     }
@@ -353,20 +353,20 @@ test.describe("in-play v2, learning, hand-over and settlement reads", () => {
       }
     });
 
-  test("an older backend: each missing block says 'not on this backend'",
+  test("an older backend: each missing block says 'not available'",
     async ({ page }) => {
       await open(page, BASE_STATUS, [book(FIRST)]);
       await expect(page.getByTestId("handover-absent"))
-        .toHaveText("hand-over numbers are not on this backend");
+        .toHaveText("not available");
       await view(page, "#trading?tab=inplay");
       await expect(page.getByTestId("inplay-v2-absent"))
-        .toHaveText("in-play v2 is not on this backend");
+        .toHaveText("not available");
       await expect(page.getByTestId("inplay-v2")).toHaveCount(0);
       await view(page, "#system");
       await expect(page.getByTestId("settlements-absent"))
-        .toHaveText("settlement-read outcomes are not on this backend");
+        .toHaveText("not available");
       await expect(page.getByTestId("unreadable-fills"))
-        .toContainText("not on this backend");
+        .toContainText("not available");
       await expect(page.getByTestId("inplay-v2")).toHaveCount(0);
     });
 
@@ -388,7 +388,7 @@ test.describe("in-play v2, learning, hand-over and settlement reads", () => {
       // and an outcome it did not send is a dash, not 0
       await expect(page.getByTestId("settlement-outcomes").locator("tbody tr").first())
         .toHaveText(/settled.*—$/);
-      await expect(page.getByTestId("unreadable-fills")).not.toContainText("not on this backend");
+      await expect(page.getByTestId("unreadable-fills")).not.toContainText("not available");
       await expect(page.getByTestId("unreadable-fills")).toContainText("0");
     });
 });

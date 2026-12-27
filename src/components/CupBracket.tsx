@@ -100,17 +100,13 @@ function advancedLine(t: Tie): { short: string; full: string } | null {
   if (t.advanced == null) {
     return {
       short: "level at 90 · shootout winner not recorded",
-      full: "The tie was level at 90 and decided on penalties, and nobody "
-        + "plays again — so no later round can say who went through, and "
-        + "neither source records the shootout itself.",
+      full: "Decided on penalties; our sources do not record who won.",
     };
   }
   return {
     short: `level at 90 · ${t.advanced} advanced on penalties`,
     full: t.advanced_known_by.startsWith("progression")
-      ? `${t.advanced} is the club that appears in the next round, which is `
-        + "how the shootout winner is known — the record carries a "
-        + "went_to_penalties flag and no shootout score."
+      ? `${t.advanced} played the next round. No shootout score is recorded.`
       : `${t.advanced} advanced.`,
   };
 }
@@ -252,9 +248,8 @@ function ChampionBox({ s }: { s: Season }) {
           // playing again, so the archive genuinely does not carry who
           // lifted it — which is a different thing from "we did not look".
           <p className="text-[11px] leading-snug text-warn">
-            The final was level at 90 and decided on penalties. Nobody plays
-            again, so neither source records who lifted it — this is not a
-            gap we can close by looking harder.
+            The final was decided on penalties; our sources do not record who
+            won.
           </p>
         )}
       </div>
@@ -274,7 +269,7 @@ function Refusal({ s }: { s: Season }) {
         className="rounded-xl border border-warn/40 bg-warn/5 p-4"
       >
         <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-warn">
-          {u.n} fixtures before the bracket — no round could be derived
+          {u.n} fixtures before the bracket — round not known
         </p>
         <p className="mt-2 text-[12px] leading-relaxed text-ink-mid">
           {u.why}
@@ -306,7 +301,8 @@ function Refusal({ s }: { s: Season }) {
           // under a heading that says no round is claimed for them.
           // The table is the one wide thing on this page and scrolls
           // inside itself.
-          <div className="mt-3 overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="fixtures of the phase that could not be drawn"
+            className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[26rem] border-collapse text-[12px]">
               <thead>
                 <tr className="text-left font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint">

@@ -106,7 +106,7 @@ test("the chip's hover names the GD/g gap whatever the column sorts on (C26): it
     await expect(c.getByTestId("anchor-key")).toHaveText(/ppg/i);
     const chip = c.getByTestId("season-flip");
     await expect(chip).toHaveAttribute("title",
-      /^ON THIS SEASON ALONE the GD\/g gap is −0\.25, not \+1\.37 /);
+      /^ON THIS SEASON ALONE the GD\/g gap is −0\.25, not \+1\.37$/);
     expect(await chip.getAttribute("title")).not.toMatch(/ppg/i);
   });
 

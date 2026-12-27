@@ -107,11 +107,8 @@ export const WATCHED_STRIP_READ_CEILING_MS = 60_000;
  *  it says so in the first person rather than putting a backend's voice
  *  on a sentence no backend spoke. */
 export const READ_ABANDONED_SAID =
-  `no answer in ${Math.round(WATCHED_STRIP_READ_CEILING_MS / 1000)}s, so `
-  + "this client gave up on the request. NOTHING UPSTREAM REFUSED IT: "
-  + "the read may still be running on the other end, and this sentence "
-  + "is the client's own — it is the one line here that is not quoted "
-  + "from the layer that produced it, because no layer produced it.";
+  `no answer in ${Math.round(WATCHED_STRIP_READ_CEILING_MS / 1000)}s. `
+  + "This page stopped waiting; NOTHING REFUSED the request.";
 
 /** The code that names it. Not a `position.REFUSAL_CODES` name and
  *  never counted as one: those name a number that could not be

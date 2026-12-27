@@ -3080,7 +3080,7 @@ test("with the endpoint as it really is today, the strip is REFUSED in "
 
     // AND IT MAY NOT CLAIM THE THING IT COULD NOT MEASURE.
     const text = (await section.innerText()).toLowerCase();
-    expect(text).toContain("has not been read");
+    expect(text).toContain("a match you watch may be live");
     for (const lie of ["no live matches", "no matches are live",
                        "nothing is live", "no declared match"]) {
       expect(text, `a section that was refused must not claim "${lie}"`)
@@ -3208,7 +3208,7 @@ test("a dormant plane that sent no `detail` says the reason is absent "
     const said = page.getByTestId("watched-dormant");
     await expect(said).toBeVisible();
     await expect(said).toHaveAttribute("data-said", "false");
-    await expect(said).toContainText("carried no");
+    await expect(said).toContainText("No reason was sent");
     // AND NO SENTENCE IS BORROWED. The route's own words are not typed
     // into the component as a fallback.
     expect(await said.innerText()).not.toContain(DORMANT_SAID);
@@ -3250,7 +3250,7 @@ test("a payload that names no contract at all is named too, and the "
     const note = page.getByTestId("watched-contract");
     await expect(note).toBeVisible();
     await expect(note).toHaveAttribute("data-got", "");
-    await expect(note).toContainText("names no contract version");
+    await expect(note).toContainText("names no version");
   });
 
 test("the contract this surface reads draws NO notice — the notice is a "
@@ -3270,7 +3270,7 @@ test("an open position on a fixture nobody declared renders even with no "
   const orphans = page.getByTestId("watched-orphans");
   await expect(orphans).toBeVisible();
   await expect(orphans).toContainText("909");
-  await expect(orphans).toContainText("census of nothing");
+  await expect(orphans).toContainText("Not tracked here");
 });
 
 // --------------------------------- where it is, and where it is not
@@ -3411,7 +3411,7 @@ test("a component with no number reads as absent, never as zero — and "
     .locator('[data-testid="watched-read-side"][data-side="home"]');
   const nulls = home.getByTestId("watched-component-null");
   await expect(nulls).toHaveCount(1);
-  await expect(nulls).toContainText("not read this tick");
+  await expect(nulls).toContainText("not read");
   // THE ROW ITSELF prints no number for it — not a 0, not a 0.00, not a
   // dash standing in for one. Addressed by the component's own name,
   // which is also how the payload keys it.
@@ -3440,7 +3440,7 @@ test("a component with no number reads as absent, never as zero — and "
   await expect(why).toContainText(NO_ELAPSED_TIME);
   // it names WHICH component has no number, so the reason cannot be
   // read as a fact about the three that do
-  await expect(why).toContainText("corner_read is null");
+  await expect(why).toContainText("corner_read is missing");
   // and the cause this file used to invent is nowhere on the card
   expect(await match(page, 202).innerText())
     .not.toContain("the provider did not send it");
@@ -3611,7 +3611,7 @@ test("when the exit is withdrawn the P&L is withheld BY NAME, never "
     await expect(match(page, 202).getByTestId("watched-ledger"))
       .toContainText("withheld · thin_bid");
     await expect(match(page, 202).getByTestId("watched-pnl-withheld-why"))
-      .toContainText("the exit it would be marked against was withdrawn");
+      .toContainText("no exit at that price");
   });
 
 // --------------------------------------------------------- 3. branches
@@ -3721,8 +3721,7 @@ test("a payload with no asymmetry block FAILS CLOSED — a missing block "
     await open(page, STRIP);
     const g1 = match(page, 303).getByTestId("watched-g1");
     await expect(g1).toHaveAttribute("data-ahead", "unknown");
-    await expect(g1).toContainText("not on this payload");
-    await expect(g1).toContainText("does not assume it is");
+        await expect(g1).toContainText("Not known whether this position is ahead");
   });
 
 test("G1 rides on every position, on every card", async ({ page }) => {
@@ -4061,10 +4060,10 @@ test("an absent partial-exit block is named as absent, not as an "
       .toHaveCount(0);
     const note = position(page, 84)
       .getByTestId("watched-partial-exit-absent");
-    await expect(note).toContainText("ABSENT from this payload");
+    await expect(note).toContainText("not sent");
     // ABSENT IS NOT REFUSED, and the distinction is in the accessible
     // tree rather than on a colour or a dash.
-    await expect(note).toContainText("not a finding that a clip is unobtainable");
+    await expect(note).toContainText("it may still be possible");
   });
 
 // ------------------------------------------- 7. B2, the minute-0 map
@@ -4306,7 +4305,7 @@ test("a map that names a deviation and carries no reason says so, "
     // …and the missing reason is named as missing, with no circle to press
     await expect(map.getByTestId("watched-map-variant-open")).toHaveCount(0);
     await expect(map.getByTestId("watched-map-variant-unexplained"))
-      .toContainText("no reason on this payload");
+      .toContainText("no reason sent");
   });
 
 test("a map whose grids all read one variant draws no exception at all",
@@ -4414,9 +4413,9 @@ test("the map states how many refusals it counts on itself and how many "
       // derived from the DOM, so a surface that quietly dropped one
       // could not keep claiming it had drawn it
       const drawn = await map.getByTestId("watched-map-refusal").count();
-      await expect(line).toContainText(`${drawn} drawn above`);
+      await expect(line).toContainText(`${drawn} shown above`);
       await expect(line).toHaveAttribute("data-drawn", String(drawn));
-      await expect(line).toContainText("this surface does not draw");
+      
     }
   });
 
@@ -4702,7 +4701,7 @@ test("a failed poll leaves the figures up and dated, never silently "
     const stale = page.getByTestId("watched-stale");
     await expect(stale).toBeVisible({ timeout: 25_000 });
     await expect(stale).toContainText("2026-09-04T21:05:11Z");
-    await expect(stale).toContainText("has been refreshed");
+    await expect(stale).toContainText("are old");
     // and the figures are still there — blanking them would be worse
     await expect(match(page, 101).getByTestId("watched-pnl"))
       .toContainText("$31.84");
@@ -4776,7 +4775,7 @@ test("with no token typed, the Live section SAYS it needs one — it does "
     await expect(gate(page)).toHaveAttribute("data-token-held", "false");
     await expect(gate(page)).toHaveAttribute("data-status", "403");
     // the reader is told the section exists, what it needs and where
-    await expect(gate(page)).toContainText("no token is held in this tab");
+    await expect(gate(page)).toContainText("no token in this tab");
     await expect(gate(page)).toContainText("watch panel");
     // THE BACKEND'S OWN SENTENCE, verbatim — never a paraphrase
     await expect(gate(page)).toContainText("operator credentials required");
@@ -4796,14 +4795,14 @@ test("a token that the backend refuses is reported as a REFUSED TOKEN, "
     await typeToken(page, "a-token-the-backend-does-not-like");
     await expect(gate(page)).toHaveAttribute("data-kind", "token_refused");
     await expect(gate(page)).toHaveAttribute("data-token-held", "true");
-    await expect(gate(page)).toContainText("was refused by the read");
+    await expect(gate(page)).toContainText("The operator token was refused");
   });
 
 test("a missing route is named as a missing route, never as an empty "
    + "watchlist", async ({ page }) => {
     await openSettled(page, { error: "not found" }, 404);
     await expect(gate(page)).toHaveAttribute("data-kind", "no_route");
-    await expect(gate(page)).toContainText("is not there");
+    await expect(gate(page)).toContainText("does not exist");
     await expect(gate(page)).toContainText("not an empty watchlist");
     await expect(gate(page)).toContainText("404");
   });
@@ -4832,7 +4831,7 @@ test("a refused section never claims that nothing is live", async ({ page }) => 
       // each pass's handler wins over the last.
       await openSettled(page, body, status);
       const text = (await strip(page).innerText()).toLowerCase();
-      expect(text).toContain("has not been read");
+      expect(text).toContain("a match you watch may be live");
       for (const lie of ["no live matches", "no matches are live",
                          "nothing is live", "no declared match",
                          "no match is live"]) {
@@ -5050,7 +5049,7 @@ test("the summary says WHAT the collapsed matches are, in the tape's "
     for (const m of rest) {
       const w = (typeof m.state.match_state === "string"
                  && m.state.match_state !== "")
-        ? m.state.match_state : "(no match_state on the tape row)";
+        ? m.state.match_state : "(no state sent)";
       expected.set(w, (expected.get(w) ?? 0) + 1);
     }
     const tally = page.getByTestId("watched-collapsed-tally");
@@ -5071,7 +5070,7 @@ test("a failed tape read is counted apart as a REFUSAL and is not a "
    + "seventh bucket in the tape's vocabulary", async ({ page }) => {
     // The two vocabularies stay disjoint one layer down. A match whose
     // read FAILED carries no match_state and the `tape_unreadable`
-    // refusal; it belongs in the "(no match_state on the tape row)"
+    // refusal; it belongs in the "(no state sent)"
     // bucket ONCE, with the refusal counted beside it as a subset.
     const target = STRIP.matches.find((m) => !m.state.in_play)!;
     const bent = {
@@ -5459,7 +5458,7 @@ test("no tape for this competition and a tape read that FAILED never "
     // on the payload rather than guessed from an empty row.
     const none = match(page, 707).getByTestId("watched-match-oneline");
     await expect(none).toHaveAttribute("data-tape", "no_row");
-    await expect(none).toContainText("no state tape for this competition");
+    await expect(none).toContainText("this competition has no live data");
     await expect(none).not.toContainText("FAILED");
   });
 
@@ -5471,7 +5470,7 @@ test("with no collector fold on the payload the surface makes NO claim "
     await open(page, { ...EMPTY, matches: [NO_TAPE_COMP],
                        monitored_by_source: { manual: [707] } });
     const none = match(page, 707).getByTestId("watched-match-oneline");
-    await expect(none).toContainText("no state-tape row for this fixture");
+    await expect(none).toContainText("no live data for this match");
     await expect(none).not.toContainText("this competition");
   });
 
@@ -5696,7 +5695,7 @@ test("a payload with no `matches` key is an ANSWER WE COULD NOT READ, "
     // AND IT CLAIMS NOTHING ABOUT THE SET. Not "0 declared", not "no
     // match is live" — the count it would have printed is the thing it
     // could not read.
-    await expect(said).toContainText("NOTHING HERE SAYS THE SET IS EMPTY");
+    await expect(said).toContainText("NOT EMPTY");
     await expect(page.getByTestId("watched-match")).toHaveCount(0);
   });
 
@@ -5745,7 +5744,7 @@ test("a read block with no sides AND no words is a payload that said "
       .getByTestId("watched-read-absent");
     await expect(absent).toHaveAttribute("data-source", "unstated");
     await expect(absent).not.toContainText("has been persisted");
-    await expect(absent).toContainText("no words for its absence");
+    await expect(absent).toContainText("No live read was sent");
     // and the payload's OWN words, where they exist, are still its own
     await expect(match(page, 303).getByTestId("watched-read-absent"))
       .toHaveCount(0);
@@ -5773,8 +5772,8 @@ test("an empty positions list with NO note is an answer that was not "
                        monitored_by_source: { manual: [none.fixture_id] } });
     const row = match(page, none.fixture_id).getByTestId("watched-no-position");
     await expect(row).toHaveAttribute("data-note", "unstated");
-    await expect(row).not.toContainText("nothing is held");
-    await expect(row).toContainText("no words for that");
+    await expect(row).not.toContainText(/nothing is held|no position (is held|on this match)/i);
+    await expect(row).toContainText("not known whether a position is held");
   });
 
 test("the journal read's own note is drawn as the payload's", async ({ page }) => {
@@ -5935,7 +5934,7 @@ test("a ladder with a resting total and NO level list does not print "
                        monitored_by_source: { manual: [101] } });
     const line = match(page, 101).getByTestId("watched-partial-exit-book");
     await expect(line).not.toContainText("0 level(s)");
-    await expect(line).toContainText("did not carry");
+    await expect(line).toContainText("levels not sent");
   });
 
 test("an EMPTY band array is not a band — one reader for both places "
@@ -5981,6 +5980,28 @@ test("an EMPTY band array is not a band — one reader for both places "
       .toContainText("band [");
     await expect(match(page, 101).getByTestId("watched-hold-n"))
       .toHaveAttribute("data-band", "drawn");
+  });
+
+test("holding is never 100.0% while the match runs; selling into a bid is",
+  async ({ page }) => {
+    const bv = AHEAD.positions[0].branch_view as Record<string, unknown>;
+    const hold = bv.hold as Record<string, unknown>;
+    const grid = hold.conditioned_grid as Record<string, unknown>;
+    const sure = { ...AHEAD, positions: [{ ...AHEAD.positions[0],
+      branch_view: { ...bv,
+        hold: { ...hold, conditioned_grid: { ...grid, branches: [
+          { outcome: "settles YES — $1.00 a contract", percent: 99.97 },
+          { outcome: "settles NO — $0.00 a contract", percent: 0.03 }] } },
+        sell: { expectation_cents: 7784, branches: [
+          { outcome: "certain — the bid is hit at this tick",
+            percent: 100 }] },
+      } }] };
+    await open(page, { ...EMPTY, matches: [sure],
+                       monitored_by_source: { manual: [101] } });
+    const rows = match(page, 101).getByTestId("watched-branch");
+    await expect(rows.nth(0)).toContainText(">99.9%");
+    await expect(rows.nth(0)).not.toContainText("100.0%");
+    await expect(rows.nth(2)).toContainText("100.0%");
   });
 
 test("the hold branch's interval is read through the payload's own "

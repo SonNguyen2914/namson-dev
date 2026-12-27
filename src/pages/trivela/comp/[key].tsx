@@ -23,6 +23,7 @@ import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
 import { useState } from "react";
 import { usePoll } from "../../../lib/usePoll";
+import { failedAnswer } from "../../../lib/retryAfter";
 import { failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
 import FieldAxes, { Ratings } from "../../../components/FieldAxes";
 import ErrorBoundary from "../../../components/ErrorBoundary";
@@ -231,7 +232,7 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
       const why = await failureOf(r);
       if (!signal.aborted) setErr(why);
       await markets;
-      return "failed";
+      return failedAnswer(r);
     }
     const j = await r.json();
     if (signal.aborted) return "stop";
@@ -348,9 +349,7 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
         {err && !d && (
           <p data-testid="comp-read-failed" role="status"
             className="mt-4 rounded-xl border border-warn/40 bg-warn/5 px-4 py-3 text-[12px] leading-relaxed text-warn">
-            The competition read failed: {err}. Nothing on this page is a
-            claim about this competition until it answers — retrying, less
-            often while it keeps failing.
+            The competition could not be loaded: {err}. Retrying.
           </p>
         )}
         {/* A REFRESH THAT FAILED IS NOT A PAGE THAT IS UP TO DATE — the
@@ -358,11 +357,10 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
             the last good payload when it fails, which is right, and this
             line is what says the fixtures below are held. */}
         {err && d && (
-          <p data-testid="feed-stale"
+          <p data-testid="feed-stale" role="status"
             className="mt-4 rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
-            the last refresh FAILED ({err}) — every fixture and count below
-            is held from the previous successful fetch, not current.
-            Retrying — less often while it keeps failing.
+            the last refresh FAILED ({err}) — the fixtures below are old, not
+            current. Retrying.
           </p>
         )}
 
@@ -402,13 +400,9 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
           <section data-testid="field-axes-crashed"
             className="mt-8 rounded-2xl border border-warn/40 bg-warn/5 p-5">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-warn">
-              the field could not be drawn
+              ratings failed to load
             </p>
-            <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-ink-low">
-              The ratings read answered in a shape this page cannot draw.
-              That is a fault in this page or the payload, not a claim
-              that this competition has no cross-league rating.
-            </p>
+            
           </section>
         )}>
           <FieldAxes data={rat} error={ratErr} />
@@ -478,9 +472,9 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
           <Reveal key={dk}>
             <div className="mt-6">
               <div className="mb-2 flex items-baseline justify-between">
-                <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
+                <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
                   {dayLabel(list[0].date)}
-                </h3>
+                </h2>
                 <span className="font-mono text-[10px] uppercase tracking-wide text-ink-faint">
                   {list.length} {list.length === 1 ? "match" : "matches"}
                 </span>
@@ -613,7 +607,7 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
 
         <details className="mt-10 rounded-xl border border-line bg-elev">
           <summary className="cursor-pointer px-4 py-3 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
-            what these numbers are, and are not
+            about these numbers
           </summary>
           <div className="space-y-2 px-4 pb-4 font-mono text-[10px] leading-relaxed text-ink-faint">
             <p>{d?.framing}</p>
@@ -621,17 +615,13 @@ function CompViewerBody({ compKey: key }: { compKey: string | null }) {
               <p>{d.strength_notes.estimate_meaning}</p>
             )}
             <p>
-              The strength read is an expected POINTS share with draws
-              counted as half — not a win probability — from clubelo.com or
-              worldclubratings.com, whichever covers both clubs. The two
-              publish different expectation scales and are never mixed
-              inside one pairing.
+              Strength read: expected POINTS share (a draw counts half), not a
+              win probability. From clubelo.com or worldclubratings.com.
             </p>
             {mk?.listed_events != null && mk?.tradeable_events != null && (
               <p>
-                Kalshi {mk.series} carries {mk.listed_events} events but only{" "}
-                {mk.tradeable_events} have an open market; the rest are
-                settled.
+                Kalshi {mk.series}: {mk.tradeable_events} open markets of{" "}
+                {mk.listed_events} events.
               </p>
             )}
           </div>

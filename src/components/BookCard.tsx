@@ -41,7 +41,7 @@ export const THIN_REASON_WORDS: Record<string, string> = {
   ask_sum_high: "the three asks sum to more than 115¢",
 };
 export const UNAVAILABLE_WORDS: Record<string, string> = {
-  series_markets_read_failed: "the exchange's market read failed; asked again on the next poll",
+  series_markets_read_failed: "prices not read; asking again",
 };
 
 /** The THIN/WIDE chip's own shape (ModelMarket's `mm-book-flag`). */
@@ -54,9 +54,9 @@ export function cents(v?: string) {
 
 export function thinTitle(reasons: string[] | undefined, askSum?: number | null) {
   const rs = (reasons ?? []).map((r) => THIN_REASON_WORDS[r] ?? r);
-  return `Thin book: ${rs.length ? rs.join("; ") : "the backend flagged it thin"}.`
+  return `Thin book: ${rs.length ? rs.join("; ") : "flagged as thin"}.`
     + (typeof askSum === "number" ? ` Asks sum to ${Math.round(askSum * 100)}¢.` : "")
-    + " The prices are the exchange's own, but too thin to read as a probability.";
+    + " Too thin to read as a probability.";
 }
 
 export function ThinTag({ reasons, askSum }: { reasons?: string[]; askSum?: number | null }) {

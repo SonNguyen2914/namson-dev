@@ -142,7 +142,7 @@ for (const width of [375, 1280]) {
         body: { detail: `no live-performance record for event ${EVENT}` } });
       await expect(block.getByTestId("ratings-off")).toContainText(
         RATINGS_COPY.off);
-      await expect(block).toContainText("This is not a zero");
+      await expect(block).toContainText("Not a zero");
       await expect(block.getByTestId("ratings-line")).toHaveCount(0);
       await expect(block.getByTestId("ratings-home")).toHaveCount(0);
       await framed(block);
@@ -235,9 +235,9 @@ for (const width of [375, 1280]) {
         home: side(null, 6.9, 0), away: side(6.7, null, 10) };
       const { block, errors } = await openHub(page, { status: 200, body });
       await expect(block.getByTestId("ratings-home-missing")).toHaveText(
-        "rating missing — no player on the pitch carries a rating yet");
+        "rating missing — no player is rated yet");
       await expect(block.getByTestId("ratings-away-missing")).toHaveText(
-        "rating missing — no pre-match expectation was frozen for this side");
+        "rating missing — no pre-match expectation");
       await framed(block);
       expect(errors).toEqual([]);
     });

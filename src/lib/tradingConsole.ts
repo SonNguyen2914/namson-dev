@@ -416,17 +416,17 @@ export function parseCandidates(b: Obj): Candidates {
 export function emptyWhy(c: Candidates): { code: string; text: string } {
   if (c.stale === true) {
     return { code: "stale", text: `The newest snapshot is ${c.age_s === null
-      ? "too old" : `${Math.round(c.age_s / 60)} minutes old`} — older than the backend serves — so its rows are withheld. This is not "no candidates": the trader may not have ticked recently.` };
+      ? "too old" : `${Math.round(c.age_s / 60)} minutes old`}, so its rows are withheld. The trader may not have ticked recently.` };
   }
   if (c.tick_at === null) {
     // no tick named at all: the route's answer before any snapshot
-    return { code: "no_snapshot", text: "No snapshot on record yet — the trader has not kept one since this backend started." };
+    return { code: "no_snapshot", text: "No snapshot yet since the app started." };
   }
   if ((c.not_served ?? 0) > 0) {
-    return { code: "not_served", text: `The newest tick's ${c.not_served} row${c.not_served === 1 ? "" : "s"} were all for markets Kalshi no longer lists as trading, so none is shown.` };
+    return { code: "not_served", text: `The newest tick's ${c.not_served} row${c.not_served === 1 ? "" : "s"} were all for markets no longer trading.` };
   }
   if (c.truncated || (c.considered ?? 0) > 0) {
-    return { code: "none_shown", text: `The newest tick considered ${c.considered ?? "some"} market${c.considered === 1 ? "" : "s"}, and none is in the snapshot${c.truncated ? " (left out by its bound)" : ""}.` };
+    return { code: "none_shown", text: `The newest tick considered ${c.considered ?? "some"} market${c.considered === 1 ? "" : "s"}; none is in the snapshot.` };
   }
   return { code: "none", text: "The newest tick considered no markets." };
 }
@@ -437,12 +437,12 @@ export function emptyWhy(c: Candidates): { code: string; text: string } {
  *  — never a blank, never a guess. Codes from src/trading/strategy_*.py. */
 export const SKIP_WORDS: Record<string, string> = {
   no_edge: "no side clears its minimum edge after fees",
-  no_bid_this_side: "nobody is bidding on the side with the edge, so there is no price to rest at",
-  crossed_book: "the YES and NO bids add up to $1 or more — a crossed book is never traded",
-  order_already_resting: "an order of the trader's already rests here",
+  no_bid_this_side: "no bid on the side with the edge",
+  crossed_book: "crossed book: the bids add up to $1 or more",
+  order_already_resting: "the trader already has an order here",
   opposite_position_held: "the account already holds the other side of this market",
   maker_price_unavailable: "no maker price exists below the ask",
-  model_only_stale: "only our model prices it, and that run is older than 90 minutes",
+  model_only_stale: "only our model prices it, and its run is over 90 minutes old",
   no_price_either_source: "neither our model nor the bookmakers price it",
   no_fair_price: "no fair price for this market",
   no_learning_context: "it falls outside the learner's kickoff windows",
@@ -450,11 +450,11 @@ export const SKIP_WORDS: Record<string, string> = {
   stale_consensus: "the bookmaker price is too old to trust",
   stale_book: "the Kalshi book is too old to trust",
   fee_rounding_loses: "the fee, rounded up to the cent, would eat the whole edge",
-  client_order_id_spent: "these exact terms were already sent once and withdrawn",
+  client_order_id_spent: "these terms were already sent once",
   caps_exhausted: "the money caps leave nothing to place",
   per_order_cap: "the per-order cap leaves nothing to place",
-  outside_window: "outside the trading window (180 to 10 minutes before kickoff)",
-  outside_trading_window: "outside the trading window (180 to 10 minutes before kickoff)",
+  outside_window: "outside the window (180 to 10 minutes before kickoff)",
+  outside_trading_window: "outside the window (180 to 10 minutes before kickoff)",
   fixture_unmapped: "the market could not be matched to a fixture",
   not_in_trading_scope: "the competition is not in the trader's scope",
   market_not_trading: "the market is not trading",
@@ -470,7 +470,7 @@ export const SKIP_WORDS: Record<string, string> = {
   inplay_period_not_running: "the match clock is stopped",
   inplay_minute_unknown: "the match minute is not known",
   inplay_family_not_traded: "this market type is not traded in play",
-  inplay_exit_too_dear: "the protective exit would cost more than its tolerance",
+  inplay_exit_too_dear: "the protective exit would cost too much",
   kill_switch: "the kill switch is on",
   daily_loss_halt: "halted: the daily loss limit was reached",
   drawdown_halt: "halted: the drawdown limit was reached",
@@ -484,7 +484,7 @@ export function decisionWords(d: Decision): { text: string; sentWords: boolean }
     return { text: SKIP_WORDS[d.reason], sentWords: false };
   }
   if (d.reason) {
-    return { text: `${d.reason} (no plain words were sent for this code)`,
+    return { text: `${d.reason} (no words for this code)`,
              sentWords: false };
   }
   return { text: d.action === "placed" ? "placed" : "no reason was sent",
@@ -670,7 +670,7 @@ export const REGISTRY_WORDS: Record<string, string> = {
   daily_anchor_missing: "No P&L anchor for today, so the day's loss cannot be measured.",
   daily_loss_halt: "The trader's own loss today reached the daily loss limit.",
   drawdown_halt: "The trader's own loss since its start reached the drawdown limit.",
-  drawdown_halted: "A drawdown halt holds until TRADING_REARM_TOKEN changes.",
+  drawdown_halted: "A drawdown halt holds until TRADING_REARM_TOKEN is set to a value never used before.",
   starting_balance_unrecorded: "No starting point is recorded, so drawdown cannot be measured.",
   agent_pnl_unreadable: "The trader's own P&L could not be computed, so neither halt can be measured.",
   limit_misconfigured: "A money limit could not be read, so nothing is approved.",
@@ -709,7 +709,7 @@ export function reasonWords(code: string, sent: string | null = null): {
     return { text: `The order path or Kalshi refused the order (${code}); nothing rests.`,
              from: "order_path" };
   }
-  return { text: "(no plain words for this code yet)", from: "none" };
+  return { text: "(no words for this code yet)", from: "none" };
 }
 
 export interface ReasonCount {
@@ -729,19 +729,19 @@ export type ReasonsBlock = { rows: ReasonCount[] } | { notServed: string };
 export function inPlayReasons(v2: unknown, field: string,
   what: string): ReasonsBlock {
   if (!isObj(v2)) {
-    return { notServed: `${NOT_SERVED} — this backend sends no in-play v2 block` };
+    return { notServed: NOT_SERVED };
   }
   const v = v2[field];
   if (v === undefined || v === null) {
     return typeof v2.error === "string"
-      ? { notServed: `not served — the in-play v2 summary failed on the backend: ${v2.error}` }
-      : { notServed: `${NOT_SERVED} — this backend does not count in-play ${what} by reason` };
+      ? { notServed: `not served — in-play v2 summary failed: ${v2.error}` }
+      : { notServed: NOT_SERVED };
   }
   if (!isObj(v)) {
-    return { notServed: `${NOT_SERVED} — the backend sent in-play ${what} in a shape this page does not read` };
+    return { notServed: `in-play ${what} unreadable` };
   }
   if (typeof v.error === "string") {
-    return { notServed: `not served — counting in-play ${what} failed on the backend: ${v.error}` };
+    return { notServed: `not served — in-play ${what} failed: ${v.error}` };
   }
   const rows: ReasonCount[] = [];
   for (const [code, x] of Object.entries(v)) {

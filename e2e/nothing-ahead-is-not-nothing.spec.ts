@@ -366,11 +366,11 @@ test("an in-season column with nothing ahead draws the rest-day card, never the 
     /* AND NOT ONE COLUMN ON THIS BOARD IS SPEAKING FOR AN ABSENT
        PAYLOAD. Every column here was DECLARED, so every one of them has
        a meta to draw its chips from; the "no board entry" chip and the
-       "carries no column" sentence belong to the narrowed routes, where
+       "does not rank" sentence belong to the narrowed routes, where
        a page names its own column (e2e/picker-ucl-column.spec.ts). A
        board that grew one here would be inventing a column again. */
     await expect(page.getByTestId("col-no-board-entry")).toHaveCount(0);
-    await expect(page.getByText(/carries no column for/)).toHaveCount(0);
+    await expect(page.getByText(/The board does not rank/)).toHaveCount(0);
   });
 
 // --------------------------------------------- 3: a read that did not land

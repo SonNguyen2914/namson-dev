@@ -207,14 +207,14 @@ test.describe("La Liga match page", () => {
                     body: JSON.stringify(MATCH) }));
       await page.goto("/trivela/laliga/401882926");
       await expect(
-        page.getByText(/dark — no approval, no prediction/i)
+        page.getByText(/laliga-2026-v0 · dark — not approved/i)
       ).toBeVisible();
       await expect(
-        page.getByText(/no approved model, so no prediction exists/i)
+        page.getByText(/laliga-2026-v0 is dark — not approved/i)
       ).toBeVisible();
       // the market bar's own empty state (no open book matched)
       await expect(
-        page.getByText(/no open kalshi book for this fixture/i)
+        page.getByText(/no open kalshi book right now/i)
       ).toBeVisible();
       // decision safety holds here too
       await expect(page.getByText(/\bTAKE\b/)).toHaveCount(0);

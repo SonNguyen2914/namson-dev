@@ -40,9 +40,10 @@ import {
 } from "../lib/tradingConsole";
 import { Info } from "./console/primitives";
 import { saysBackendOffline } from "../lib/backendOffline";
+import { SEND_MS } from "../lib/consoleSend";
 import { when } from "../lib/consoleTime";
 import { useTradingSecret } from "./OperatorToken";
-import { secondFactorHeader, secondFactorRefusal } from "../lib/tradingSecondFactor";
+import { secondFactorHeader, secondFactorRefusal, secretNotSent } from "../lib/tradingSecondFactor";
 import {
   type ColType, type SortVal, SortTh, sortRows, textVal, timeVal, useTableSort,
 } from "./console/sorting";
@@ -199,7 +200,7 @@ export const countOf = (p: Position, k: CountKey) => (p.unsent.includes(k) ? ABS
 
 /** the trader reads the account on every tick, at least once a minute */
 export const BOOK_OLD_MS = 2 * 60_000;
-export const ACCOUNT_UNREAD = "Account NOT READ yet, this is not zero";
+export const ACCOUNT_UNREAD = "Account NOT READ yet, not zero";
 /** THE BACKEND HAS NOT READ THE ACCOUNT since it started (its book_view
  *  answers empty lists and `account_read_at: null`): nothing is known */
 export const accountUnread = (b: Book): boolean => b.account_read_at === null
@@ -213,8 +214,7 @@ export function AccountRead({ book, ms }: { book: Book; /** the backend's clock 
   if (accountUnread(book)) {
     return (
       <p data-testid="account-unread" role="status" className={cls}>
-        ◆ {ACCOUNT_UNREAD}. The trader has not read the Kalshi account since it started, so open positions and resting
-        orders are not known. Look on Kalshi until it has.
+        ◆ {ACCOUNT_UNREAD}. Positions and orders are unknown until the trader reads it. Look on Kalshi.
       </p>
     );
   }
@@ -222,8 +222,8 @@ export function AccountRead({ book, ms }: { book: Book; /** the backend's clock 
   if (Number.isFinite(age) && age <= BOOK_OLD_MS) return null;
   return (
     <p data-testid="account-old" role="status" className={cls}>
-      ◆ {Number.isFinite(age) ? `The Kalshi account was last read ${Math.floor(age / 60_000)} min ago (${when(book.account_read_at)})`
-        : "The backend did not say when it read the Kalshi account"}: positions and orders may have changed since.
+      ◆ {Number.isFinite(age) ? `Kalshi account last read ${Math.floor(age / 60_000)} min ago (${when(book.account_read_at)})`
+        : "The Kalshi account's age is unknown"}: this may have changed since.
     </p>
   );
 }
@@ -250,12 +250,12 @@ export function bookWhen(iso: string | null): string {
 
 const ERROR_WORDS: Record<string, string> = {
   not_held: "you no longer hold this",
-  more_than_yours: "that is more contracts than are yours to hand over",
-  more_than_handed: "that is more contracts than you handed over",
+  more_than_yours: "more contracts than are yours",
+  more_than_handed: "more contracts than you handed over",
   market_not_trading: "market closed",
   account_unreadable:
-    "the trader hasn't read the account recently — try again in a minute",
-  bad_request: "the request wasn't understood, so nothing changed",
+    "the account was not read recently; try again in a minute",
+  bad_request: "request not understood, nothing changed",
 };
 
 function describe(e: Edit, n: number, title: string, status: number,
@@ -272,8 +272,8 @@ function describe(e: Edit, n: number, title: string, status: number,
     if (num(b.pending_cancelled) !== null || str(b.pending_cancelled) !== null) {
       // THE BACKEND ENDED A QUEUED HAND-OVER AND STOPPED THERE (managed.py
       // operate): not one contract came back (2026-12-22)
-      return { ok: false, text: `NOTHING was taken back on ${title}. Only the queued hand-over was cancelled. `
-        + `The trader still manages what you handed over before: press Take back again to take back ${plural(n, `${SIDE} contract`)}.` };
+      return { ok: false, text: `NOTHING was taken back on ${title}. Only the queued hand-over ended. `
+        + `The trader still manages the earlier ones: press Take back again for ${plural(n, `${SIDE} contract`)}.` };
     }
     // a count that did not come back is not 0
     const said = num(b.managed) !== null && num(b.manual) !== null;
@@ -281,39 +281,39 @@ function describe(e: Edit, n: number, title: string, status: number,
     const manual = whole(b.manual);
     if (!said) {
       return { ok: true, text: `${e.action === "handover" ? "Handed" : "Took back"} ${plural(n, `${SIDE} contract`)} on ${title}`
-        + `${b.repeat === true ? " (already done a moment ago, nothing new was sent)" : ""}. `
-        + "The answer did not say who manages how many now: read it in the table below." };
+        + `${b.repeat === true ? " (already done, nothing new sent)" : ""}. `
+        + "The new split was not sent: see the table below." };
     }
     if (b.repeat === true) {
       // the backend's repeat guard: the same request a moment ago
-      return { ok: true, text: `Already done a moment ago — nothing new was `
-        + `sent. The trader manages ${managed} here; ${manual} `
+      return { ok: true, text: `Already done, nothing new `
+        + `sent. Trader manages ${managed}; ${manual} `
         + `${manual === 1 ? "is" : "are"} yours.` };
     }
     return e.action === "handover"
       ? { ok: true, text: `Handed ${plural(n, `${SIDE} contract`)} on ${title} `
-          + `to the trader. It now manages ${managed} here; ${manual} `
+          + `to the trader. It manages ${managed}; ${manual} `
           + `${manual === 1 ? "stays" : "stay"} yours.` }
       : { ok: true, text: `Took back ${plural(n, `${SIDE} contract`)} on ${title}. `
           + `${manual} ${manual === 1 ? "is" : "are"} yours; the trader `
-          + `manages ${managed} here.` };
+          + `manages ${managed}.` };
   }
   const verb = e.action === "handover" ? "Hand-over" : "Take-back";
   const code = str(b.error);
   const detail = str(b.detail);
   let why: string;
   if (saysBackendOffline(status, body)) {
-    why = "not sent — the trading app is offline, so nothing was changed";
+    why = "not sent, the trading app is offline";
   } else if (code === "more_than_yours" && detail) {
     // the backend names what is committed to his resting closing orders
     why = `${ERROR_WORDS[code]} (${detail})`;
   } else if (code && ERROR_WORDS[code]) why = ERROR_WORDS[code];
   else if (status === 403) why = "token rejected";
   else if (status === 404 || b.available === false) {
-    why = "hand-over is not available on this backend yet";
+    why = "not available yet";
   } else if (status === 504) {
-    why = "no answer in time — the book below is read again to show "
-      + "whether it went through";
+    why = "no answer in time; the book below "
+      + "will show whether it went through";
   } else {
     why = `HTTP ${status}${code ? ` · ${code}` : ""}${detail ? ` — ${detail}` : ""}`;
   }
@@ -326,12 +326,12 @@ export function pendingWords(q: {
   status: string; reason: string | null; price_cents: number | null;
 }): string {
   switch (q.status) {
-    case "queued": return "queued — will hand over at the next live price";
+    case "queued": return "queued for the next live price";
     case "completed":
       return q.price_cents === null ? "completed" : `completed at ${bookCents(q.price_cents)}`;
     case "expired": return `expired: ${q.reason ?? "no reason given"}`;
     case "cancelled": return q.reason ? `cancelled — ${q.reason}` : "cancelled";
-    default: return `status not recognised (${q.status || "none sent"})`;
+    default: return `unknown status (${q.status || "none sent"})`;
   }
 }
 
@@ -349,7 +349,7 @@ const OWNER: Record<"trader" | "handed" | "yours", { cls: string; word: string; 
   trader: { cls: "border-tc-line-strong text-ink-mid", word: "AGENT",
     title: "Contracts the trader opened itself" },
   handed: { cls: "border-ink-mid/50 text-ink-hi", word: "HANDOVER",
-    title: "Contracts you handed to the trader: it fully manages them within its limits" },
+    title: "Handed to the trader: it manages them within its limits" },
   yours: { cls: "border-ink-hi/70 bg-ink-hi/[0.06] font-semibold text-ink-hi", word: "MANUAL",
     title: "Yours: the trader never touches these" },
 };
@@ -370,7 +370,7 @@ export function NotSent({ p }: { p: Position }) {
   if (miss.length === 0) return null;
   const words = { own: "agent", handed_over: "handover", manual: "manual" };
   return (
-    <span data-testid="chip-unsent" title="The backend did not send this count: it is not zero"
+    <span data-testid="chip-unsent" title="Not sent; not zero"
       className="inline-flex items-center whitespace-nowrap rounded-[4px] border border-warn/50 px-1.5 py-[1px] text-[10.5px] text-warn">
       ◆ {miss.map((k) => words[k]).join(", ")} not sent
     </span>
@@ -463,6 +463,8 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
   };
 
   const submit = async (e: Edit, n: number, title: string) => {
+    const unsent = e.action === "handover" ? secretNotSent(secret) : null;
+    if (unsent) { setEdit(null); setOutcome({ ok: false, text: unsent }); return; }
     setBusy(true);
     let o: Outcome;
     try {
@@ -472,6 +474,7 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
           ...(e.action === "handover" ? secondFactorHeader(secret) : {}) },
         body: JSON.stringify({ action: e.action, ticker: e.ticker,
                                side: e.side, contracts: n }),
+        signal: AbortSignal.timeout(SEND_MS),
       });
       let body: unknown = null;
       try { body = await r.json(); } catch {
@@ -484,8 +487,8 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
       /* SWALLOWED(tradingbook:post-no-answer) — registered in
          e2e/missing-is-not-zero.spec.ts with its closes_when. */
       o = { ok: false, text: `${e.action === "handover" ? "Hand-over" : "Take-back"} `
-        + "failed: no answer came back — the book below is read again to "
-        + "show whether it went through." };
+        + "failed: no answer; the book below "
+        + "will show whether it went through." };
     }
     setBusy(false);
     setEdit(null);
@@ -509,8 +512,8 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
         <p data-testid="book-positions-empty"
           className="rounded-md border border-dashed border-tc-line px-3 py-3 text-[12.5px] text-ink-low">
           {book.totals.notListedPositions > 0
-            ? "No open positions on markets the trader tracks."
-            : "No open positions on the account."}
+            ? "No open positions on tracked markets."
+            : "No open positions."}
         </p>
       ) : (
         <div className="tc-scroll overflow-x-auto">
@@ -659,8 +662,8 @@ export function PositionsTable({ book, token, onPosted, onInspect, selected }: {
                           </form>
                           <p className="mt-1.5 text-[12px] text-ink-low">
                             {editing.action === "handover"
-                              ? "The trader will fully manage these: it may add to them or close them within its limits."
-                              : "These become yours again; the trader stops managing them. A close it already had resting is cancelled on its next tick (up to ~15 s) and could fill before then."}
+                              ? "The trader may add to or close these within its limits."
+                              : "These become yours again. A resting close is cancelled within ~15 s and could fill before then."}
                           </p>
                           </div>
                         </td>
@@ -690,7 +693,7 @@ export function MarkLegend({ book }: { book: Book }) {
           {used.map((k) => (
             <span key={k} data-testid="book-mark-legend-item" className="block">
               <span className="text-ink-hi">{markSourceWords(k === "none" ? null : k)}</span>
-              {" "}— {book.markSources[k] ?? "the backend sent no description of this source"}
+              {" "}— {book.markSources[k] ?? "no description sent"}
             </span>
           ))}
         </span>
@@ -736,8 +739,8 @@ export function OrdersTable({ book }: { book: Book }): ReactNode {
       <p data-testid="book-orders-empty"
         className="rounded-md border border-dashed border-tc-line px-3 py-3 text-[12.5px] text-ink-low">
         {book.totals.notListedOrders > 0
-          ? "No resting orders on markets the trader tracks."
-          : "No resting orders on the account."}
+          ? "No resting orders on tracked markets."
+          : "No resting orders."}
       </p>
     );
   }

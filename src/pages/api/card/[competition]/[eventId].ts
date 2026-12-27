@@ -81,17 +81,15 @@ export default async function handler(
       return res.status(502).json({
         error: "Backend unreachable",
         reason: "backend_unreachable",
-        detail: `the resolver was never reached (${rg.detail}), so no `
-          + "card can be asked for — this says nothing about whether "
-          + "the fixture or its card exists",
+        detail: `the match could not be looked up (${rg.detail}); it may `
+          + "still have a card",
       });
     }
     const rr = rg.res;
     if (relayOffline(res, rr)) return;
     if (!rr.ok) {
       return res.status(rr.status === 404 ? 404 : 502).json({
-        error: `event ${eventId} did not resolve to a live-plane fixture `
-          + `(resolver returned ${rr.status})`,
+        error: `match ${eventId} could not be looked up (${rr.status})`,
       });
     }
     const rp = await readJson(rr);
@@ -113,9 +111,7 @@ export default async function handler(
         error: "resolver_response_not_json",
         reason: "backend_response_not_json",
         upstream_status: rr.status,
-        detail: `${rp.why} — whether event ${eventId} has a live-plane `
-          + "fixture is UNKNOWN, and no card is served off an identity "
-          + "this route could not read",
+        detail: `${rp.why} — UNKNOWN whether match ${eventId} has a card`,
         body: rp.raw === null ? null : rp.raw.slice(0, 2000),
       });
     }
@@ -124,15 +120,13 @@ export default async function handler(
       ?.resolved_fixture;
     if (!resolved?.fixture_id) {
       return res.status(404).json({
-        error: `event ${eventId} resolves to no live-plane fixture — `
-          + "no card exists for it",
+        error: `no card exists for match ${eventId}`,
       });
     }
     if (resolved.competition !== competition) {
       return res.status(404).json({
-        error: `identity mismatch: event ${eventId} belongs to `
-          + `${resolved.competition}, not ${competition} — refusing to `
-          + "serve a cross-competition card",
+        error: `identity mismatch: match ${eventId} is in `
+          + `${resolved.competition}, not ${competition}`,
       });
     }
     const cg = await reach(
@@ -146,9 +140,8 @@ export default async function handler(
       return res.status(502).json({
         error: "Backend unreachable",
         reason: "backend_unreachable",
-        detail: `the card read was never reached (${cg.detail}) for `
-          + `fixture ${resolved.fixture_id} — the identity resolved, `
-          + "so this is not an unknown fixture",
+        detail: `the card for match ${resolved.fixture_id} was not read `
+          + `(${cg.detail})`,
       });
     }
     const cr = cg.res;
@@ -170,9 +163,8 @@ export default async function handler(
         error: "Backend unreachable",
         reason: "backend_body_unreadable",
         upstream_status: cr.status,
-        detail: `the card route answered ${cr.status} and the body `
-          + `could not be read to the end (${String(err)}) — the `
-          + "backend was reached and the card may well exist",
+        detail: `the backend answered ${cr.status}, but the card was cut `
+          + `off (${String(err)}); it may exist`,
       });
     }
     if (cr.ok) {
@@ -185,9 +177,8 @@ export default async function handler(
           ?.espn_event_id;
         if (espn && String(espn) !== eventId) {
           return res.status(502).json({
-            error: `resolver mismatch: asked for event ${eventId} but `
-              + `the card identifies as event ${espn} — refusing to `
-              + "serve the wrong match's card; retry",
+            error: `wrong card: asked for match ${eventId}, got ${espn}; `
+              + "retry",
           });
         }
       } catch { /* unparseable guard input never blocks the passthrough */ }
@@ -205,9 +196,7 @@ export default async function handler(
     return res.status(500).json({
       error: "proxy_route_failed",
       reason: "proxy_route_failed",
-      detail: `this route threw while assembling the answer `
-        + `(${String(err)}). The backend is NOT known to be `
-        + "unreachable.",
+      detail: `this page's own server failed (${String(err)})`,
     });
   }
 }

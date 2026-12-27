@@ -562,7 +562,7 @@ async function readReview(url: string, signal?: AbortSignal): Promise<Review> {
     // browser's raw network vocabulary, which is not a message.
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new RetryableRead(
-      "the request never reached the server — check the connection and try again");
+      "could not reach the server; check your connection");
   }
   if (!r.ok) {
     let detail = "";
@@ -587,15 +587,11 @@ async function readReview(url: string, signal?: AbortSignal): Promise<Review> {
     body = JSON.parse(raw);
   } catch {
     throw new Error(
-      `the server answered ${r.status} with a body that is not JSON `
-      + `(${raw.length} characters) — that is an answer we could not `
-      + "read, not an empty review");
+      `the server's answer could not be read (${r.status}, ${raw.length} characters)`);
   }
   if (body === null || typeof body !== "object") {
     throw new Error(
-      `the server answered ${r.status} with ${JSON.stringify(body)} `
-      + "where a review was expected — there is no payload here, and it "
-      + "must not be read as an empty one");
+      `the server's answer was not a review (${r.status}, ${JSON.stringify(body)})`);
   }
   return body as Review;
 }

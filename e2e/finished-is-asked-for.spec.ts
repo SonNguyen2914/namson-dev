@@ -387,9 +387,9 @@ test.describe("three states, and no two of them render alike", () => {
       await expect(t.getByTestId("review-count")).toContainText("not read");
       await t.getByTestId("review-toggle").click();
       await expect(t.getByTestId("review-unasked"))
-        .toContainText("did not cover Champions League");
+        .toContainText("Champions League was not read");
       await expect(t.getByTestId("review-unasked"))
-        .toContainText("least of all that none did");
+        .toContainText("Some matches may have finished");
       // THE EMPTY STATE IS ABSENT. A finding and the absence of one may
       // not share a rendering — the whole rule, in one assertion.
       await expect(t.getByTestId("review-empty")).toHaveCount(0);
@@ -405,9 +405,9 @@ test.describe("three states, and no two of them render alike", () => {
       const t = tail(page, "ucl");
       await t.getByTestId("review-toggle").click();
       await expect(t.getByTestId("review-unasked-why"))
-        .toContainText("asked the review for Champions League by name");
+        .toContainText("Finished Champions League matches were not read");
       await expect(t.getByTestId("review-unasked-why"))
-        .toContainText("not a week in which nothing was played");
+        .toContainText("Some may have been played");
     });
 
   test("3a · asked, and the whole request failed — the backend's own words",

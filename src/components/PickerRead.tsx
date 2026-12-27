@@ -150,17 +150,15 @@ export function SeasonWeight({ w, alt, departure }: {
     || w.basis.away === "current_only";
   const title =
     `home ${pctThisSeason(w.home)} · away ${pctThisSeason(w.away)}`
-    + ` — each club weighted by its own games played, w = GP/(GP+${w.k})`
+    + ` · w = GP/(GP+${w.k})`
     + (w.constant != null
-        ? ` · FROZEN-WEIGHT CONTROL w=${w.constant}` : "")
+        ? ` · fixed weight w=${w.constant}` : "")
     + (soloSide
-        ? " · a side with no prior-season row is rated on this season"
-          + " alone and reported at 100%" : "")
+        ? " · 100%: a side with no last season here" : "")
     + (departure ? ` · ${departure}` : "")
     + (alt
         ? ` · ON THIS SEASON ALONE the GD/g gap is ${dec(alt.current)},`
-          + ` not ${dec(alt.blended)} — the board ranks on the blend, and`
-          + ` this says what the other cut would have concluded`
+          + ` not ${dec(alt.blended)}`
         : "");
   return (
     <span data-testid="season-weight" data-w={w.min ?? ""}
@@ -278,8 +276,7 @@ export function KickoffCell({ kickoff, inPlay, live, className = "" }: {
   // one level up as the column's `live_error` — this cell says only what
   // it can see.
   const why = live?.absent?.why ?? live?.basis
-    ?? ("this board carried no live block for a match its own provider "
-        + "status says is under way");
+    ?? ("live data was not sent");
   return (
     <span data-testid="row-kickoff" data-in-play="true"
       title={unread ? why : undefined}
@@ -298,14 +295,13 @@ export function KickoffCell({ kickoff, inPlay, live, className = "" }: {
         }
         return (
           <span data-testid="row-clock-asof" className="text-warn"
-            title="the minute beside this was read at this time and has not been refreshed since">
+            title="when the minute was read; not updated since">
             · as of {clockHhmm(at)}
           </span>
         );
       })()}
       <span className="sr-only">
-        {" — this match is under way. Every figure on this card is a "}
-        {"pre-kickoff read and was not recomputed when it kicked off."}
+        {" — under way. The figures on this card are from before kickoff."}
       </span>
     </span>
   );
@@ -332,7 +328,7 @@ export function RegTimeNote({ note }: { note: string }) {
     <details data-testid="reg-time-note"
       className="mt-2 rounded-md border border-skylive/30 bg-skylive/5 px-2.5 py-1.5 text-[11px] leading-relaxed text-skylive">
       <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.1em] marker:text-skylive/60">
-        regulation time only — the price is 90 minutes, not the tie
+        price is for 90 minutes, not the tie
       </summary>
       <p className="mt-1.5">{note}</p>
     </details>
@@ -414,11 +410,10 @@ function plateClass(read: ReadLike): string {
  *  trader should ever use it waits on the tier-shape study (Nov 8), so the
  *  hover says it is display-only rather than leaving a coloured verdict to
  *  read as a signal. */
-export const SHAPE_DISPLAY_ONLY = "Display only: the shape annotates the three "
-  + "tier gaps (CLEAN = the favourite is the better tier overall, in attack "
-  + "and in defence; HOLLOW = neither attack nor defence backs it; SPLIT = "
-  + "anything between). It changes no number on this card, and neither the "
-  + "model nor the trader acts on it. It is not a tested edge.";
+export const SHAPE_DISPLAY_ONLY = "Display only: CLEAN = the favourite is the better tier overall, in "
+  + "attack and in defence; HOLLOW = neither attack nor defence backs it; "
+  + "SPLIT = anything between. Not a tested edge; neither the model nor "
+  + "the trader uses it.";
 
 export function shapeTitle(read: ReadLike): string {
   // the card's own sentence needs every axis's tier pair; a read missing
@@ -758,8 +753,7 @@ function FieldRanks({ block, drawn, absent, measures = false, context = [],
        this affordance is for. The account is inside; the name says
        there is one. */
     + (absent && absent.axes_absent.length > 0
-        ? `, and no ${absent.axes_absent.join(" or ")} axis — nobody has`
-          + " measured one for these leagues, and the panel says why"
+        ? `; no ${absent.axes_absent.join(" or ")} measured for these leagues`
         : "");
 
   /* THE BOX ITSELF — one element, drawn in one of two places (see
@@ -843,14 +837,14 @@ function FieldRanks({ block, drawn, absent, measures = false, context = [],
                   const fs = lic ? { ...lic.fav, below_floor: lic.below_floor } : a.fav;
                   return fs && !quietFloor.includes(k) && (fs.below_floor || fs.straddles)
                     ? <FloorMark note={fs.below_floor ? floorNote
-                      : `the 95% interval touches bands ${fs.tier_set.join("·")} — ${fs.tier} is where the estimate falls, not a band the evidence will narrow to`} />
+                      : `tier ${fs.tier}, but could be any of ${fs.tier_set.join("·")} (95% interval)`} />
                     : null;
                 })()}v{rankOf(a.opp.rank)}{measures && (() => {
                   const lic = licensedRead(a);
                   const os = lic ? { ...lic.opp, below_floor: lic.below_floor } : a.opp;
                   return os && !quietFloor.includes(k) && (os.below_floor || os.straddles)
                     ? <FloorMark note={os.below_floor ? floorNote
-                      : `the 95% interval touches bands ${os.tier_set.join("·")} — ${os.tier} is where the estimate falls, not a band the evidence will narrow to`} />
+                      : `tier ${os.tier}, but could be any of ${os.tier_set.join("·")} (95% interval)`} />
                     : null;
                 })()}
               </span>
@@ -1034,8 +1028,6 @@ function measureTitle(
     unit ? `${head}, in ${unit}` : head,
     line("fav", m.fav),
     line("opp", m.opp),
-    "the tier above is where the estimate falls; the width is what the"
-    + " evidence will not narrow",
   ].filter(Boolean).join(" · ");
 }
 
@@ -1201,23 +1193,19 @@ export function TierGaps({ read, dense = false, field, partial,
         <span
           className="inline-flex items-end gap-2.5 font-mono text-[10px] tabular-nums text-ink-low"
           title={block
-            ? "tier bands in this competition's own field, favourite v"
-              + ` opponent — every band the ${side}'s 95% interval touches,`
-              + " so a set of two is a placement the evidence refuses to"
-              + " narrow. A name in its own colour is a unit that does"
-              + " not back the pick."
+            ? "tiers in this competition's field, favourite v opponent."
+              + ` Two tiers: the ${side} could be in either.`
+              + " Coloured name: does not back the pick."
               /* AND WHY THERE ARE FEWER THAN THREE OF THEM. The hover
                  on the numbers is where a reader asks what the numbers
                  are; an axis missing from the row they are hovering is
                  part of that answer. The account itself is the `#`'s,
                  in the backend's own words — this says there is one. */
               + (absent && absent.axes_absent.length > 0
-                  ? ` This field has no ${absent.axes_absent.join(" or ")}`
-                    + " axis: nobody has measured one for these leagues,"
-                    + " so neither is drawn. The # beside these numbers"
-                    + " says why, in the backend's own words."
+                  ? ` No ${absent.axes_absent.join(" or ")} measured for these`
+                    + " leagues; the # says why."
                   : "")
-            : "tier pairs, favourite v opponent — a name in its own colour is a unit that does not back the pick"}>
+            : "tiers, favourite v opponent. Coloured name: does not back the pick"}>
           {/* A dissenting dimension's NAME lights in its own verdict tone.
               Same dissents() predicate the chip's cut uses, so the lit
               label always names what the shot severed and the two can
@@ -1258,15 +1246,14 @@ export function TierGaps({ read, dense = false, field, partial,
               data-bands={lic ? lic.bands : undefined}
               {...((() => {
                 const parts: string[] = [];
-                if (lic) parts.push(`${DIM_LABEL[lbl]} at the ${lic.bands} bands `
-                  + "its resolution licenses, not the declared five: "
+                if (lic) parts.push(`${DIM_LABEL[lbl]} in ${lic.bands} tiers: `
                   + `favourite ${lic.fav.tier}, opponent ${lic.opp.tier}`);
                 if (!marks && !quiet && fs && (fs.below_floor || fs.straddles))
-                  parts.push(fs.below_floor ? `favourite: ${floorNote ?? "below the placeability floor"}`
-                    : `favourite's 95% interval touches bands ${fs.tier_set.join("·")}`);
+                  parts.push(fs.below_floor ? `favourite: ${floorNote ?? "too little evidence"}`
+                    : `favourite could be in tiers ${fs.tier_set.join("·")}`);
                 if (!marks && !quiet && os && (os.below_floor || os.straddles))
-                  parts.push(os.below_floor ? `opponent: ${floorNote ?? "below the placeability floor"}`
-                    : `opponent's 95% interval touches bands ${os.tier_set.join("·")}`);
+                  parts.push(os.below_floor ? `opponent: ${floorNote ?? "too little evidence"}`
+                    : `opponent could be in tiers ${os.tier_set.join("·")}`);
                 const below = [fs?.below_floor ? "fav" : null, os?.below_floor ? "opp" : null]
                   .filter(Boolean).join(",");
                 return parts.length ? { title: parts.join(" · "),
@@ -1319,11 +1306,11 @@ export function TierGaps({ read, dense = false, field, partial,
                 {pr[0]}{marks && fs && !quiet && (fs.below_floor || fs.straddles)
                   && <FloorMark note={fs.below_floor
                     ? floorNote
-                    : `the 95% interval touches bands ${fs.tier_set.join("·")} — ${fs.tier} is where the estimate falls, not a band the evidence will narrow to`} />}v{pr[1]}
+                    : `tier ${fs.tier}, but could be any of ${fs.tier_set.join("·")} (95% interval)`} />}v{pr[1]}
                 {marks && os && !quiet && (os.below_floor || os.straddles)
                   && <FloorMark note={os.below_floor
                     ? floorNote
-                    : `the 95% interval touches bands ${os.tier_set.join("·")} — ${os.tier} is where the estimate falls, not a band the evidence will narrow to`} />}
+                    : `tier ${os.tier}, but could be any of ${os.tier_set.join("·")} (95% interval)`} />}
               </span>
               {/* THE NUMBER THE TIER ABOVE WAS READ OFF (2026-09-16).
                   "they all have ovr, atk, def tiers but dont have the
@@ -1458,13 +1445,11 @@ export function TierGaps({ read, dense = false, field, partial,
               describing the read it replaced. Annotation either way. */}
           <p className="mt-2 border-t border-line pt-2 text-[10px] text-ink-low">
             {block
-              ? "Tiers are bands of this competition's own field, and a"
-                + ` ${side}'s read is every band its 95% interval touches;`
+              ? `Tiers are within this competition's field; two tiers: the ${side}`
+                + " could be in either."
                 + (drawn.some((k) => licensedRead(block.axes[k]))
-                  ? " attack and defence are cut at the band count their"
-                    + " resolution licenses;" : "")
-                + " annotation, never a veto."
-              : "Tiers are within-league quintiles; annotation, never a veto."}
+                  ? " Attack and defence have fewer tiers." : "")
+              : "Tiers are fifths of each league."}
           </p>
           {context.length > 0 && (
             <p data-testid="card-context"
@@ -1496,7 +1481,7 @@ export function KalshiCell({ quote, side }: {
   if (!k) {
     return (
       <span className="font-mono text-[11px] text-ink-faint"
-        title="no Kalshi event matched this fixture's date and both club names">
+        title="no Kalshi market matches the date and both clubs">
         no kalshi event
       </span>
     );

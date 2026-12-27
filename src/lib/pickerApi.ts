@@ -1255,12 +1255,12 @@ export function venueAdjusted(row: BoardRow): BoardRow {
   const adj = homeElo - awayElo
     + (at === "home" ? HOME_ELO : at === "away" ? -HOME_ELO : 0);
   const newFav: "home" | "away" = adj >= 0 ? "home" : "away";
-  const basis = `overall Elo on the competition's own field — ${row.home} `
+  const basis = `overall Elo — ${row.home} `
     + `${Math.round(homeElo)}, ${row.away} ${Math.round(awayElo)}`
     + (at ? ` — plus ${HOME_ELO} to ${at === "home" ? row.home : row.away}, `
           + "at home in its own country"
-          : " — no home term (a neutral or unread venue)")
-    + ". Interim: the headline signal is being chosen by measurement.";
+          : " — no home bonus (neutral or unknown venue)")
+    + ".";
   const venueTerm = at === "home" ? HOME_ELO : at === "away" ? -HOME_ELO : 0;
   const headline: NationalHeadline = {
     value: Math.abs(adj), unit: "elo", label: "elo gap",
@@ -1432,12 +1432,10 @@ export function nationalColumn(
     if (label) {
       stage = {
         text: `${label}${mdText ? ` · ${mdText}` : ""}`,
-        title: `${st?.label ?? label}${st?.dates ? ` — ${st.dates}` : ""}. The matchday is the earliest in this window, read off the group tables: one more than the games each side has played.`,
-      };
-    } else if (unmatched && mdText) {
+        title: `${st?.label ?? label}${st?.dates ? ` — ${st.dates}` : ""}. The matchday is the next one to be played.`, }; } else if (unmatched && mdText) {
       stage = {
         text: mdText,
-        title: `These fixtures carry the stage "${unmatched}", which this competition's structure does not declare, so no stage is named. The matchday is the earliest in this window, read off the group tables: one more than the games each side has played.`,
+        title: `Stage sent as "${unmatched}". The matchday is the next one to be played.`,
       };
     }
   }
@@ -1734,8 +1732,7 @@ export const rowHref = (row: { league: string; event_id: string }): string | nul
 
 /** The sentence an unlinked card carries: there is no page to open. */
 export const rowNoHrefWhy = (row: { league: string }) =>
-  `no match page exists for ${LEAGUE_LABEL[row.league] ?? row.league} fixtures yet, `
-  + "so this card does not link anywhere";
+  `no match page for ${LEAGUE_LABEL[row.league] ?? row.league} yet`;
 
 /** THE READING ORDER OF THE COLUMNS THE BOARD DECLARES. It ORDERS; it
  *  never ADMITS.
@@ -1988,7 +1985,7 @@ async function readBoard(path: string, signal?: AbortSignal): Promise<Board> {
     // which is debugging vocabulary, not a message: name the situation.
     if (e instanceof DOMException && e.name === "AbortError") throw e;
     throw new RetryableRead(
-      "the request never reached the server — check the connection and try again");
+      "could not reach the server; check your connection");
   }
   if (!r.ok) {
     // Carry the backend's own words forward. A named 503 ("picker board
@@ -2021,15 +2018,11 @@ async function readBoard(path: string, signal?: AbortSignal): Promise<Board> {
     body = JSON.parse(raw);
   } catch {
     throw new Error(
-      `the server answered ${r.status} with a body that is not JSON `
-      + `(${raw.length} characters) — that is an answer we could not `
-      + "read, not an empty board");
+      `the server's answer could not be read (${r.status}, ${raw.length} characters)`);
   }
   if (body === null || typeof body !== "object") {
     throw new Error(
-      `the server answered ${r.status} with ${JSON.stringify(body)} `
-      + "where a board was expected — there is no payload here, and it "
-      + "must not be read as an empty one");
+      `the server's answer was not a board (${r.status}, ${JSON.stringify(body)})`);
   }
   return body as Board;
 }

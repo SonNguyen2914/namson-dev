@@ -145,8 +145,8 @@ test("where the # is drawn the shape (i) is not: a national card carries the #, 
     await card.getByTestId("field-ranks-open").click();
     await expect(card.getByTestId("field-ranks")).toContainText(/ovr\s*#\d+v#\d+/i);
     // the prose that remains names a team, never a club
-    await expect(card.locator('span[title^="tier bands in this competition"]'))
-      .toHaveAttribute("title", /every band the team's 95% interval touches/);
+    await expect(card.locator('span[title^="tiers in this competition"]'))
+      .toHaveAttribute("title", /Two tiers: the team could be in either/);
   });
 
 test("a SPLIT national card is torn along the unit that gave way, as a club card is",

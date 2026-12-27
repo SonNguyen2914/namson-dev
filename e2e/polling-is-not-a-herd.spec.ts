@@ -166,7 +166,7 @@ test("a read still in flight is never stacked on, and a hidden tab does "
     // in the same turn as the fetch resolving, before the body that
     // feeds this text is read.
     await hung[0]();
-    await expect(page.getByText("no club friendlies in ESPN's bucket"))
+    await expect(page.getByText("no club friendlies listed by ESPN"))
       .toBeVisible();
     await page.clock.runFor(61_000);
     await expect.poll(() => asked).toBe(2);

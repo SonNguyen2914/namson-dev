@@ -83,13 +83,12 @@ test("the intro keeps every charter sentence and drops the scene-setting",
     const intro = page.getByTestId("board-framing");
     // WHAT STAYS. Three decision-safety invariants and the ranking key —
     // what the big number on each card means.
-    await expect(intro).toContainText(/neither line moves a card/i);
-    await expect(intro)
-      .toContainText(/No model ranks this page\. Each card's model and market lines are display only, a shadow read and not advice/i);
+        await expect(intro)
+      .toContainText(/No model ranks this page\. Model and market lines are display only, a shadow read and not advice/i);
     await expect(intro).toContainText(/nothing here is a recommendation/i);
     await expect(intro).toContainText(/you are the one who picks/i);
     await expect(intro)
-      .toContainText(/ranked by how far apart the two clubs sit/i);
+      .toContainText(/ranked by the gap between the two clubs in their league table/i);
 
     // WHAT WENT. The opening inventory: the H1, the four league lights
     // beside it and the four columns below already say it, and it stood
@@ -102,28 +101,26 @@ test("the intro keeps every charter sentence and drops the scene-setting",
     expect(words, "the framing paragraph").toBeLessThan(55);
   });
 
-test("the times note keeps the two facts and sends the reasoning to the legend",
+test("the times note keeps the zone and sends the rest to the legend",
   async ({ page }) => {
     await open(page);
-    // WHAT STAYS, beside the numbers it qualifies: which zone the
-    // kickoffs are in, and what the "built" stamp actually is.
+        // WHAT STAYS, beside the numbers it qualifies: which zone the
+    // kickoffs are in.
     const note = page.getByTestId("board-times");
     await expect(note).toBeVisible();
     // the zone the page actually renders kickoffs in, not a typed one
     await expect(note).toContainText(TZ);
-    await expect(note)
-      .toContainText("“built” is when the board was assembled, not when you asked for it");
-
-    // WHAT MOVED: why the zone is fixed, and what the cache is doing.
+    
+    // WHAT MOVED: what the "built" stamp is and how long it is kept.
     // Gone from the top of the page…
-    await expect(note).not.toContainText("the same page twice");
+    await expect(note).not.toContainText("Built");
     // …and present in the legend, which is a disclosure the reader opens.
     await expect(page.getByTestId("legend")).toHaveCount(0);
     await page.getByRole("button", { name: /how to read a row/i }).click();
     const legend = page.getByTestId("legend");
-    await expect(legend.getByText("times · caching")).toBeVisible();
-    await expect(legend).toContainText("the page is the same page twice");
-    await expect(legend).toContainText("cached for 90 seconds");
+    await expect(legend.getByText("times", { exact: true })).toBeVisible();
+    await expect(legend).toContainText("is when the board was made");
+    await expect(legend).toContainText("for up to 90 seconds");
   });
 
 test("the season basis arrives on its own column, and the derivation stays "
@@ -175,6 +172,6 @@ test("the season basis arrives on its own column, and the derivation stays "
     await page.getByRole("button", { name: /how to read a row/i }).click();
     const legend = page.getByTestId("legend");
     await expect(legend)
-      .toContainText("weighted average of this season and last");
+      .toContainText("the rest is last season");
     await expect(legend).toContainText("GP / (GP + 10)");
   });

@@ -53,25 +53,23 @@ function Learning({ l, now }: { l: Obj; now: number }) {
         typeof l.error === "string" ? warn("summary failed") : null,
         obj(l.arms_in_use) && typeof obj(l.arms_in_use)!.error === "string" ? warn("arms read failed") : null,
       )}
-      info={<>{text(l.label) === ABSENT ? "" : `${text(l.label)}. `}CLV is cents per contract after fees against the last stored mid before kickoff — a learning signal, not a result.
-        In-play learning (arms, entry and exit rewards, in-play CLV) is under Trading → In play. CLV by market type,
-        phase or model-only is not served by any route.</>}>
+      info={<>{text(l.label) === ABSENT ? "" : `${text(l.label)}. `}CLV: cents per contract after fees, against the last mid before kickoff. A learning signal, not a result. In-play learning is under Trading → In play.</>}>
       {typeof l.error === "string" && <p className="mb-2 text-[12px] text-warn">◆ learner summary failed: {l.error}</p>}
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 xl:grid-cols-6">
         <Metric size="md" label="enabled" value={l.enabled === true ? "yes" : l.enabled === false ? "no" : ABSENT}
           sub={<>strategy <Tech>{text(l.strategy)}</Tech></>} />
         <Metric size="md" label="mean CLV" cls="learning" value={cents(l.mean_clv_c)}
           inline={<span className="tc-num text-ink-low">n {totalFills}</span>}
-          sub={`Rewarded fills, summed by competition: ${totalFills}`} />
+          sub={`Rewarded fills: ${totalFills}`} />
         <Metric size="md" label="model-priced" value={count(l.model_priced_markets)}
-          sub={`Model-priced markets · fixtures ${count(l.model_priced_fixtures)} · model-only ${count(l.model_only_markets)}`} />
+          sub={`fixtures ${count(l.model_priced_fixtures)} · model-only ${count(l.model_only_markets)}`} />
         <Metric size="md" label="candidates" value={count(l.candidates)} sub={`As of ${when(l.at, true)}`} />
         {rm && (
           <Metric size="md" label="ratings model" value={`${count(rm.priced_markets)} markets`}
-            sub={`ratings model · unvalidated · fixtures ${count(rm.priced_fixtures)} · ${text(rm.version)} · ${text(rm.label)}`} />
+            sub={`unvalidated · fixtures ${count(rm.priced_fixtures)} · ${text(rm.version)} · ${text(rm.label)}`} />
         )}
         <Metric size="md" label="default arm" value={dflt ? `w ${text(dflt.w)} · t ${text(dflt.threshold)}` : ABSENT}
-          sub="Where every context starts" />
+          sub="The starting arm" />
       </div>
       {typeof l.reward_basis === "string" && (
         <p data-testid="learning-basis" className="mt-2 truncate text-[11.5px] text-ink-low" title={l.reward_basis}>reward: {l.reward_basis}</p>
@@ -81,7 +79,7 @@ function Learning({ l, now }: { l: Obj; now: number }) {
           <ArmsInUse v={l.arms_in_use} testid="learning-arms" title="Arms in use" />
         </div>
         <div className="mt-3">
-          <SubHead info={<>n = trades / rewarded fills. A best arm is the learner&apos;s posterior on a handful of fills; &ldquo;prior only&rdquo; means no evidence yet.</>}>By competition</SubHead>
+          <SubHead info={<>n = trades / rewarded fills. Best arms rest on few fills; &ldquo;prior only&rdquo; means no evidence yet.</>}>By competition</SubHead>
           <SimpleTable testid="learning-comps" head={["competition", "trades", "fills", "mean CLV", "best arm"]}
             right={[1, 2, 3]} sortId="model-learning-comps"
             values={comps.map((c) => {
@@ -109,7 +107,7 @@ function GuardPanel({ b, title, testid, wordsKey }: { b: Obj | null; title: stri
     return <Panel testid={testid} title={title} summary={[plain("not served yet")]}><InfoNote>not served yet</InfoNote></Panel>;
   }
   if (typeof b.error === "string") {
-    return <Panel testid={testid} title={title} summary={[warn("block failed")]}><InfoNote tone="warn">◆ block failed: {b.error}</InfoNote></Panel>;
+    return <Panel testid={testid} title={title} summary={[warn("block failed")]}><InfoNote tone="warn">◆ failed: {b.error}</InfoNote></Panel>;
   }
   const scalars = Object.entries(b).filter(([k, v]) => !["label", "version", "basis", "wording", "at", "by_competition", "absences", "not_built", "threshold_bounds"].includes(k)
     && (typeof v === "number" || typeof v === "boolean" || (typeof v === "string" && v.length < 40)));
@@ -162,7 +160,7 @@ export function ModelView({ d, now, token }: { d: Obj; now: number; token: strin
     <div className="grid grid-cols-12 gap-3">
       <div className="col-span-12">
         {learning ? <Learning l={learning} now={now} /> : (
-          <Panel title="Learning (pre-match)" cid="learning" summary={[plain("not on this backend")]}><InfoNote>learning is not on this backend</InfoNote></Panel>
+          <Panel title="Learning (pre-match)" cid="learning" summary={[plain("not available")]}><InfoNote>not available</InfoNote></Panel>
         )}
       </div>
       <div className="col-span-12"><TradingCareful d={d} token={token} /></div>

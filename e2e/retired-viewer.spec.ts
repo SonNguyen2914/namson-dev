@@ -161,7 +161,7 @@ test("a competition read that FAILED names the failure — not 'Loading' for "
     }));
     await page.goto("/trivela/comp/ucl");
     const failed = page.getByTestId("comp-read-failed");
-    await expect(failed).toContainText("The competition read failed");
+    await expect(failed).toContainText("The competition could not be loaded");
     await expect(failed).toContainText("HTTP 503");
     await expect(failed).toContainText("the fixtures provider is rate-limited");
     await expect(page.locator("h1")).toHaveText("ucl");

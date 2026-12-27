@@ -28,8 +28,8 @@ test("every shape chip on the board says it is display-only, after its own sente
     // the chip's own reading first, in words, then the label
     expect(title, word).toMatch(new RegExp(`^${word[0]}${word.slice(1).toLowerCase()} — `));
     expect(title).toContain("Display only");
-    expect(title).toContain("neither the model nor the trader acts on it");
-    expect(title).toContain("not a tested edge");
+    expect(title).toContain("neither the model nor the trader uses it");
+    expect(title).toContain("Not a tested edge");
   }
   expect(seen.size).toBeGreaterThan(0);
 });

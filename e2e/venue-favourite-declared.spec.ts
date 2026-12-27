@@ -229,8 +229,7 @@ test("a venue rule that disagrees is carried on the row and said on the badge",
     expect(title).toContain("Venue Home");
     expect(title).toContain("0.28");
     expect(title).toContain("0.36");
-    expect(title).toMatch(/switched off/);
-    expect(title).toMatch(/does NOT act on/);
+        expect(title).toMatch(/not in use/);
   });
 
 test("an agreeing row, a refused one and an older payload all claim NOTHING",

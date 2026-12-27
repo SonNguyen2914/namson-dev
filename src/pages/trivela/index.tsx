@@ -72,7 +72,7 @@ import {
 const useIsoLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 import { FieldRead, fetchRatings } from "../../lib/fieldApi";
-import { TZ, dayLabel, localDay } from "../../lib/matchday";
+import { TZ, dayKeyOf, dayLabel, localDay } from "../../lib/matchday";
 import {
   BOARD_RETRY_DELAY_MS, Board, BoardTimeout, CUP_COMP_KEY, DEFAULT_DAYS,
   REFRESH_BACKOFF_MS, RetryableRead, SEASON_BLEND_K, THIN_ASK_SIZE,
@@ -123,6 +123,7 @@ import {
 import {
   Collapse, NavChip, RouteProgress, SkeletonRows, TopBar,
 } from "../../components/chrome";
+import { boardFrom } from "../../lib/boardAge";
 import AnalystNavChip from "../../components/analyst/AnalystNavChip";
 
 // THE FORWARD WINDOW MOVED TO src/lib/pickerApi.ts ON 2026-09-16, and
@@ -155,13 +156,52 @@ type Columns = typeof import("../../components/PickerColumn");
 const loadColumns = (): Promise<Columns | null> =>
   import("../../components/PickerColumn").catch(() => null);
 const COLUMNS_FAILED =
-  "the board's cards could not be downloaded. Reload the page to try again";
+  "the cards did not load. Reload the page";
 
-/** "HH:MM" in the site's zone, for "showing data from …" (audit C-19). */
-const hhmm = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-US", {
+/** For "showing data from …" (audit C-19): the time in the site's zone,
+ *  with its day when that is not today — a tab left open overnight holds
+ *  yesterday's board. */
+const dataFrom = (iso: string) => {
+  const at = new Date(iso);
+  return at.toLocaleString("en-US", {
     timeZone: TZ, hour: "numeric", minute: "2-digit",
+    ...(dayKeyOf(at) === dayKeyOf(new Date()) ? {}
+      : { month: "short" as const, day: "numeric" as const }),
   });
+};
+
+const BOARD_AGE_FROM_MS = 10 * 60_000;
+
+/** A TAB LEFT OPEN SAYS HOW OLD ITS BOARD IS, AND THE READER DECIDES
+ *  (2026-12-22). From ten minutes on (lib/boardAge: from the read, or from the
+ *  build when that is older) the stamp gives its age and a refresh button.
+ *  THE PAGE NEVER ASKS BY ITSELF: a board read captures snapshots, and an open tab must not change when they are taken
+ *  (e2e/a-live-minute-has-an-age.spec.ts). A leaf of its own, so its clock
+ *  re-renders nothing else. */
+function BoardAge({ readAt, generatedAt, busy, onRefresh }: {
+  readAt: number; generatedAt: string; busy: boolean; onRefresh: () => void;
+}) {
+  const [now, setNow] = useState(readAt);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  // a fresh read is newer than this clock's last tick
+  const old = Math.max(now, readAt) - boardFrom(readAt, generatedAt);
+  const min = Math.floor(old / 60_000);
+  if (old < BOARD_AGE_FROM_MS) return null;
+  const age = min < 60 ? `${min} min`
+    : min < 48 * 60 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} days`;
+  return (
+    <span data-testid="board-age" className="text-warn">
+      {" · "}{age}{" old · "}
+      <button type="button" onClick={onRefresh} disabled={busy}
+        className="underline hover:text-ink-hi">
+        {busy ? "refreshing" : "refresh"}
+      </button>
+    </span>
+  );
+}
 
 /** THE BOARD, OPTIONALLY NARROWED TO ONE COLUMN.
  *
@@ -189,9 +229,8 @@ const hhmm = (iso: string) =>
  *  board is right without an edit here. */
 export default function PickerBoard({
   only, pageTitle, backTo, path = "/trivela",
-  description = "Upcoming football matches in every league and cup the board "
-    + "covers, ranked by what the tables say, with the model and the market "
-    + "side by side. Observational, not advice.",
+  description = "Upcoming football matches, ranked by the league tables, with the "
+    + "model and the market side by side. Observational, not advice.",
 }: {
   only?: readonly string[];
   pageTitle?: string;
@@ -344,6 +383,10 @@ export default function PickerBoard({
   const heldReviewKey = useRef<string | null>(null);
   const [staleReview, setStaleReview] = useState<{ retrying: boolean } | null>(null);
   const [nonce, setNonce] = useState(0);
+  /** when the board on screen was read, on the viewer's clock (BoardAge) */
+  const [readAt, setReadAt] = useState<number | null>(null);
+  /** the reader pressed refresh and the answer is not here yet */
+  const [refreshing, setRefreshing] = useState(false);
   // The finished tail rides on its OWN state, its own request and its own
   // window. A dead review must not blank the board, and a slow one must
   // not hold the board's first paint. The window itself is a constant
@@ -462,6 +505,7 @@ export default function PickerBoard({
         setColumns(cards);
         heldBoardKey.current = key;
         setBoard(b);
+        setReadAt(Date.now());
         setError("");
         setStaleBoard(null);
       } catch (e) {
@@ -478,8 +522,9 @@ export default function PickerBoard({
           if (await waitOrAbort(wait, signal)) return;
           continue;
         }
-        if (holding && e instanceof RetryableRead) {
-          // asked enough: the last good board stays, said, with a button
+        if (holding) {
+          // asked enough, or an answer asking again will not change: the
+          // last good board stays, said to be old, with a button
           setStaleBoard({ retrying: false });
         } else {
           heldBoardKey.current = null;
@@ -492,6 +537,7 @@ export default function PickerBoard({
         setLoading(false);
         setBuilding(false);
         setRetrying(null);
+        setRefreshing(false);
       }
       return;
     }
@@ -548,7 +594,7 @@ export default function PickerBoard({
           if (await waitOrAbort(REFRESH_BACKOFF_MS[attempt], signal)) return;
           continue;
         }
-        if (holding && e instanceof RetryableRead) {
+        if (holding) {
           setStaleReview({ retrying: false });
         } else {
           // Same contract as the board: on failure the previous payload is
@@ -668,11 +714,8 @@ export default function PickerBoard({
      under a national column. */
   const storeNote = !champ && reviewHere && reviewHere.store
     && reviewHere.store.writable === false
-    ? `No pre-kickoff read is being frozen on this deployment (snapshot `
-      + `store: ${reviewHere.store.backend}), so every read below is a `
-      + `RECONSTRUCTION rebuilt from the season archive. That is a `
-      + `property of the setup, not a coincidence, and it will stay true `
-      + `until a store is configured.`
+    ? `No pre-kickoff reads are saved here, so every read below is a `
+      + `RECONSTRUCTION from the season archive.`
     : null;
 
   // Column order is FIXED — MLS · EPL · La Liga · Liga MX — then any slug
@@ -1681,22 +1724,21 @@ export default function PickerBoard({
           <p data-testid="board-framing"
             className="text-center text-[13px] leading-relaxed text-ink-low max-md:pt-2">
             {champ
-              ? "Ranked by how far apart the two national teams sit on their competition's own field, home ground counted."
+              ? "Ranked by the rating gap between the two national teams, home ground counted."
               : cups
               ? "Ranked within each cup; a tie across two leagues shows tiers only."
               : soleOwnSort
-              ? `Ranked by ${soleOwnSort.mode} — nearly every tie here pairs two different domestic tables, and the gap between them is withheld.`
-              : "Ranked by how far apart the two clubs sit in their own league's table."}
+              ? `Ranked by ${soleOwnSort.mode}. Most pairs come from different leagues, so their gap is withheld.`
+              : "Ranked by the gap between the two clubs in their league table."}
             {/* CHANGED 2026-10-07 with the cards' model and market lines:
                 "no number below is a probability" stopped being true the
                 day each card printed the trader's model in percent. What
                 stays true, and is said instead: no model RANKS the page,
                 the lines are display only, the model is a shadow read and
                 not advice, and the reader is still the one who picks. */}
-            {" "}No model ranks this page. Each card&apos;s model and market
-            lines are display only, a shadow read and not advice; neither line
-            moves a card. Nothing here is a recommendation: you are the one
-            who picks.
+            {" "}No model ranks this page. Model and market lines are display
+            only, a shadow read and not advice. Nothing here is a
+            recommendation: you are the one who picks.
           </p>
           </details>
           {/* THE SWITCH, where the field page puts its own: under the
@@ -1776,6 +1818,10 @@ export default function PickerBoard({
                 hour: "numeric", minute: "2-digit", second: "2-digit",
               })}
               {" · slate "}{etDate(board.date)} ET · {rows.length} fixture{rows.length === 1 ? "" : "s"}
+              {readAt !== null && !staleBoard && (
+                <BoardAge readAt={readAt} generatedAt={board.generated_at} busy={refreshing}
+                  onRefresh={() => { setRefreshing(true); setNonce((n) => n + 1); }} />
+              )}
             </span>
           )}
         </div>
@@ -1784,27 +1830,14 @@ export default function PickerBoard({
           {" · "}
         </span>
         {/* 2026-09-06, PROSE CUT. This was two lines of mechanics above
-            the board. What SURVIVES is the pair of facts a reader needs
-            in order to read the numbers beside them — which zone the
-            kickoffs are in, and that “built” is the board's assembly
-            instant rather than this request's. WHY the zone is fixed and
+            the board. What SURVIVES is which zone the kickoffs are in. WHY the zone is fixed and
             what the cache does are explanations of machinery, and they
             moved into the legend disclosure at the foot of the page
-            under "times · caching", where a reader who wants them can
+            under "times", where a reader who wants them can
             open them. No assertion pinned either sentence. */}
         <p data-testid="board-times"
           className="mt-2 font-mono text-[10px] tracking-wide text-ink-faint max-md:mt-0 max-md:inline">
-          {champ ? (
-            /* NO CACHE CLAIM ON THIS BOARD. "cached 90s" is the club
-               board's own TTL; the championships route states none, and
-               a sentence about a cache nobody measured is not one this
-               line may carry. */
-            <>kickoffs in {TZ} · “built” is when the board was assembled,
-            not when you asked for it</>
-          ) : (
-            <>kickoffs in {TZ} · cached 90s · “built” is when the board was
-          assembled, not when you asked for it</>
-          )}
+          kickoffs in {TZ}
         </p>
         </div>
 
@@ -1888,9 +1921,9 @@ export default function PickerBoard({
             <p data-testid="board-order-note"
               className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-faint">
               {oneRunningSort
-                ? `matchday bands \u00b7 ${orderPhrase(oneRunningSort)} within each day \u00b7 no cut-off`
+                ? `matchday bands \u00b7 ${orderPhrase(oneRunningSort)} within each day`
                 : `matchday bands \u00b7 ${orderPhrase(boardSort)} within each day, `
-                  + "except where a column names its own \u00b7 no cut-off"}
+                  + "unless a column names its own"}
             </p>
           </div>
 
@@ -1905,8 +1938,7 @@ export default function PickerBoard({
               {building && (
                 <p data-testid="board-building" role="status"
                   className="mb-4 text-sm text-ink-low">
-                  Building the board — the data refreshes every few minutes,
-                  this can take a few seconds.
+                  Building the board. This can take a few seconds.
                 </p>
               )}
               {retrying && (
@@ -1939,10 +1971,7 @@ export default function PickerBoard({
               <p className="mt-2 font-mono text-[12px] text-live">
                 {boardFailure ? failureSentence(boardFailure) : error}
               </p>
-              <p className="mt-3 text-sm text-ink-low">
-                Nothing is being shown from an earlier request — a stale board
-                dressed as a current one is worse than none.
-              </p>
+              
               <button onClick={() => setNonce((n) => n + 1)}
                 className="mt-4 rounded-md border border-line px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low transition-colors hover:border-line-strong hover:text-ink-hi">
                 try again
@@ -1954,7 +1983,7 @@ export default function PickerBoard({
               {board && staleBoard && (
                 <p data-testid="board-stale" role="status"
                   className="mb-4 font-mono text-[11px] text-ink-low">
-                  couldn&apos;t refresh — showing data from {hhmm(board.generated_at)}
+                  couldn&apos;t refresh — showing data from {dataFrom(board.generated_at)}
                   {staleBoard.retrying ? " · asking again shortly" : (
                     <>
                       {" · "}
@@ -1970,7 +1999,7 @@ export default function PickerBoard({
                 <p data-testid="review-stale" role="status"
                   className="mb-4 font-mono text-[11px] text-ink-low">
                   couldn&apos;t refresh the finished matches — showing data
-                  from {hhmm(reviewHere.generated_at)}
+                  from {dataFrom(reviewHere.generated_at)}
                   {staleReview.retrying ? " · asking again shortly" : ""}
                 </p>
               )}
@@ -2003,13 +2032,9 @@ export default function PickerBoard({
               {!asked && board && declaration === null && (
                 <div data-testid="board-not-a-declaration"
                   className="mb-5 rounded-xl border border-live/30 bg-live/5 p-4">
-                  <Eyebrow tone="live">this payload is an answer, not the board</Eyebrow>
+                  <Eyebrow tone="live">wrong answer from the server</Eyebrow>
                   <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-mid">
-                    The board answered with a NARROWED payload — a reply to
-                    a request for named competitions — and a narrowed reply
-                    cannot say which columns the board declares. No column
-                    is drawn from it, because the alternative is showing a
-                    competition nobody put on this board.
+                    The server sent only some competitions, so the board is not shown.
                   </p>
                   <button onClick={() => setNonce((n) => n + 1)}
                     className="mt-3 rounded-md border border-line px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low transition-colors hover:border-line-strong hover:text-ink-hi">
@@ -2114,11 +2139,8 @@ export default function PickerBoard({
                   className="mb-5 rounded-xl border border-line-strong bg-elev p-4">
                   <Eyebrow>not a board column</Eyebrow>
                   <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-mid">
-                    The picker board carries no column for{" "}
-                    {undeclared.map(leagueLabel).join(" · ")}, so it
-                    served no ranking for it and nothing below is a count
-                    of its fixtures. The competition is still played and
-                    still has a page — the board simply does not rank it.
+                    The board does not rank{" "}
+                    {undeclared.map(leagueLabel).join(" · ")}. It still has a page.
                   </p>
                   <p className="mt-2 flex flex-wrap gap-3">
                     {undeclared.map((s) => CUP_COMP_KEY[s] ? (
@@ -2157,16 +2179,14 @@ export default function PickerBoard({
                       "Champions Leagueby name" — caught against the live
                       backend, not by reading the source, which is where
                       it looks correct. */}
-                  This board was ASKED for{" "}
+                  You asked for{" "}
                   {columnSlugs.map(leagueLabel).join(" · ")}{" "}
-                  by name. It is
-                  not the picker board&rsquo;s declared column set, and
-                  nothing here puts the competition back on{" "}
+                  by name; it is not a column of{" "}
                   <Link href="/trivela"
                     className="text-ink-mid underline decoration-line-strong underline-offset-2 hover:text-accent">
                     the board
                   </Link>
-                  {" "}— the same ranking, built on request.
+                  .
                 </p>
               )}
               {/* THE JUMP NAV IS GONE (operator, 2026-09-16). It was a
@@ -2410,13 +2430,8 @@ export default function PickerBoard({
                          It knows exactly one reason: it asked and the
                          server did not answer the question. */
                       unreadWhy: reviewAnswered === false
-                        ? "This page asked the review for "
-                          + `${leagueLabel(slug)} by name and the server `
-                          + "answered with the board's declared "
-                          + "competitions instead — it did not narrow the "
-                          + "sweep. That is a read that never covered this "
-                          + "competition, not a week in which nothing was "
-                          + "played."
+                        ? `Finished ${leagueLabel(slug)} matches were not read. `
+                          + "Some may have been played."
                         : null,
                       storeNote,
                     }}
@@ -2568,26 +2583,13 @@ export default function PickerBoard({
               <div data-testid="legend-national">
                 <dt className="text-ink-hi">a national card</dt>
                 <dd className="mt-1">
-                  The same card as a club one, with national facts in its
-                  slots. The headline is the overall ELO gap on the
-                  competition&apos;s own field; the stats line is the field
-                  ranks, the group points gap and games played once the
-                  group has started, and the head-to-head (favourite
-                  won-drew-lost) — ESPN&apos;s record where it lists a
-                  meeting, our own corpus of senior internationals since
-                  2018 where it does not, and &ldquo;none since 2018&rdquo;
-                  when neither has one. Attack and defence are tiered at
-                  the band count their resolution licenses, not the
-                  declared five. The group is the
-                  chip beside the rank. A hollow form square is
-                  a <span className="text-ink-mid">friendly</span> — a
-                  national team&apos;s last five are every senior
-                  international. An axis every team in a column sits below
-                  the placeability floor on carries its dagger once, in the
-                  column header (<span className="text-ink-mid">atk/def †</span>),
-                  rather than on every cell; the headline adds 65 Elo to
-                  the side at home in its own country, and none at a
-                  neutral ground.
+                  The headline is the ELO gap; the side at home in its own country
+                  gets 65 Elo. Points gap and games are from the group.
+                  Head-to-head is ESPN&apos;s, else ours since 2018. A hollow
+                  form square is
+                  a <span className="text-ink-mid">friendly</span>.{" "}
+                  <span className="text-ink-mid">†</span> means too little
+                  evidence to place the team.
                 </dd>
               </div>
             )}
@@ -2597,184 +2599,112 @@ export default function PickerBoard({
                 this is the reasoning, which a reader needs once and
                 never again. */}
             <div>
-              <dt className="text-ink-hi">times · caching</dt>
+              <dt className="text-ink-hi">times</dt>
               <dd className="mt-1">
-                Kickoffs render in {TZ} for everyone, whatever the reader&apos;s
-                own clock says, so the page is the same page twice and two
-                people comparing it are comparing one thing. The board is
-                assembled server-side and cached for 90 seconds, which is why
-                &ldquo;built&rdquo; can be a little behind the moment you
-                asked — it is the assembly instant, not your request&apos;s.
+                Kickoffs are in {TZ} for everyone. &ldquo;Built&rdquo; is when the
+                board was made; it is kept for up to 90 seconds.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">GD/g gap · ppg gap · rank gap</dt>
               <dd className="mt-1">
-                Stage 1, all three signed from the favourite&apos;s side. The
-                favourite is whichever club has the better whole-league derived
-                rank; conferences and groups are deliberately ignored. The
-                board is grouped by MATCHDAY first — one date&apos;s fixtures
-                align across all four leagues — and each column opens ordered
-                by the absolute GD/g gap within each day, by nothing else.
+                Favourite minus opponent. The favourite is the club ranked higher in
+                the whole league; conferences and groups do not count. Each day
+                opens sorted by the GD/g gap.
               </dd>
             </div>
             <div data-testid="legend-h2h">
               <dt className="text-ink-hi">h2h 2-1-0</dt>
               <dd className="mt-1">
-                Previous meetings between the two, signed from the
-                favourite&apos;s side: won, drew, lost. The same item on a
-                club card and a national one. Drawn only when there is a
-                record; its hover names the record it was read from and
-                the window that record covers. Annotation — it ranks
-                nothing.
+                Previous meetings: the favourite won, drew, lost. Hover for the
+                source and period. It ranks nothing.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">T1 … T5</dt>
               <dd className="mt-1">
-                Within-league quintiles — T1 is the best fifth of that league,
-                T5 the worst — on three separate measures: points per game
-                (overall), goals for per game (attack), goals against per game
-                (defence). A pair reads favourite v opponent.
+                T1 is the best fifth of the league, T5 the worst: by points (overall),
+                goals for (attack) and goals against (defence) per game.
+                Favourite v opponent.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">CLEAN · SPLIT · HOLLOW</dt>
               <dd className="mt-1">
-                CLEAN = the favourite is a better tier on all three. HOLLOW =
-                level or behind in BOTH attack and defence, however big the
-                table gap looks. SPLIT = everything else. The label annotates;
-                it never removes a row.
+                CLEAN: the favourite is a better tier on all three. HOLLOW: level or
+                behind in BOTH attack and defence. SPLIT: everything else.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">38% this szn</dt>
               <dd className="mt-1">
-                How much of that fixture&apos;s rating comes from THIS season.
-                Each club is a weighted average of this season and last, by
-                its own games played: w = GP / (GP + {SEASON_BLEND_K}). The
-                chip shows the fixture&apos;s lower side, because a match is
-                only as current-season as its less-played club; hover for
-                both. Amber below half — last season still carries the read.
-                A club with no last-season row at all is refused until it has
-                played {SEASON_BLEND_K} games, then rated on this season
-                alone at 100%. Rank and tiers are re-derived from the blended
-                rates; tiers are never themselves averaged, because the mean
-                of two league positions is not a position.
+                How much of the rating is from THIS season; the rest is last
+                season: w = GP / (GP + {SEASON_BLEND_K}). It shows the club with
+                fewer games; hover for both. Amber: below half. A club new to
+                the league is refused until it has played {SEASON_BLEND_K} games.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">— · cross-league</dt>
               <dd className="mt-1">
-                The Leagues Cup has no table of its own, so each club is
-                rated on its own domestic league&apos;s. When the two clubs
-                come from DIFFERENT leagues, the ppg, GD/g and rank gaps are
-                withheld — 2.0 ppg in MLS is not 2.0 ppg in Liga MX, and
-                subtracting them would invent a gap nobody measured. The
-                tiers stay, because a within-league quintile means the same
-                thing in both. Such a row is never sorted ahead of one with a
-                real gap, and it is never removed.
+                When two clubs come from DIFFERENT leagues, the ppg, GD/g and
+                rank gaps are withheld: 2.0 ppg in MLS is not 2.0 ppg in Liga
+                MX. Tiers stay. Such a row sorts after those with a real gap.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">regulation time</dt>
               <dd className="mt-1">
-                The Leagues Cup market settles on 90 minutes plus stoppage,
-                not on the tie: a level match resolves the TIE leg rather
-                than going to penalties. So a price there is the price of
-                leading at full time, not of going through — the four league
-                markets settle their matches outright, and the two must not
-                be read alike.
+                Leagues Cup markets settle after 90 minutes plus stoppage, not on
+                penalties. The price is for leading at full time, not for going
+                through.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">kalshi ask · spread · size</dt>
               <dd className="mt-1">
-                The favourite&apos;s side of the book, as annotation.
-                WIDE = spread over {WIDE_SPREAD_C}¢; THIN = ask size under{" "}
-                {THIN_ASK_SIZE}. A missing quote never removes a fixture — the
-                price decorates the board, it does not gate it.
+                The favourite&apos;s price. WIDE: spread over {WIDE_SPREAD_C}¢.
+                THIN: ask size under {THIN_ASK_SIZE}.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">captured · reconstructed</dt>
               <dd className="mt-1">
-                Under each column&apos;s divider are the matches that already
-                finished. CAPTURED means the board row was frozen before
-                kickoff — what the picker actually said. RECONSTRUCTED means
-                nothing was stored, so the picker&apos;s own code was re-run
-                over the season archive rewound to that kickoff. The second
-                is weaker evidence and is drawn as such: a dashed rail, a
-                different ink, the words &ldquo;NOT a capture&rdquo;, and a
-                provenance block naming the archive file and the instant it
-                was rewound to. Rebuilding a read from today&apos;s table and
-                calling it the pre-kickoff one would grade the picker against
-                results it did not have.
+                For finished matches. CAPTURED: the row was saved before kickoff.
+                RECONSTRUCTED: rebuilt later from the season archive as it stood
+                at kickoff; weaker evidence, marked &ldquo;NOT a capture&rdquo;.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">shot share · 20&apos; · before the opener · FT</dt>
               <dd className="mt-1">
-                The favourite&apos;s share of the shots at three checkpoints,
-                with the raw counts beside it — the event count is part of
-                the answer. A win from 44% of the shots and a win from 91% of
-                them are the same word on the scoreboard and opposite
-                pictures here, which is the whole reason the bars are drawn.
-                TILT_FAV / CONTESTED / TILT_OPP label the threat tilt against
-                the live card&apos;s own band; that band is exploratory and
-                says so.
+                The favourite&apos;s share of the shots at three points, with the
+                counts. TILT_FAV / CONTESTED / TILT_OPP: who had more of the
+                threat. Exploratory.
               </dd>
             </div>
             <div>
               <dt className="text-ink-hi">the two verdicts</dt>
               <dd className="mt-1">
-                &ldquo;Favourite won&rdquo; answers the scoreboard.
-                &ldquo;In-play read at 20&apos;&rdquo; answers the tape. They
-                are derived separately and shown separately because they
-                disagree, and the disagreement is the thing worth looking at.
-                Either can read &ldquo;not known&rdquo;, which is not a
-                &ldquo;no&rdquo;. No tally of either is kept: a handful of
-                matches cannot tell a read apart from luck.
+                &ldquo;Favourite won&rdquo; is the score. &ldquo;In-play read at
+                20&apos;&rdquo; is the shots. They can disagree. &ldquo;Not
+                known&rdquo; is not a &ldquo;no&rdquo;.
               </dd>
             </div>
-            <div>
-              <dt className="text-ink-hi">sorting the finished tail</dt>
+                        <div>
+              <dt className="text-ink-hi">sorting</dt>
               <dd className="mt-1">
-                The tail sorts on its own keys — kickoff (most recent first,
-                its default), the Stage-1 gaps, the overall tier gap, either
-                verdict, the shot share at full time or at 20&apos;, and
-                captured-before-reconstructed — with the same direction flip
-                and the same rule: a row with no value under the active key
-                sorts after every row that has one, in both directions, and
-                the tail names which absence it is. It is independent of the
-                column above it, and remembered separately.
-              </dd>
-            </div>
-            <div>
-              <dt className="text-ink-hi">sorting the board · sorting a day</dt>
-              <dd className="mt-1">
-                One sort for the whole board — kickoff, the three Stage-1
-                gaps (by size), the three tier gaps (signed — level and
-                behind sort below ahead), the shape (CLEAN before SPLIT
-                before HOLLOW), or the book&apos;s ask, spread and depth —
-                each with a direction flip, ranking WITHIN each matchday.
-                Any single day can override it from its own band header;
-                overrides last for this visit only, because a remembered
-                &ldquo;Saturday&rdquo; would silently apply to a different
-                Saturday next week, and changing the board default clears
-                them. Sorting is presentation — it reorders the rows a band
-                was served and never hides one; under the three book keys a
-                row with no quote sorts after every priced row, in both
-                directions, and the board says so. The default is remembered
-                on this device.
+                Sorts work WITHIN each matchday and never hide a row; rows
+                with no value come last. The board&apos;s sort is remembered
+                on this device; a single day&apos;s sort lasts for this visit.
+                Finished matches have their own sort.
               </dd>
             </div>
           </dl>
         </Collapse>
 
         <footer className="mt-16 border-t border-line pt-6 font-mono text-[11px] leading-relaxed text-ink-faint">
-          Research surface. The picker ranks and annotates; it sets no
-          threshold, and neither does this page. Not betting advice.
+          Research only. Not betting advice.
         </footer>
       </main>
       </WatchDeclarationProvider>

@@ -122,9 +122,9 @@ export default function VarPage() {
           Every number goes to VAR.
         </p>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-low">
-          An AI analyst that explains Trivela&apos;s match predictions in plain
-          English, and proves every number it says: each one is checked
-          against Trivela&apos;s own data and carries a ✓ with its source.
+          An AI that explains Trivela&apos;s match predictions in plain
+          English. Each number is checked against Trivela&apos;s data and
+          carries a ✓ with its source.
         </p>
 
         {status === "unknown" && <div className="skel mt-8 h-40 w-full" aria-hidden />}
@@ -155,7 +155,7 @@ export default function VarPage() {
               </div>
               <div data-testid="analyst-matches" className="mt-3 flex flex-col gap-1.5">
                 {fx?.s === "loading" && <div className="skel h-12 w-full" aria-hidden />}
-                {fx?.s === "failed" && <p className="text-[12.5px] text-ink-low">Could not list upcoming matches ({fx.why}). The demo matches always work.</p>}
+                {fx?.s === "failed" && <p className="text-[12.5px] text-ink-low">Upcoming matches not read ({fx.why}). The demo matches always work.</p>}
                 {fx?.s === "ok" && fx.rows.length === 0 && <p className="text-[12.5px] text-ink-low">No upcoming {tabName(tab)} matches in the schedule.</p>}
                 {list.map(({ s, key }) => (
                   <button key={key} type="button" aria-pressed={selKey === key} onClick={() => { setSel(s); setPreview(null); }}

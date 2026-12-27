@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import askHandler from "../src/pages/api/analyst/ask";
 import previewHandler from "../src/pages/api/analyst/preview";
-import { LLM_DOWN } from "../src/lib/analyst/analyst";
+import { LLM_REASONS } from "../src/lib/analyst/llm";
 import { cacheClear } from "../src/lib/analyst/cache";
 import { errorStats, resetErrors } from "../src/lib/analyst/health";
 import { resetLimits } from "../src/lib/analyst/limits";
@@ -36,7 +36,7 @@ for (const [name, handler, req] of [
     let body: Record<string, unknown> = {};
     const res = { setHeader() {}, status() { return res; }, json(b: Record<string, unknown>) { body = b; return res; } };
     await handler({ headers: {}, socket: {}, ...req } as never, res as never);
-    expect(body).toMatchObject({ ok: false, fallbackReason: LLM_DOWN });
+    expect(body).toMatchObject({ ok: false, fallbackReason: LLM_REASONS.setup });
     expect(JSON.stringify(body)).not.toMatch(/x-api-key|Claude API/);
     expect(JSON.stringify(errorStats())).toContain("Claude API 401: invalid x-api-key");
   });

@@ -251,7 +251,7 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
               onClick={() => {
                 navigator.clipboard?.writeText(window.location.href)
                   .then(() => toast("Match link copied."))
-                  .catch(() => toast("Couldn't copy — long-press the URL bar instead."));
+                  .catch(() => toast("Couldn't copy. Long-press the URL bar."));
               }}
               className="rounded-lg border border-line px-3.5 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-low transition-colors hover:border-line-strong hover:text-ink-mid"
             >
@@ -260,10 +260,7 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
           </div>
           <p className="mx-auto mt-4 max-w-md font-mono text-[11px] leading-relaxed text-ink-faint"
              data-testid="match-frozen">
-            {/* the {" "} is explicit: the production build dropped the
-                literal space after the date ("2026-10-21from") */}
-            Archived {manifest.frozen_on}{" "}from the backend&apos;s last answer.
-            Nothing on this page is fetched or refreshed.
+            Archived {manifest.frozen_on}. Nothing here updates.
           </p>
           {pred.archive_note && (
             <p className="mx-auto mt-2 max-w-md text-[12px] leading-relaxed text-ink-low">
@@ -334,10 +331,8 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
                   {pAway != null && <OutcomeBar label={`${away} win`} value={pAway} />}
                 </div>
                 <p className="mt-4 text-[11px] leading-relaxed text-ink-faint">
-                  The model&apos;s numbers shrunk 40% toward Kalshi&apos;s price
-                  (60% model + 40% market), as locked ten minutes before
-                  kickoff. Read straight off the priced markets below —
-                  independent numbers, so they won&apos;t sum to exactly 100%.
+                  60% model + 40% Kalshi price, locked ten minutes before
+                  kickoff. They may not sum to exactly 100%.
                 </p>
               </section>
               </Reveal>
@@ -350,7 +345,7 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
                    : "border-line"
             }`}>
               <Eyebrow>
-                Model&apos;s pick at the T-10 lock — most likely bet on this match
+                Model&apos;s pick at the T-10 lock
               </Eyebrow>
               {pick ? (
                 <>
@@ -364,14 +359,13 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
                   </p>
                   {pickTier === 40 && (
                     <p className="mt-3 text-xs text-warn">
-                      Expanded to 40%+ likely — nothing on this match cleared 49%+.
+                      Nothing here was 49%+ likely.
                     </p>
                   )}
                 </>
               ) : (
                 <p className="mt-3 text-sm text-ink-low">
-                  Nothing on this match was 40%+ likely at the lock — there
-                  was no honest pick to make.
+                  No pick: nothing was 40%+ likely.
                 </p>
               )}
             </section>
@@ -392,20 +386,18 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
         <section id="markets" className="mb-14">
           <Eyebrow className="mb-2">markets</Eyebrow>
           <h3 className="mb-3 text-lg font-medium text-ink-hi">
-            Every Kalshi market on this match, as locked
+            All Kalshi markets, as locked
           </h3>
           {sortedMarkets.length === 0 ? (
             <p className="mb-4 rounded-xl border border-line p-4 text-sm text-ink-low"
                data-testid="no-frozen-markets">
-              The pre-match model view for this match was lost in a deploy
-              before persistent storage existed — nothing honest to review
-              here. The archive keeps T-10 locked numbers for six matches:
-              the two later quarter-finals, both semi-finals, the third-place
-              match and the final.
+              The pre-match numbers for this match were lost. Six matches have
+              them: two quarter-finals, both semi-finals, the third-place match
+              and the final.
             </p>
           ) : (<>
           <p className="mb-4 text-xs text-ink-low">
-            Click a column to sort · click a group to collapse
+            Click a column to sort, a group to collapse
           </p>
           <div className="overflow-x-auto rounded-xl border border-line">
             <div className="min-w-[560px]">
@@ -416,12 +408,12 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
                   Likelihood{mktArrow("likelihood")}
                 </button>
                 <button onClick={() => onMktSort("edge")}
-                  title="Model probability minus the market's implied probability — positive means the model sees value"
+                  title="Model probability minus the market's"
                   className="text-right transition-colors hover:text-ink-hi">
                   Edge{mktArrow("edge")}
                 </button>
                 <button onClick={() => onMktSort("multiplier")}
-                  title="Payout multiple at the buyable ask price (not the midpoint)"
+                  title="Payout multiple at the ask"
                   className="text-right transition-colors hover:text-ink-hi">
                   Mult{mktArrow("multiplier")}
                 </button>
@@ -471,8 +463,7 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
             </div>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-ink-faint">
-            Multipliers are the buyable ask price at the lock, not the
-            midpoint. Shown for the record; nothing here is advice.
+            Multipliers use the ask at the lock. Not advice.
           </p>
           </>)}
         </section>
@@ -574,21 +565,24 @@ function ModelPrediction({ summary, scorelines, xg, home, away }: {
   const topScores = scorelines.slice(0, 8);
 
   // --- Plain-language "why" notes, derived from the model's own numbers ---
-  // Halves: 45 minutes rarely separates two sides, and goals skew after the
-  // break. If the second half's lean tips to a team, name it.
+  // Halves: each part is said only where these numbers show it. If the
+  // second half's lean tips to a team, name it.
+  const fh = halves?.first_half;
   const sh = halves?.second_half;
   const shLean =
     sh == null ? null
     : sh.home_win > sh.draw && sh.home_win > sh.away_win ? home
     : sh.away_win > sh.draw && sh.away_win > sh.home_win ? away
     : null;
-  const halfNote = halves && (
-    `Why: 45 minutes is rarely enough to separate two sides, so "level" ` +
-    `leads most halves. Goals skew after the break — tiring legs, ` +
-    `substitutions, stoppage time — which is why the second half carries ` +
-    `more expected goals` +
-    (shLean ? ` and tilts toward ${shLean}` : "") + `.`
-  );
+  const shSays = [
+    fh && sh && sh.exp_goals > fh.exp_goals ? "has more goals" : null,
+    shLean ? `leans toward ${shLean}` : null,
+  ].filter(Boolean).join(" and ");
+  const halfNote = [
+    fh && fh.draw > fh.home_win && fh.draw > fh.away_win
+      ? "Level is the most likely half-time result." : null,
+    shSays ? `The second half ${shSays}.` : null,
+  ].filter(Boolean).join(" ");
 
   // ET/pens: reaching ET *is* the 90-min draw; pens follow when ET stays
   // level too. The xG gap says whether a level 90 is likely in this matchup.
@@ -598,14 +592,13 @@ function ModelPrediction({ summary, scorelines, xg, home, away }: {
   const gap = Math.abs(xg.home - xg.away);
   const gapRead =
     gap >= 0.4
-      ? `${xgFav}'s edge (${xgHi} vs ${xgLo} expected goals) usually settles it inside 90 minutes — that's what keeps these chances from climbing higher.`
+      ? `${xgFav}'s edge (${xgHi} vs ${xgLo} expected goals) usually settles it in 90 minutes.`
       : gap < 0.15
-      ? `The sides are nearly even (${xgHi} vs ${xgLo} expected goals), so a level 90 minutes is a real possibility — that's what pushes these chances up.`
-      : `The gap between the sides is modest (${xgHi} vs ${xgLo} expected goals), so a level 90 minutes stays live.`;
+      ? `The sides are nearly even (${xgHi} vs ${xgLo} expected goals), so a level 90 minutes is a real possibility.`
+      : `The gap between the sides is modest (${xgHi} vs ${xgLo} expected goals), so a level 90 minutes is possible.`;
   const etNote =
-    `Why: extra time happens only if the 90 minutes end level, so it equals ` +
-    `the draw chance above; penalties follow when 30 more minutes still ` +
-    `can't split them (roughly half the time). ${gapRead}`;
+    `Extra time equals the draw chance above; about half of those go to ` +
+    `penalties. ${gapRead}`;
 
   // "home-away" score string -> "🇲🇦 0–0 🇫🇷"
   const scoreLabel = (s: string) => {
@@ -616,8 +609,7 @@ function ModelPrediction({ summary, scorelines, xg, home, away }: {
   return (
     <section className="rounded-2xl border border-line bg-elev p-5 sm:p-6">
       <p className="mb-5 text-[11px] leading-relaxed text-ink-faint">
-        Monte Carlo forecast from each side&apos;s attack, defence, form, fatigue
-        and Elo — the model&apos;s own view, before any market anchoring.
+        The model&apos;s own simulation, before the market is mixed in.
       </p>
 
       {halves && (
@@ -626,9 +618,11 @@ function ModelPrediction({ summary, scorelines, xg, home, away }: {
             <HalfCard title="First half" d={halves.first_half} home={home} away={away} />
             <HalfCard title="Second half" d={halves.second_half} home={home} away={away} />
           </div>
-          <p className="mt-2.5 text-[11px] leading-relaxed text-ink-faint">
-            {halfNote}
-          </p>
+          {halfNote && (
+            <p className="mt-2.5 text-[11px] leading-relaxed text-ink-faint">
+              {halfNote}
+            </p>
+          )}
         </div>
       )}
 
@@ -675,9 +669,7 @@ function ModelPrediction({ summary, scorelines, xg, home, away }: {
                 <span className="mr-1">🍯</span>
                 sweet spot: {topScores.filter((s) => cluster.has(s.score))
                   .map((s) => s.score.replace("-", "–")).join(" · ")}{" "}
-                — together {pct(cover)} of simulations. Betting the
-                neighbourhood, not just the top line, is what covers the
-                cluster.
+                — together {pct(cover)} of simulations.
               </p>
               <div className="space-y-2.5">
                 {topScores.map((s) => (
@@ -701,8 +693,7 @@ function ModelPrediction({ summary, scorelines, xg, home, away }: {
       </div>
 
       <p className="mt-5 text-[11px] leading-relaxed text-ink-faint">
-        Results are the 90-minute score.{isKO && " Extra time and penalties only apply if level at full time."}{" "}
-        Each half is modelled at half the match rate.
+        Results are the 90-minute score.
       </p>
     </section>
   );
@@ -764,8 +755,7 @@ function ChanceChip({ label, p }: { label: string; p: number | null | undefined 
         <p className="text-xs text-ink-mid">{label}</p>
         <p data-testid="chance-unmeasured"
           className="mt-1.5 font-mono text-[11px] leading-relaxed text-warn">
-          not computed for this tie — that is an absence, not a zero
-          chance
+          not computed; not zero
         </p>
       </div>
     );
@@ -987,10 +977,10 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
   const ev = best ? best.p * best.profit * staked - (1 - best.p) * staked : 0;
 
   const tierMeta = {
-    low: "Wins 60-100% of the time — covers most scenarios, small profit.",
-    med: "Wins 40-60% of the time — fewer scenarios covered, bigger profit.",
-    high: "Wins <40% of the time — few scenarios, maximum return.",
-    diy: "Pick your own legs across (almost) every market — the engine prices your thesis with the same math.",
+    low: "Wins 60-100% of the time, small profit.",
+    med: "Wins 40-60% of the time, bigger profit.",
+    high: "Wins <40% of the time, biggest profit.",
+    diy: "Pick your own legs.",
   } as const;
 
   // ---- build-it-yourself: a FINER scenario space so (almost) every market
@@ -1054,7 +1044,7 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
     if (rest > 0.0005) {
       out.push({ id: "OTHER", p: rest, h: -1, a: -1, method: "OTHER",
                  other: true,
-                 label: "any other scoreline (unlisted — treated as a loss)" });
+                 label: "any other scoreline (counted as a loss)" });
     }
     return out;
   })();
@@ -1246,10 +1236,9 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
   return (
     <section className="rounded-2xl border border-line bg-elev p-5 sm:p-6">
       <p className="mb-4 text-[11px] leading-relaxed text-ink-faint">
-        Your whole fund is split across result-space contracts so every covered
-        scenario returns the same profit. You lose only if a listed uncovered
-        scenario happens. Odds are net of Kalshi&apos;s fee; probabilities are the
-        model&apos;s. Not financial advice.
+        Your fund is split so every covered scenario returns the same profit;
+        any other scenario loses. Odds are after Kalshi&apos;s fee;
+        probabilities are the model&apos;s. Not financial advice.
       </p>
 
       <div className="mb-3 flex flex-wrap gap-1.5">
@@ -1279,8 +1268,8 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
           {([["full", "Stake it all"], ["kelly", "Kelly sizing"]] as const).map(([id, label]) => (
             <button key={id} onClick={() => setSizing(id)}
               title={id === "kelly"
-                ? "Stake the growth-optimal fraction: f* = p − (1−p)/profit. $0 when the strategy is negative-EV."
-                : "Dutch the entire fund across the legs"}
+                ? "f* = p − (1−p)/profit; $0 at negative EV"
+                : "Stake the whole fund"}
               className={`rounded-lg border px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] transition-colors ${
                 sizing === id ? "border-accent/60 bg-accent/10 text-accent"
                               : "border-line text-ink-low hover:border-line-strong hover:text-ink-mid"}`}>
@@ -1290,14 +1279,14 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
         </div>
         <span className="font-mono text-[11px] text-ink-faint">
           {sizing === "full" ? "entire fund is staked"
-            : "stake only the Kelly fraction — the rest stays in your pocket"}
+            : "stake only the Kelly fraction"}
         </span>
       </div>
 
       {tier === "diy" ? (
         !ft || fineAtoms.length === 0 || diyContracts.length === 0 ? (
           <p className="rounded-xl border border-line p-4 text-sm text-ink-low">
-            Nothing to build from yet — refresh the prediction first.
+            No prediction to build from.
           </p>
         ) : (
           <>
@@ -1359,7 +1348,7 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
 
             {selLegs.length === 0 ? (
               <p className="mt-4 rounded-xl border border-line p-4 text-sm text-ink-low">
-                Pick one or more contracts above to price your strategy.
+                Pick one or more contracts above.
               </p>
             ) : (
               <div className="mt-5">
@@ -1371,8 +1360,7 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
                     </p>
                   ) : (
                     <p className="mb-4 rounded-lg border border-warn/25 bg-warn/5 px-3 py-2 text-xs text-warn">
-                      Kelly stakes $0 — this build is negative-EV at current
-                      prices, so the growth-optimal bet is no bet.
+                      Kelly stakes $0 — negative EV at these prices.
                     </p>
                   )
                 )}
@@ -1393,10 +1381,8 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
                 {rungs.length === 0 ? (
                   <p data-testid="scenario-space-empty"
                     className="mb-4 rounded-xl border border-warn/40 bg-warn/5 px-3 py-2.5 text-xs leading-relaxed text-warn">
-                    No scenario space to price this build against — the
-                    simulation carried no full-time distribution for this
-                    match, so there are no outcomes to walk. That is a
-                    missing read, not a strategy worth $0.
+                    Not priced: no full-time simulation for this match. This does
+                    not mean $0.
                   </p>
                 ) : (
                 <div className="mb-4 grid grid-cols-3 gap-3">
@@ -1428,7 +1414,8 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
                 <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-ink-low">
                   Payout ladder
                 </p>
-                <div className="mb-4 overflow-x-auto rounded-xl border border-line">
+                <div tabIndex={0} role="region" aria-label="payout ladder"
+                  className="mb-4 overflow-x-auto rounded-xl border border-line">
                   <div className="min-w-[480px]">
                     <div className="grid grid-cols-[minmax(0,1fr)_5rem_6rem] items-center gap-x-3 border-b border-line bg-bs px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low">
                       <span>Outcome</span>
@@ -1450,7 +1437,8 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
                   </div>
                 </div>
 
-                <div className="mb-4 overflow-x-auto rounded-xl border border-line">
+                <div tabIndex={0} role="region" aria-label="what to buy"
+                  className="mb-4 overflow-x-auto rounded-xl border border-line">
                   <div className="min-w-[520px]">
                     <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_6rem_6rem] items-center gap-x-3 border-b border-line bg-bs px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low">
                       <span>Buy</span><span className="text-right">Net mult</span>
@@ -1486,7 +1474,7 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
                     </li>
                   )}
                   {selLossAll.length === 0 && (
-                    <li className="text-sm text-ink-mid">✓ nothing — every scenario nets positive (profit is the vig-adjusted spread)</li>
+                    <li className="text-sm text-ink-mid">✓ nothing — every scenario nets positive</li>
                   )}
                 </ul>
                 <button onClick={() => setSel(new Set())}
@@ -1499,12 +1487,11 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
         )
       ) : !ft ? (
         <p className="rounded-xl border border-line p-4 text-sm text-ink-low">
-          Prediction summary unavailable — refresh the prediction first.
+          No prediction for this match.
         </p>
       ) : !best ? (
         <p className="rounded-xl border border-line p-4 text-sm text-ink-low">
-          No contract combination lands in this risk band on this match right
-          now — the required markets aren&apos;t all open.
+          No combination fits this risk level.
         </p>
       ) : (
         <>
@@ -1516,8 +1503,7 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
               </p>
             ) : (
               <p className="mb-4 rounded-lg border border-warn/25 bg-warn/5 px-3 py-2 text-xs text-warn">
-                Kelly stakes $0 — this strategy is negative-EV at current
-                prices, so the growth-optimal bet is no bet.
+                Kelly stakes $0 — negative EV at these prices.
               </p>
             )
           )}
@@ -1542,12 +1528,13 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
           </div>
           {best.profit < 0 && (
             <p className="mb-4 rounded-lg border border-warn/25 bg-warn/5 px-3 py-2 text-xs text-warn">
-              Best available cover in this band is a guaranteed loss (the
-              market&apos;s vig) — there is no honest low-variance profit here.
+              The best cover at this risk level is a sure loss (the
+              market&apos;s margin).
             </p>
           )}
 
-          <div className="mb-4 overflow-x-auto rounded-xl border border-line">
+          <div tabIndex={0} role="region" aria-label="what to buy for the cover"
+                  className="mb-4 overflow-x-auto rounded-xl border border-line">
             <div className="min-w-[520px]">
               <div className="grid grid-cols-[minmax(0,1fr)_5.5rem_6rem_6rem] items-center gap-x-3 border-b border-line bg-bs px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low">
                 <span>Buy</span><span className="text-right">Net mult</span>
@@ -1575,16 +1562,12 @@ function StrategySection({ markets, summary, scorelines, home, away }: {
               </li>
             ))}
             {lossAtoms.length === 0 && (
-              <li className="text-sm text-ink-mid">✓ nothing — every scenario is covered (profit is the vig-adjusted spread)</li>
+              <li className="text-sm text-ink-mid">✓ nothing — every scenario is covered</li>
             )}
           </ul>
           <p className="mt-4 text-xs leading-relaxed text-ink-faint">
-            Scenario probabilities come from the pure-model simulation; stakes
-            are dutched so any covered outcome pays the same. Goal-based
-            markets stay out of the AUTO tiers (use Build your own to combine
-            them). Extra-time / penalty legs appear only when together they
-            hold the entire draw region — the draw is the main bet, bought
-            via its method split — never as a lone side bet.
+            Goal markets are only in Build your own. Extra-time and penalty legs
+            appear only when together they cover every draw.
           </p>
         </>
       )}

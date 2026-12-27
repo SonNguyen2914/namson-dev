@@ -12,6 +12,7 @@
 // on the shared /comp/[key] page without per-competition frontend code.
 import { useState } from "react";
 import { usePoll } from "../lib/usePoll";
+import { failedAnswer } from "../lib/retryAfter";
 
 import { flag } from "../lib/suggesterApi";
 import { TZ } from "../lib/matchday";
@@ -97,8 +98,7 @@ function StaleNotice({ reason }: { reason: string | null }) {
   return (
     <p data-testid="tournament-read-stale" role="status"
       className="mb-3 rounded-lg border border-warn/40 bg-warn/5 px-3 py-2 text-[12px] leading-relaxed text-warn">
-      The tournament read failed: {reason}. Everything below is from the
-      last read that answered and has not been refreshed.
+      The last refresh failed: {reason}. What is below is old.
     </p>
   );
 }
@@ -173,7 +173,7 @@ export default function TournamentView({ compKey, surface }: {
     }
     if (!r.ok) {
       setRead({ s: "failed", why: `the tournament read answered ${r.status}` });
-      return "failed";
+      return failedAnswer(r);
     }
     const j = (await r.json()) as Tournament;
     if (signal.aborted) return "stop";
@@ -192,9 +192,7 @@ export default function TournamentView({ compKey, surface }: {
         <Eyebrow>tournament</Eyebrow>
         <p data-testid="tournament-read-failed" role="status"
           className="mt-2 text-[12px] leading-relaxed text-warn">
-          The tournament read failed: {read.why}. That is not this
-          competition having no tournament — a competition without one
-          answers 404, and this did not. It is that we could not ask.
+          The tournament could not be read: {read.why}.
         </p>
       </section>
     );
@@ -223,12 +221,12 @@ export default function TournamentView({ compKey, surface }: {
       <section className="mt-12">
         <Eyebrow className="mb-2">bracket · forecast</Eyebrow>
         <StaleNotice reason={staleWhy} />
-        <h3 className="mb-1 text-lg font-medium text-ink-hi">
+        <h2 className="mb-1 text-lg font-medium text-ink-hi">
           Road to the title{" "}
           <span className="text-sm font-normal text-ink-low">
             · external-rating forecast, not a model
           </span>
-        </h3>
+        </h2>
         <p className="mb-8 max-w-3xl text-[11px] leading-relaxed text-ink-faint">
           {t.forecast_kind}
         </p>
@@ -298,7 +296,7 @@ export default function TournamentView({ compKey, surface }: {
           </div>
           {b?.projected && (
             <p className="mt-2 text-center font-mono text-[9px] uppercase tracking-wide text-ink-faint">
-              projected — pairings are not drawn until the groups finish
+              projected — pairings wait for the groups to finish
             </p>
           )}
 
@@ -311,7 +309,7 @@ export default function TournamentView({ compKey, surface }: {
                 <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faint">
                   {g.name}
                 </p>
-                <table className="w-full font-mono text-[11px]">
+                <table aria-label={g.name} className="w-full font-mono text-[11px]">
                   <thead>
                     <tr className="text-left text-[9px] uppercase text-ink-faint">
                       <th className="pb-1 pr-2 font-normal">team</th>
@@ -378,7 +376,7 @@ export default function TournamentView({ compKey, surface }: {
             {t.assumptions && (
               <details className="mt-4">
                 <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-wide text-ink-faint">
-                  assumptions — read before quoting a number
+                  assumptions
                 </summary>
                 <ul className="mt-2 space-y-1.5 text-[11px] leading-relaxed text-ink-faint">
                   {Object.entries(t.assumptions).map(([k, v]) => (
@@ -389,7 +387,7 @@ export default function TournamentView({ compKey, surface }: {
                   {t.tiebreak_proxy_share != null && (
                     <li>
                       <span className="text-ink-low">proxy impact:</span>{" "}
-                      the tiebreak proxy decided a qualification slot in{" "}
+                      an estimated tiebreak decided a place in{" "}
                       {pct(t.tiebreak_proxy_share)} of simulations
                     </li>
                   )}

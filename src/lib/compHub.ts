@@ -47,7 +47,7 @@ export function noModelHubCfg(slug: NoModelHub): HubCfg {
   const { hex, board } = NO_MODEL_HUBS[slug];
   const tag = LEAGUE_LABEL[slug] ?? slug;
   const empty =
-    "no shadow model for this competition, and no trader's read of this match";
+    "no model for this match";
   return {
     boardQuery: slug,
     api: `/api/comp/${slug}`,
@@ -66,26 +66,22 @@ export function noModelHubCfg(slug: NoModelHub): HubCfg {
     chip: () => "no shadow model · shadow · not advice",
     temporal: false,
     marketFootnote:
-      `raw exchange prices · no shadow model is fitted for ${tag}; the ` +
-      `trader's model, where shown, is the trading agent's own ` +
-      `experimental pre-match read · a read, not a signal · shadow · ` +
-      `not advice`,
+      `raw exchange prices · no shadow model for ${tag} · the trader's ` +
+      `model, where shown, is experimental · shadow · not advice`,
     modelEmptyText: empty,
-    likelihoodTooltip: `empty — no model is fitted for ${tag}`,
+    likelihoodTooltip: `empty — no model for ${tag}`,
     netEdgeTooltip:
-      "empty — there is no model probability to set against a price",
+      "empty — no model to compare with a price",
     tableFootnote:
-      `likelihood is “—” on every row: no model is fitted for ${tag}, ` +
-      "so only the exchange's own prices render · a read, not a signal " +
-      "· shadow · not advice",
-    howTheyPlayNote: `no fitted ratings exist for ${tag}`,
+      `likelihood is “—”: no model for ${tag} · shadow · not advice`,
+    howTheyPlayNote: `no ratings for ${tag}`,
     lineups: {
       title: "lineups",
       rich: false,
       fetchedLine: "not an input to any model",
       darkRunText: "no model exists for this competition",
       footnote: () =>
-        "xi from espn · context only — no model reads lineups here",
+        "xi from espn · no model uses it",
     },
     // Form/H2H was measured non-predictive on the CLUB corpus only; a
     // national hub says so rather than borrowing the club finding.
@@ -93,8 +89,7 @@ export function noModelHubCfg(slug: NoModelHub): HubCfg {
       ? { scoutingNote: "display only — never measured for national teams" }
       : {}),
     footer:
-      "live data + real exchange prices · no shadow model · trader's " +
-      "model where served · a read, not a signal · shadow · not advice",
+      "live data + real exchange prices · no shadow model · a read, not a signal · shadow · not advice",
   };
 }
 
@@ -137,15 +132,14 @@ export function cupHubCfg(key: string): HubCfg {
     back: { href: "/trivela", label: "cups board" },
     version: "no shadow model",
     howTheyPlayNote:
-      `no fitted ratings exist for ${tag} itself; each side is rated on ` +
-      "its own league's table, and the board card's tiers say how",
+      `no ratings for ${tag}; each side is rated on its own league's table`,
   };
 }
 
 /** The shared no-model words, parameterised by the competition's name. */
 function noModelBase(tag: string, hex: string) {
   const empty =
-    "no shadow model for this competition, and no trader's read of this match";
+    "no model for this match";
   return {
     accentVars: {
       "--accent": hex,
@@ -157,28 +151,23 @@ function noModelBase(tag: string, hex: string) {
     chip: () => "no shadow model · shadow · not advice",
     temporal: false,
     marketFootnote:
-      `raw exchange prices · no shadow model is fitted for ${tag}; the ` +
-      `trader's model, where shown, is the trading agent's own ` +
-      `experimental pre-match read · a read, not a signal · shadow · ` +
-      `not advice`,
+      `raw exchange prices · no shadow model for ${tag} · the trader's ` +
+      `model, where shown, is experimental · shadow · not advice`,
     modelEmptyText: empty,
-    likelihoodTooltip: `empty — no model is fitted for ${tag}`,
+    likelihoodTooltip: `empty — no model for ${tag}`,
     netEdgeTooltip:
-      "empty — there is no model probability to set against a price",
+      "empty — no model to compare with a price",
     tableFootnote:
-      `likelihood is “—” on every row: no model is fitted for ${tag}, ` +
-      "so only the exchange's own prices render · a read, not a signal " +
-      "· shadow · not advice",
+      `likelihood is “—”: no model for ${tag} · shadow · not advice`,
     lineups: {
       title: "lineups",
       rich: false,
       fetchedLine: "not an input to any model",
       darkRunText: "no model exists for this competition",
       footnote: () =>
-        "xi from espn · context only — no model reads lineups here",
+        "xi from espn · no model uses it",
     },
     footer:
-      "live data + real exchange prices · no shadow model · trader's " +
-      "model where served · a read, not a signal · shadow · not advice",
+      "live data + real exchange prices · no shadow model · a read, not a signal · shadow · not advice",
   };
 }

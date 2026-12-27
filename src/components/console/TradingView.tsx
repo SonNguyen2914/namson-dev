@@ -230,7 +230,7 @@ const CandRow = memo(function CandRow({ r, selected, onOpen, onKey }: {
           className={clears ? "font-semibold text-ink-hi" : "text-ink-low"}>
           {signedCents(be.edge)}
         </span>
-        <span className="block text-[11px] text-ink-low" title="the side considered (else the larger) · the minimum edge (bar)">
+        <span className="block text-[11px] text-ink-low" title="edge · minimum edge (bar)">
           {be.side ? be.side.toUpperCase() : DASH} · ≥{cents(r.threshold)}
         </span>
       </td>
@@ -242,7 +242,7 @@ const CandRow = memo(function CandRow({ r, selected, onOpen, onKey }: {
 
 function InPlayDetail({ r }: { r: Candidate }) {
   const ip = r.inplay;
-  if (!ip) return <KV k="in play">pre-match — no in-play reads on this row</KV>;
+  if (!ip) return <KV k="in play">pre-match</KV>;
   const hot: string[] = [];
   if (ip.hot === true) hot.push("HOT");
   if (ip.hot_yes === true) hot.push("HOT against YES");
@@ -259,16 +259,16 @@ function InPlayDetail({ r }: { r: Candidate }) {
           ))}
         </KV>
       )}
-      {ip.mode && <KV k="mode">mode {ip.mode}</KV>}
-      <KV k="momentum">momentum {pair(ip.momentum)}</KV>
-      <KV k="last-15 xG">xG15 {pair(ip.xg15)}</KV>
-      <KV k="danger">danger {danger}</KV>
+      {ip.mode && <KV k="mode">{ip.mode}</KV>}
+      <KV k="momentum">{pair(ip.momentum)}</KV>
+      <KV k="last-15 xG">{pair(ip.xg15)}</KV>
+      <KV k="danger">{danger}</KV>
       {(ip.p_engine !== null || ip.p_informed !== null) && (
         <KV k="engine · live-stat">engine {pct(ip.p_engine)} · live-stat {pct(ip.p_informed)}</KV>
       )}
       {ip.anchor && (
         <KV k="anchor"><span data-testid="cand-anchor">{anchorWords(ip.anchor)}{ip.anchor.why ? ` (${ip.anchor.why})` : ""}</span>
-          {" "}<Info label="the anchor">What the in-play engine number started from: w on our pre-match forecast, the rest the market&apos;s T-10 price (unvalidated).</Info></KV>
+          {" "}<Info label="the anchor">The engine&apos;s starting point: w on our forecast, the rest on the market&apos;s T-10 price (unvalidated).</Info></KV>
       )}
     </>
   );
@@ -286,7 +286,7 @@ function CandidateInspector({ r, c, gone, actionsMeaning }: {
     <div data-testid="cand-inspector" data-ticker={r.ticker}>
       {gone && (
         <p className="mb-4 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-          ◆ This market is not in the newest snapshot — what you see is the last read that held it.
+          ◆ Not in the newest snapshot. This is its last read.
         </p>
       )}
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -296,9 +296,9 @@ function CandidateInspector({ r, c, gone, actionsMeaning }: {
       <DrawerSection title="Decision">
         <KV k="decision">{b.label}{d.side ? ` · ${d.side.toUpperCase()}` : ""}</KV>
         {d.action === "placed" && <KV k="order">{(r.side_considered ?? d.side ?? "side not stated").toUpperCase()} · {d.count ?? DASH} @ {cents(d.price_cents)}</KV>}
-        <KV k="reason" testid="insp-reason">{w.text}{d.reason ? <Tech className="block" tone="text-ink-mid">{d.reason}</Tech> : null}{!w.sentWords && d.reason ? <span className="block text-[11px] text-ink-low">words from the console&apos;s mirror of the backend registry</span> : null}</KV>
+        <KV k="reason" testid="insp-reason">{w.text}{d.reason ? <Tech className="block" tone="text-ink-mid">{d.reason}</Tech> : null}{!w.sentWords && d.reason ? <span className="block text-[11px] text-ink-low">the console&apos;s own words</span> : null}</KV>
         {d.detail && <KV k="detail">{d.detail}</KV>}
-        <KV k="what the action means">{actionsMeaning[d.action] ?? BADGE_MEANING[b.key] ?? DASH}</KV>
+        <KV k="meaning">{actionsMeaning[d.action] ?? BADGE_MEANING[b.key] ?? DASH}</KV>
       </DrawerSection>
       <DrawerSection title="Market">
         <KV k="market">{r.title}</KV>
@@ -331,10 +331,10 @@ function CandidateInspector({ r, c, gone, actionsMeaning }: {
         {r.careful ? (
           <div data-testid="cand-careful">
             <KV k="confidence score" testid="insp-careful-score">{r.careful.score === null ? DASH
-              : `${r.careful.score}/${r.careful.score_of ?? 5}${r.careful.score_of === 3 ? " (the in-play three-point ladder)" : " (pre-match)"}`}</KV>
+              : `${r.careful.score}/${r.careful.score_of ?? 5}${r.careful.score_of === 3 ? " (in-play ladder)" : " (pre-match)"}`}</KV>
             {r.careful.signals !== null && (
               <KV k="ladder signals" testid="insp-careful-signals">{r.careful.signals.length
-                ? `${r.careful.signals.join(", ")} (of deep, fresh, spare — thresholds on Model → Careful strategy)`
+                ? `${r.careful.signals.join(", ")} (of deep, fresh, spare)`
                 : "no signal scored"}</KV>
             )}
             <KV k="size">{r.careful.size === null ? DASH : r.careful.size > 0 ? `$${r.careful.size} (worst case)` : "paper"}</KV>
@@ -342,9 +342,9 @@ function CandidateInspector({ r, c, gone, actionsMeaning }: {
             {r.careful.sizing !== null && (
               <KV k="would-be size (shadow)" testid="insp-careful-sizing">{r.careful.sizing}</KV>
             )}
-            {r.careful.data_error && <KV k="data check"><span className="text-warn">◆ edge above the ceiling: probable data error, never bet</span></KV>}
+            {r.careful.data_error && <KV k="data check"><span className="text-warn">◆ probable data error, never bet</span></KV>}
           </div>
-        ) : <KV k="careful">not judged by the careful strategy on this row</KV>}
+        ) : <KV k="careful">not judged</KV>}
       </DrawerSection>
       <DrawerSection title="Technical details">
         <KV k="ticker"><Tech>{r.ticker}</Tech></KV>
@@ -375,8 +375,8 @@ function WhyNotPlaced({ rows, today, compLabelText, onReason, activeReason }: {
   return (
     <Panel testid="ops-why" title="Why not placed" cid="why" summary={summary}
       info={<>
-        {src === "tick" ? "The newest tick's not-placed markets, ranked by reason. Click a reason to filter the candidates to it."
-          : "Today's journaled skips and refusals, ranked by reason."}
+        {src === "tick" ? "Newest tick. Click a reason to filter the candidates."
+          : "Today's skips and refusals."}
         {bars.map((b) => (
           <span key={b.code} className="mt-1 block"><span className="text-ink-hi">{b.tag}</span> — {b.words} <span className="font-mono text-[10.5px]">{b.code}</span> · {Math.round(b.share * 100)}%</span>
         ))}
@@ -406,7 +406,7 @@ function WhyNotPlaced({ rows, today, compLabelText, onReason, activeReason }: {
             return (
               <li key={b.code} data-testid="why-bar" data-code={b.code} title={title}>
                 {src === "tick" ? (
-                  <button type="button" onClick={() => onReason(b.code)} aria-label={`${b.tag}: ${b.n} — filter the candidates to it`}
+                  <button type="button" onClick={() => onReason(b.code)} aria-label={`${b.tag}: ${b.n} — filter candidates`}
                     className={`${cls} outline-none transition-colors hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent`}>{inner}</button>
                 ) : <div className={cls}>{inner}</div>}
               </li>
@@ -540,7 +540,7 @@ function CandidatesSection({ d, now, source, filters: f, setFilters, selected, s
     c.considered !== null ? plain(`${c.considered.toLocaleString("en-US")} considered`) : null,
     active > 0 ? plain(`${active} filter${active === 1 ? "" : "s"} · ${filtered.length} rows`) : null,
     ...badgeItems(byBadge),
-    c.truncated ? warn("snapshot cut to its bound") : null,
+    c.truncated ? warn("snapshot cut") : null,
     c.unreadable > 0 ? warn(`${c.unreadable} unreadable`, "unreadable rows") : null,
     freshItem(at, now, source.cadenceMs, read.kind === "error", ago),
   ) : sum(readItem("candidates", read) ?? plain("reading…"));
@@ -548,22 +548,19 @@ function CandidatesSection({ d, now, source, filters: f, setFilters, selected, s
     <div className="grid grid-cols-12 gap-3">
       <div className="col-span-12">
         <Panel testid="ops-candidates" title="Candidates" cid="candidates" summary={candSummary}
-          info={<>Prices in cents; edges after the maker fee; our model&apos;s probability is unvalidated; a placement
-            is the trader&apos;s rule at work. Row order is the backend&apos;s priority order until a column is sorted.
-            Click a row or press Enter for the inspector; ↑ ↓ move between rows. Edge: the side considered (else the
-            larger), after the maker fee, against the bar (≥).</>}
+          info={<>Edge: after the maker fee, against the bar (≥). Our model is unvalidated. Click a row or press Enter for details; ↑ ↓ move.</>}
           meta={c ? <Freshness at={at} now={now} cadenceMs={source.cadenceMs} failed={read.kind === "error"} /> : null}
           bodyClass="py-0">
           {read.kind === "unavailable" && (
             <div className="px-4 py-3"><p data-testid="cand-unavailable" className="text-[12.5px] text-ink-low">
-              Candidates not available yet
+              Not available yet
             </p></div>
           )}
           {read.kind === "refused" && (
-            <div className="px-4 py-3"><ErrorNote testid="cand-error">token rejected — the backend refused it ({read.detail})</ErrorNote></div>
+            <div className="px-4 py-3"><ErrorNote testid="cand-error">token rejected ({read.detail})</ErrorNote></div>
           )}
           {read.kind === "error" && (
-            <div className="px-4 py-3"><ErrorNote testid="cand-error" tone="warn">the candidates read failed (HTTP {read.status}) — {read.detail}</ErrorNote></div>
+            <div className="px-4 py-3"><ErrorNote testid="cand-error" tone="warn">candidates read failed (HTTP {read.status}) — {read.detail}</ErrorNote></div>
           )}
           {read.kind === "idle" && !c && <div className="px-4 py-3"><InfoNote>reading…</InfoNote></div>}
 
@@ -576,7 +573,7 @@ function CandidatesSection({ d, now, source, filters: f, setFilters, selected, s
                 {" "}· tick {Number.isFinite(tickMs) ? `${ago(serverNow(c.generated_at, at ?? now, now) - tickMs)} ago` : when(c.tick_at)}
                 {c.truncated && (
                   <span data-testid="cand-truncated" className="text-warn">
-                    {" "}· snapshot cut to its bound
+                    {" "}· snapshot cut
                     {c.cut > 0 ? ` — ${c.cut} left out (${cutReasons.map(([k, n]) => `${k} ${n}`).join(", ")})`
                       : c.considered !== null ? ` — ${c.rows.length} of ${c.considered} shown` : ""}
                   </span>
@@ -592,13 +589,13 @@ function CandidatesSection({ d, now, source, filters: f, setFilters, selected, s
                 )}
                 {(c.not_served ?? 0) > 0 && (
                   <span data-testid="cand-not-served" title={c.stale === true
-                    ? "the snapshot is too old to serve" : "market no longer trading"}>
+                    ? "snapshot too old" : "market no longer trading"}>
                     {" "}· {c.not_served} withheld ({c.stale === true ? "too old" : "not trading"})
                   </span>
                 )}
                 {c.unreadable > 0 && (
                   <span data-testid="cand-unreadable" className="text-warn">
-                    {" "}· {c.unreadable} row{c.unreadable === 1 ? "" : "s"} unreadable (no ticker), not drawn
+                    {" "}· {c.unreadable} row{c.unreadable === 1 ? "" : "s"} unreadable, not shown
                   </span>
                 )}
                 {stale && <span className="text-warn"> · stale, {ago(now - at!)} old</span>}
@@ -764,7 +761,7 @@ function CandidatesSection({ d, now, source, filters: f, setFilters, selected, s
             <Panel title="By competition" cid="by-comp"
               summary={sum(plain(`${cov.length} competitions`), plain(`${cov.filter((k) => k.considered > 0).length} with rows`),
                 plain(`${cov.reduce((n, k) => n + (k.placed ?? 0), 0)} placed`))}
-              info={`Every competition, this tick — ${src === "focus" ? "the eleven focus competitions" : "the trader's scope"}.`}>
+              info={`This tick, ${src === "focus" ? "the eleven focus competitions" : "the trader's scope"}.`}>
               {c.by_competition ? (
                 <div className="tc-scroll overflow-x-auto">
                   <table data-testid="cand-by-comp" className="w-full min-w-[600px] border-collapse text-[12.5px]">
@@ -798,7 +795,7 @@ function CandidatesSection({ d, now, source, filters: f, setFilters, selected, s
                     </tbody>
                   </table>
                 </div>
-              ) : <InfoNote>Not sent by this backend</InfoNote>}
+              ) : <InfoNote>Not sent</InfoNote>}
             </Panel>
           </div>
         </>

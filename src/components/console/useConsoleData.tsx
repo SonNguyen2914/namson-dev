@@ -30,6 +30,8 @@ import {
 } from "../../lib/tradingLedger";
 import { FOCUS_COMPETITIONS } from "../../lib/tradingConsole";
 import { saysBackendOffline } from "../../lib/backendOffline";
+import { SEND_MS } from "../../lib/consoleSend";
+import { steadyNow } from "../../lib/consoleTime";
 import { usePoll, type PollOutcome } from "../../lib/usePoll";
 import { type Book, parseBook } from "../TradingBook";
 
@@ -66,17 +68,17 @@ export const NO_LEDGER_FILTERS: LedgerFilters = { competition: "", phase: "", si
  *  for a read that did not fail that way. Every one says the page asks
  *  again by itself: a reload would cost the token. */
 export function unreadWords(r: Read): string | null {
-  const again = "This page asks again by itself, at least once a minute: no need to reload or type the token again.";
+  const again = "This page asks again by itself; no need to reload.";
   if (r.kind === "not_ready") {
-    return `The app answered, but its trading side is not ready (usually its database is not connected), so the trader is not running. ${again}`;
+    return `The trader is not running: the app's trading side is not ready (usually its database). ${again}`;
   }
   if (r.kind !== "error") return null;
-  if (r.offline) return `The trading app is offline, so the trader is not running. ${again}`;
+  if (r.offline) return `The trading app is offline: the trader is not running. ${again}`;
   if (r.status === 0) return `Nothing answered: check this device's connection. ${again}`;
   if (r.status === 404 || r.status === 502 || r.status === 504) {
-    return `The trading app is not answering: it is off, starting or overloaded. Nothing here says the trader is trading. ${again}`;
+    return `The trading app is not answering. Not known whether the trader is trading. ${again}`;
   }
-  return `The app answered with an error, so nothing here says the trader is trading. ${again}`;
+  return `The app answered with an error. Not known whether the trader is trading. ${again}`;
 }
 
 /** the ledger query the page asks with — the named filters only. A day
@@ -110,11 +112,19 @@ function useStatus(armed: string, bump: number) {
   const [last, setLast] = useState<{ data: Obj; at: number } | null>(null);
   usePoll(async (signal): Promise<PollOutcome> => {
     let r: Response;
+    // A READ THAT HANGS IS A FAILED READ (2026-12-22), after the same limit
+    // as a press; reads never overlap, so one that hung ended all of them
+    const limit = new AbortController();
+    const abort = () => limit.abort();
+    signal.addEventListener("abort", abort);
+    const late = setTimeout(abort, SEND_MS);
+    const settle = () => { clearTimeout(late); signal.removeEventListener("abort", abort); };
     try {
       r = await fetch("/api/ops/trading-status", {
-        headers: { "x-admin-token": armed }, cache: "no-store", signal,
+        headers: { "x-admin-token": armed }, cache: "no-store", signal: limit.signal,
       });
     } catch (err) {
+      settle();
       // NO ANSWER AT ALL (no signal, no network) is a failed read, never an
       // endless "reading…"; status 0 = nothing answered
       if (signal.aborted) return "ok";
@@ -125,6 +135,7 @@ function useStatus(armed: string, bump: number) {
     try {
       body = await r.json();
     } catch (err) {
+      if (signal.aborted) return "ok";
       // a 403 or a 503 is named by its status alone; any other answer
       // that is not JSON is named as exactly that
       if (r.status !== 403 && r.status !== 503) {
@@ -132,15 +143,19 @@ function useStatus(armed: string, bump: number) {
           detail: `the answer was not JSON (${String(err)})` });
         return "failed";
       }
+    } finally {
+      settle();
     }
     const detail = isObj(body) && typeof body.detail === "string"
       ? body.detail : `HTTP ${r.status}`;
     if (r.ok && isObj(body)) {
       setRead({ kind: "ok" });
-      setLast({ data: body, at: Date.now() });
+      setLast({ data: body, at: steadyNow() });
       return "ok";
     }
-    if (r.status === 403) {
+    // REFUSED ONLY WHEN THE BACKEND SAYS SO, in its own `detail`: a 403 of
+    // something in between (a filter, a login page) is a failed read
+    if (r.status === 403 && isObj(body) && typeof body.detail === "string") {
       setRead({ kind: "refused", detail });
       setLast(null);
       return "stop";
@@ -180,7 +195,7 @@ function useBook(token: string, enabled: boolean, bump: number) {
       ? body.detail : `HTTP ${r.status}`;
     if (r.ok && isObj(body)) {
       setRead({ kind: "ok" });
-      setLast({ data: parseBook(body), at: Date.now() });
+      setLast({ data: parseBook(body), at: steadyNow() });
       return "ok";
     }
     if (r.status === 403) {
@@ -231,7 +246,7 @@ function useCandidates(token: string, enabled: boolean) {
       ? body.detail : `HTTP ${r.status}`;
     if (r.ok && isObj(body)) {
       setRead({ kind: "ok" });
-      setLast({ data: parseCandidates(body), at: Date.now() });
+      setLast({ data: parseCandidates(body), at: steadyNow() });
       return "ok";
     }
     if (r.status === 403) {
@@ -240,7 +255,7 @@ function useCandidates(token: string, enabled: boolean) {
       return "stop";
     }
     setRead({ kind: "error", status: r.status,
-      detail: r.ok ? "the answer was not an object, so there is no table to draw"
+      detail: r.ok ? "unreadable answer"
         : detail });
     return "failed";
   }, CANDIDATES_POLL_MS, [token], enabled && token !== "", RETRY_MAX_MS);
@@ -297,7 +312,7 @@ function useLedger(token: string, enabled: boolean): LedgerSource {
     if (r.ok && isObj(body) && Array.isArray(body.rows)) {
       const l = parseLedger(body);
       setRead({ kind: "ok" });
-      setLast({ data: l, at: Date.now() });
+      setLast({ data: l, at: steadyNow() });
       // the backend's own phase keys are the filter's options; every
       // competition ever named stays one
       const vocab = Object.keys(l.vocab.phases);
@@ -316,8 +331,8 @@ function useLedger(token: string, enabled: boolean): LedgerSource {
     }
     setRead({ kind: "error", status: r.status,
       detail: !r.ok ? detail : !isObj(body)
-        ? "the answer was not an object, so there is no ledger to draw"
-        : "the answer carried no rows list, so there is no ledger to draw" });
+        ? "unreadable answer"
+        : "the answer had no rows" });
     return "failed";
   }, LEDGER_POLL_MS, [token, q], enabled && token !== "");
 
@@ -436,10 +451,10 @@ export function useSectionReads(token: string): SectionReads {
 
 /** A clock that ticks every `ms` while `on`, for "updated 7s ago". */
 export function useNow(on: boolean, ms = 1_000): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => steadyNow());
   useEffect(() => {
     if (!on) return;
-    const t = setInterval(() => setNow(Date.now()), ms);
+    const t = setInterval(() => setNow(steadyNow()), ms);
     return () => clearInterval(t);
   }, [on, ms]);
   return now;

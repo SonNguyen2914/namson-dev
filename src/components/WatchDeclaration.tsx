@@ -383,7 +383,7 @@ function countOf(v: unknown): number | null {
   return typeof v === "number" ? v : Array.isArray(v) ? v.length : null;
 }
 
-const NOT_ON_PAYLOAD = "not on the payload";
+const NOT_ON_PAYLOAD = "not sent";
 
 function Count({ label, value, warnWhenOver = false }: {
   label: string; value: unknown; warnWhenOver?: boolean;
@@ -437,24 +437,11 @@ function Count({ label, value, warnWhenOver = false }: {
 // claim stops being this file's the moment there is a payload to make
 // it with.
 const SYNC_READS = (
-  "which fixtures your journal still holds an open position on — not "
-  + "the fixtures on the board, and not the ones you have looked at — "
-  + "and, for each, whether anybody declared it and whether it could be "
-  + "declared at all. The answer is computed from the journal when you "
-  + "ask and is stored in no row, so it is current rather than a "
-  + "snapshot (watchlist.held_positions_view).");
+  "the matches where you hold an open position, and whether each is "
+  + "watched or can be.");
 
 const SYNC_WRITES_NOTHING = (
-  "It appends nothing to the declared set. Holding a position is not "
-  + "declaring a match, so the held set is DERIVED on read and written "
-  + "nowhere (watchlist.A_POSITION_IS_NOT_A_DECLARATION) — this route "
-  + "has no write path and no dry-run flag, because reading is the only "
-  + "thing it does. The append-only rule that refuses a removal once a "
-  + "match has started (watchlist.ONCE_STARTED_IT_STAYS) governs the "
-  + "declared set and the per-match controls on the board above; it is "
-  + "not what this control touches. The answer says so in its own word, "
-  + "`writes_nothing`, which is printed with the counts below once "
-  + "there is an answer to print it from.");
+  "It only reads: your watched matches do not change.");
 
 /** WHICH PAYLOAD A CLOSING CONDITION IS ABOUT.
  *
@@ -614,11 +601,11 @@ function SyncConfirm() {
           sentence. */}
       <p id="watch-sync-confirm-h"
         className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low">
-        this asks what your journal holds — nothing has been asked yet
+        not asked yet
       </p>
       <p data-testid="watch-sync-what"
         className="mt-2 max-w-3xl text-[12px] leading-relaxed text-ink-low">
-        It will read {SYNC_READS}
+        This lists {SYNC_READS}
       </p>
       <p data-testid="watch-sync-writes-nothing"
         className="mt-2 max-w-3xl text-[12px] leading-relaxed text-ink-mid">
@@ -630,12 +617,12 @@ function SyncConfirm() {
           numbers, not a preview of the answer: the held view is
           computed when it is asked for. A dl rather than a sentence so
           no two of them can be mistaken for one another, and `Count`
-          prints "not on the payload" rather than 0 for any that is
+          prints "not sent" rather than 0 for any that is
           missing. */}
       {st && !st.dormant ? (
         <dl data-testid="watch-sync-counts"
           className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 font-mono text-[11px] tabular-nums text-ink-low sm:grid-cols-2">
-          <Count label="held, and not in the set right now"
+          <Count label="held, not watched"
             value={st.open_positions_not_monitored} />
           {/* RELABELLED 2026-09-09. This read
               `monitored_by_source["open_position"]` under the label
@@ -647,20 +634,18 @@ function SyncConfirm() {
               backend keeps the rows it did write under
               `mechanically_added_only_*` — 37 of them on this plane —
               and that is the number with something to say. */}
-          <Count label="in the set from a mechanical row alone"
+          <Count label="added automatically only"
             value={st.mechanically_added_only_fixture_ids} />
-          <Count label="in the set right now, every source"
+          <Count label="watched now"
             value={st.monitored_fixture_ids} />
-          <Count label="declared ever" value={st.declared_ever_count} />
+          <Count label="ever watched" value={st.declared_ever_count} />
         </dl>
       ) : (
         <p data-testid="watch-sync-uncounted"
           className="mt-3 max-w-3xl text-[12px] leading-relaxed text-warn">
           {st?.dormant
-            ? (st.detail ?? "The live plane is not configured.")
-            : "The declared set has not been read on this tab, so this "
-              + "panel can state no count at all — not zero. Re-read the "
-              + "set first if you want a number beside this."}
+            ? (st.detail ?? "Live tracking is off.")
+            : "Counts not read yet, not zero. Re-read the set first."}
         </p>
       )}
 
@@ -683,21 +668,19 @@ function SyncConfirm() {
           data-closes-when={closingConditionsLabel(SYNC_PREVIEW_OPEN[k])}
           data-closes-when-branches={SYNC_PREVIEW_OPEN[k].closed_by.length}
           className="mt-2 max-w-3xl text-[11px] leading-relaxed text-ink-faint">
-          Not shown, and known to be missing — {k}:{" "}
+          Missing — {k}:{" "}
           {SYNC_PREVIEW_OPEN[k].finding}
         </p>
       ))}
       {closed.length > 0 && (
         <p data-testid="watch-sync-open-stale" data-keys={closed.join(",")}
           className="mt-2 max-w-3xl text-[11px] leading-relaxed text-warn">
-          The answers on this tab now satisfy{" "}
+          Out of date: {closed.join(", ")} (
           <span className="font-mono">
             {closed.map((k) => closingConditionsLabel(SYNC_PREVIEW_OPEN[k]))
               .join(", ")}
           </span>
-          , which closes {closed.join(", ")} — the record above is stale
-          and has not been retired. It is named here rather than left to
-          read as current.
+          ).
         </p>
       )}
 
@@ -714,7 +697,7 @@ function SyncConfirm() {
         <button type="button" onClick={p.disarmSync} disabled={p.syncing}
           data-testid="watch-sync-cancel"
           className="rounded-md border border-line px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low transition-colors hover:border-line-strong hover:text-ink-hi disabled:opacity-40">
-          cancel — ask nothing
+          cancel
         </button>
       </div>
     </div>
@@ -776,10 +759,10 @@ export function WatchPanel() {
         <span data-testid="watch-panel-chip"
           className={p.hasToken ? "text-ink-mid" : "text-ink-faint"}>
           {!p.hasToken ? "operator only"
-            : p.planeDormant ? "plane dormant"
+            : p.planeDormant ? "live tracking off"
             : st && p.setIsReadable
-              ? `${st.monitored_fixture_ids.length} declared`
-            : st ? "set not on the payload"
+              ? `${st.monitored_fixture_ids.length} watched`
+            : st ? "count not sent"
             : p.loadingState ? "reading…" : "unread"}
         </span>
       </summary>
@@ -807,10 +790,8 @@ export function WatchPanel() {
             aria-expanded={p.syncArmed}
             aria-describedby={p.hasToken ? undefined : NEEDS_ID}
             aria-label={p.hasToken
-              ? "what am I holding — says what the read asks the backend "
-                + "for before anything is asked"
-              : "what am I holding — needs the operator token; "
-                + "opens the panel that asks for it"}
+              ? "what am I holding — explains it first"
+              : "what am I holding — needs the operator token"}
             className="rounded-md border border-line px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ink-low transition-colors hover:border-line-strong hover:text-ink-hi disabled:opacity-40">
             {p.syncing ? "reading…"
               : p.hasToken ? "what am I holding…"
@@ -820,11 +801,9 @@ export function WatchPanel() {
 
         <p id={NEEDS_ID} data-testid="watch-needs"
           className="mt-2 max-w-3xl text-[12px] leading-relaxed text-ink-low">
-          The declared set is operator-only, so this page can neither read
-          it nor add to it without a token. Both fields live in this tab
-          and nowhere else — a reload clears them. Your name is written
-          on the record as the <code className="text-ink-mid">actor</code>;
-          a declaration with nobody’s name on it is refused.
+          Operator only: a token is needed to read or change watched matches.
+          Both fields stay in this tab; a reload clears them. Your name is
+          saved with each change and is required.
         </p>
 
         {/* THE READ. Split by source, never totalled. */}
@@ -851,7 +830,7 @@ export function WatchPanel() {
                 <dd className="text-ink-mid">{ids.length}</dd>
               </div>
             ))}
-            <Count label="declared ever" value={st.declared_ever_count} />
+            <Count label="ever watched" value={st.declared_ever_count} />
             <Count label="removed pre-kickoff"
               value={st.removed_before_kickoff_count} />
             <Count label="removals refused" warnWhenOver
@@ -892,8 +871,7 @@ export function WatchPanel() {
             <span className="font-mono text-warn">
               {unresolved.length} of {p.resolved.asked}
             </span>{" "}
-            board fixtures resolve to no live-plane fixture, so nothing can
-            be declared about them.{unresolvedNote ? ` ${unresolvedNote}` : ""}
+            matches cannot be watched.{unresolvedNote ? ` ${unresolvedNote}` : ""}
           </p>
         )}
         {p.hasToken && p.resolveError && (
@@ -920,7 +898,7 @@ export function WatchPanel() {
             {p.sync.dormant ? p.sync.detail : (
               <>
                 held {countOf(p.sync.checked) ?? NOT_ON_PAYLOAD}
-                {" "}· declared of those{" "}
+                {" "}· watched{" "}
                 {countOf(p.sync.declared_of_the_held) ?? NOT_ON_PAYLOAD}
                 {/* THE ROUTE'S OWN WORD, NOT THIS FILE'S. An answer that
                     does not carry `writes_nothing` says so — a missing
@@ -933,15 +911,15 @@ export function WatchPanel() {
                   className={p.sync.writes_nothing === true
                     ? "text-ink-mid" : "text-warn"}>
                   {p.sync.writes_nothing === true
-                    ? "wrote nothing (the answer’s own writes_nothing)"
+                    ? "nothing written"
                     : p.sync.writes_nothing === false
-                      ? "the answer says writes_nothing: false"
-                      : `writes_nothing ${NOT_ON_PAYLOAD}`}
+                      ? "SOMETHING WAS WRITTEN"
+                      : `written: ${NOT_ON_PAYLOAD}`}
                 </span>
                 {Array.isArray(p.sync.open_positions_not_monitored)
                   && p.sync.open_positions_not_monitored.length > 0 && (
                   <span className="text-ink-faint">
-                    {" "}· held and undeclared{" "}
+                    {" "}· held, not watched{" "}
                     {p.sync.open_positions_not_monitored.join(", ")}
                   </span>
                 )}
@@ -1031,7 +1009,7 @@ export function WatchToggle({ eventId, label, beside }: {
       {state === "needs-token" && (
         <button type="button" onClick={ctx.openPanel}
           aria-describedby={NEEDS_ID}
-          aria-label={`declare ${label} watched — needs the operator token; opens the panel that asks for it`}
+          aria-label={`watch ${label} — needs the operator token`}
           title="watch · needs token"
           className={`${btn} border-line text-ink-faint hover:border-line-strong hover:text-ink-low`}>
           <span className="block min-w-0 truncate">watch · needs token</span>
@@ -1047,21 +1025,21 @@ export function WatchToggle({ eventId, label, beside }: {
       {state === "dormant" && (
         <span data-testid="watch-row-dormant"
           className={`${btn} border-warn/40 text-warn`}>
-          <span className="block min-w-0 truncate">live plane not configured</span>
+          <span className="block min-w-0 truncate">live tracking off</span>
         </span>
       )}
 
       {state === "unread" && (
         <span data-testid="watch-row-unread"
           className={`${btn} border-warn/40 text-warn`}>
-          <span className="block min-w-0 truncate">declared set unread</span>
+          <span className="block min-w-0 truncate">not read</span>
         </span>
       )}
 
       {state === "no-fixture" && (
         <span data-testid="watch-no-fixture"
           className={`${btn} border-warn/40 text-warn`}>
-          <span className="block min-w-0 truncate">not a live-plane fixture</span>
+          <span className="block min-w-0 truncate">cannot be watched</span>
         </span>
       )}
 
@@ -1075,7 +1053,7 @@ export function WatchToggle({ eventId, label, beside }: {
           <button type="button" disabled={!canAct || inFlight}
             onClick={() => ctx.act(eventId, "remove")}
             aria-describedby={canAct ? undefined : NEEDS_ID}
-            aria-label={`ask for ${label} to leave the watched set`}
+            aria-label={`ask to stop watching ${label}`}
             className={`${btn} border-line text-ink-faint hover:border-line-strong hover:text-ink-low disabled:opacity-40`}>
             <span className="block min-w-0 truncate">{inFlight ? "asking…" : "ask to remove"}</span>
           </button>
@@ -1092,7 +1070,7 @@ export function WatchToggle({ eventId, label, beside }: {
           <button type="button" disabled={!canAct || inFlight}
             onClick={() => ctx.act(eventId, "add")}
             aria-describedby={canAct ? undefined : NEEDS_ID}
-            aria-label={`declare ${label} watched`}
+            aria-label={`watch ${label}`}
             className={`${btn} border-line text-ink-low hover:border-line-strong hover:text-ink-hi disabled:opacity-40`}>
             <span className="block min-w-0 truncate">{inFlight ? "declaring…" : "watch"}</span>
           </button>
@@ -1136,8 +1114,7 @@ function ActRecord({ result }: { result: ActResult }) {
     return (
       <p data-testid="watch-error"
         className="basis-full font-mono text-[10px] leading-relaxed text-warn">
-        the answer carried no declaration record{said ? `: ${said}` : ""} —
-        nothing here says whether anything was recorded
+        unclear answer{said ? `: ${said}` : ""} — not known whether it was saved
       </p>
     );
   }
@@ -1158,7 +1135,7 @@ function ActRecord({ result }: { result: ActResult }) {
       {w.policy}
       {w.recorded && (
         <span className="text-ink-faint">
-          {" "}— written as event {w.event_id}, actor {w.actor}, on fixture{" "}
+          {" "}— saved as event {w.event_id} by {w.actor}, match{" "}
           {result.res.resolved_fixture?.fixture_id ?? "unknown"}
           {result.res.resolved_fixture?.competition
             ? ` (${result.res.resolved_fixture.competition})` : ""}

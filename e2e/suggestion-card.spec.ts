@@ -1,3 +1,4 @@
+import { OFFLINE_ANSWER } from "../src/lib/backendOffline";
 import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -907,6 +908,15 @@ test.describe("suggestion card (recorded payloads)", () => {
       await expect(page.getByText(/fee floor/)).toHaveCount(0);
     });
 
+  test("a stopped backend is named on the card, not numbered", async ({ page }) => {
+    await serveMatch(page);
+    await serveCard(page, OFFLINE_ANSWER, 503);
+    await page.goto(`/trivela/mls/${EVENT}`);
+    const card = page.locator("#card");
+    await expect(card).toContainText("card unavailable — the server is offline right now");
+    await expect(card).not.toContainText(/http 503/i);
+  });
+
   test("a failed FIRST read is retried — the card does not stay "
     + "unavailable for the life of the tab", async ({ page }) => {
       // 2026-10-25: the card polled only while `live_now` was on the
@@ -968,6 +978,16 @@ test.describe("suggestion card (recorded payloads)", () => {
         (el) => el.parentElement?.firstElementChild === el)).toBe(true);
     });
 
+  test("live_now never reads 100.0% while the match runs", async ({ page }) => {
+    await serveMatch(page);
+    await serveCard(page, withLiveNow({ ...LIVE_NOW, minute: "88'",
+      score: "4-0", p_win: { home: 0.99985, draw: 0.0001, away: 0.00005 } }));
+    await page.goto(`/trivela/mls/${EVENT}`);
+    const live = page.getByTestId("live-now");
+    await expect(live).toContainText(">99.9%");
+    await expect(live).not.toContainText("100.0%");
+  });
+
   test("a live_now refusal renders the collector's words verbatim, with "
     + "no numbers behind it", async ({ page }) => {
       await serveMatch(page);
@@ -1010,7 +1030,7 @@ test.describe("suggestion card (recorded payloads)", () => {
       const st = page.getByTestId("live-state");
       await expect(st).toBeVisible();
       // observation, said in words — this is not model output
-      await expect(st).toContainText(/observed on the tape, not modelled/);
+      await expect(st).toContainText(/observed, not modelled/);
 
       // possession: the two shares, and a bar drawn from the SAME pair
       const poss = page.getByTestId("live-stat-possession");
@@ -1226,7 +1246,7 @@ test.describe("suggestion card (recorded payloads)", () => {
       // ...and nothing of the state readout in the DOM
       await expect(page.getByTestId("live-state")).toHaveCount(0);
       await expect(page.getByTestId("possession-bar")).toHaveCount(0);
-      await expect(page.getByText(/observed on the tape/))
+      await expect(page.getByText(/observed, not modelled/))
         .toHaveCount(0);
     });
 
@@ -1246,7 +1266,7 @@ test.describe("suggestion card (recorded payloads)", () => {
       await expect(page.getByTestId("live-stat-shots"))
         .toContainText("14");
       await expect(page.getByTestId("live-state"))
-        .toContainText(/observed on the tape, not modelled/);
+        .toContainText(/observed, not modelled/);
     });
 
   test("while live_now is present the card re-fetches itself and "
@@ -2105,7 +2125,7 @@ test.describe("a failed read is not an empty one", () => {
       const un = page.getByTestId("inplay-unaccounted-key");
       await expect(un).toHaveCount(1);
       await expect(un).toHaveAttribute("data-key", "some_new_block");
-      await expect(un).toContainText("no recorded shape");
+      await expect(un).toContainText("NOT shown");
     });
 
   test("a live-state key this surface never declared is NAMED too — "
@@ -2209,7 +2229,7 @@ test.describe("a failed read is not an empty one", () => {
       await page.goto(`/trivela/mls/${EVENT}`);
       const w = page.getByTestId("live-window-registered");
       await expect(w).toBeVisible();
-      await expect(w).toContainText("cumulative over the whole match");
+      await expect(w).toContainText("for the whole match");
       // it is REGISTERED, not unaccounted — the two must not collide
       await expect(page.getByTestId("live-state-unaccounted-key"))
         .toHaveCount(0);
@@ -2284,7 +2304,7 @@ test.describe("missing is never zero, on the bar as well as the digits", () => {
       // the digits already said so; now the picture agrees with them
       const note = page.getByTestId("live-prob-incomplete");
       await expect(note).toContainText("draw");
-      await expect(note).toContainText("do not sum to the whole");
+      await expect(note).toContainText("not whole");
     });
 
   test("a complete triple draws all three and claims nothing missing",
@@ -2314,7 +2334,7 @@ test.describe("missing is never zero, on the bar as well as the digits", () => {
       await expect(row).toContainText("0.62");
       await expect(row).not.toContainText("%");
       await expect(page.getByTestId("possession-unscaled"))
-        .toContainText("carries no unit");
+        .toContainText("without a unit");
       await expect(page.getByTestId("possession-bar")).toHaveCount(0);
     });
 
@@ -2406,7 +2426,7 @@ test.describe("a label followed by nothing is not an absence", () => {
       await serveCard(page, c);
       await page.goto(`/trivela/mls/${EVENT}`);
       const id = page.getByTestId("identity");
-      await expect(id).toContainText("venue class: — (not on the payload)");
+      await expect(id).toContainText("venue class: — (not sent)");
       await expect(id).toContainText("kickoff —");
       await expect(id).toContainText("venue —");
     });
@@ -2449,9 +2469,9 @@ test.describe("the MLS hub's team news", () => {
           key_absences_reason: "a club did not resolve" }),
         strength_available: true });
       await expect(page.getByTestId("absences-none"))
-        .toContainText("measured result, not an absent read");
+        .toContainText("checked — nobody of note is missing");
       await expect(
-        page.getByText(/NOT a statement that nobody is missing/).first())
+        page.getByText(/Players may be missing/).first())
         .toBeVisible();
     });
 
@@ -2460,6 +2480,6 @@ test.describe("the MLS hub's team news", () => {
       await openWithLineups(page, { home: null, away: SIDE_XI(),
                                     strength_available: true });
       await expect(page.getByTestId("xi-side-absent"))
-        .toContainText("NOT a statement that the XI is unannounced");
+        .toContainText("it may already be announced");
     });
 });

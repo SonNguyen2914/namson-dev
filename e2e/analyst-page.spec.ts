@@ -61,7 +61,7 @@ test("picker, demo match, panel and Ask", async ({ page }) => {
   expect(sent).toMatchObject({ demo: "rayo-elche", question: "How likely is a draw?" });
   // a league with no reachable schedule says so, and the demos still work
   await page.getByRole("group", { name: "League" }).getByRole("button", { name: "MLS" }).click();
-  await expect(page.getByTestId("analyst-matches")).toContainText("Could not list upcoming matches");
+  await expect(page.getByTestId("analyst-matches")).toContainText("Upcoming matches not read");
   // and once the feed is back, opening the tab again lists them
   await page.route("**/api/mls/schedule**", (r) => r.fulfill(json({ fixtures: [{
     id: "761439", state: "pre", date: "2030-01-05T20:00Z",
