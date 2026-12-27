@@ -41,13 +41,23 @@ concurrency:
 # jobs" after a production outage repeats that stage alone, not the suite.
 #
 # This repository is public, so the extra jobs cost no Actions minutes.
+
+# Every job here only reads the repository. Artifacts and the cache of a
+# run use the run's own token, not this one. Actions are pinned to a
+# commit, with the release beside it; no job uses git after its checkout,
+# so none keeps the token on disk.
+permissions:
+  contents: read
+
 jobs:
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
         with:
           node-version: "20"
           cache: "npm"
@@ -62,9 +72,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
         with:
           node-version: "20"
           cache: "npm"
@@ -82,7 +94,7 @@ jobs:
         run: npm run build
 
       - name: Keep the build for the browser jobs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: next-build
           # `.next` is a dot-directory: hidden files are left out by default
@@ -116,7 +128,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/e2e-setup
       - name: E2E — hermetic (local stand-in backend, no network)
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
@@ -141,7 +155,9 @@ jobs:
           test "$BUILD" = success
           test "$E2E" = success
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/e2e-setup
 
       # THE LIVE SET: only the tests tagged @live, whose claim is about the

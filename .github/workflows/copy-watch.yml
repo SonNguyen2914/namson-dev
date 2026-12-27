@@ -24,10 +24,8 @@ on:
     - cron: "17 6 * * *"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  issues: write
-  actions: read
+# nothing by default; the job names what it needs
+permissions: {}
 
 concurrency:
   group: copy-watch
@@ -37,18 +35,34 @@ jobs:
   watch:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
         with:
           sparse-checkout: .github/scripts
           persist-credentials: false
 
+      # Only a snapshot that THIS workflow wrote on this repository's main
+      # branch is a baseline: the newest scheduled or by-hand run on main
+      # that still has one.
       - name: Fetch the previous snapshot
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts?name=copy-watch-state&per_page=20" \
-                 --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | reverse | .[0].id // empty' || true)
+          runs=$(for event in schedule workflow_dispatch; do
+                   gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/copy-watch.yml/runs?branch=main&event=${event}&per_page=20" \
+                     --jq '.workflow_runs[] | select(.head_repository.id != null and .head_repository.id == .repository.id) | "\(.created_at) \(.id)"' || true
+                 done | grep -E '^[0-9TZ:-]+ [0-9]+$' | sort -r | cut -d' ' -f2)
+          id=
+          for run in $runs; do
+            id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/artifacts?name=copy-watch-state" \
+                   --jq '[.artifacts[] | select(.expired == false)][0].id // empty' || true)
+            # an API error prints its message here: only a number is an id
+            case "$id" in ""|*[!0-9]*) id= ;; *) break ;; esac
+          done
           if [ -n "$id" ]; then
             gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}/zip" > prev.zip && unzip -o -q prev.zip -d prev || true
           fi
@@ -64,7 +78,7 @@ jobs:
           node .github/scripts/copy-watch.mjs "$prev" next/state.json
 
       - name: Keep the snapshot
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
         with:
           name: copy-watch-state
           path: next/state.json
