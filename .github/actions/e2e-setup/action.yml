@@ -41,23 +41,18 @@ runs:
       shell: bash
       run: npx playwright install chromium
 
-    # THE SYSTEM PACKAGES, BOUNDED. The runner image has every library
-    # already; what apt adds is fonts, which the layout specs draw with.
-    # It takes ~12 s, except when the mirror crawls: 6 of 105 installs
-    # took 3 to 13 minutes (run 40278789314: 25.9 MB at 41.6 kB/s), and
-    # with several jobs a run waits for its unluckiest one. So a crawling
-    # download is dropped after 90 s and asked for again (apt resumes the
-    # part it has). A third failure fails the job.
-    # As root, so that `timeout` can end the apt it started.
+    # THE SYSTEM PACKAGES, KEPT (2026-12-27; what and why: system-packages.sh).
+    # The key names the image and Playwright's version, which together decide
+    # what is missing.
+    - name: Browser system packages, what decides them
+      id: sys
+      shell: bash
+      run: echo "image=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
+    - name: Cache the browser's system packages
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4.3.0
+      with:
+        path: ~/.cache/e2e-system-packages
+        key: e2e-system-packages-${{ steps.sys.outputs.image }}-${{ runner.arch }}-${{ steps.pw.outputs.version }}
     - name: Browser system packages
       shell: bash
-      run: |
-        for attempt in 1 2 3; do
-          if sudo env "PATH=$PATH" timeout --kill-after=10 90 \
-              node node_modules/@playwright/test/cli.js install-deps chromium; then
-            exit 0
-          fi
-          echo "::warning::browser system packages: attempt $attempt did not finish"
-          sudo dpkg --configure -a || true
-        done
-        exit 1
+      run: .github/actions/e2e-setup/system-packages.sh "$HOME/.cache/e2e-system-packages"
