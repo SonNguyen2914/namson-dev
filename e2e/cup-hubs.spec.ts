@@ -154,3 +154,47 @@ test("a cup tie decided on penalties names the side that advanced", async ({ pag
     "the provider did not send every kick");
   await expect(page.getByTestId("shootout")).not.toContainText("advanced on");
 });
+
+/* THE TOP CARD ON A PHONE (2026-12-27). A finished match's score lay over
+   the last form square at 375 px. */
+for (const width of [320, 375]) {
+  test(`the score covers no form square and no name at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 812 });
+    await open(page, MLS);
+    const score = page.getByTestId("hub-score");
+    await expect(score).toHaveText("0–2");
+    const s = (await score.boundingBox())!;
+    const cells = page.getByTestId("hero-form-cells");
+    await expect(cells).toHaveCount(2);
+    const home = (await cells.nth(0).boundingBox())!;
+    const away = (await cells.nth(1).boundingBox())!;
+    expect(home.x + home.width, "home form ends before the score").toBeLessThanOrEqual(s.x);
+    expect(away.x, "away form starts after the score").toBeGreaterThanOrEqual(s.x + s.width);
+  });
+}
+
+/* ONE ZONE (lib/matchday.ts): ESPN's own line says "10/13 - 3:00 PM EDT". */
+test("a match not started shows its kickoff in Pacific time, not ESPN's Eastern", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-10-12T12:00:00Z") });
+  await open(page, UCL);
+  const top = page.getByTestId("hub-kickoff");
+  await expect(top).toHaveText(/^Oct 13, 12:00 PM PDT$/);
+  await expect(page.locator("main")).not.toContainText("EDT");
+});
+
+/* A SLOW READ IS NOT A BLANK PAGE (2026-12-27). */
+for (const [name, path] of [["hub", MLS.path], ["friendly", "/trivela/friendlies/402"]] as const) {
+  test(`the ${name} page says it is loading until the first answer`, async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((ok) => { answer = ok; });
+    await page.route("**/api/**", async (r) => {
+      await held;
+      await r.fulfill(json({ detail: "hermetic" }, 503));
+    });
+    await page.goto(path);
+    await expect(page.getByTestId("feed-loading")).toHaveText("loading the match…");
+    answer();
+    await expect(page.getByTestId("feed-failed")).toBeVisible();
+    await expect(page.getByTestId("feed-loading")).toHaveCount(0);
+  });
+}

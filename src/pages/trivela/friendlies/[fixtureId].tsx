@@ -461,6 +461,12 @@ export default function FriendlyMatchPage() {
         {/* the heading before the fixture is read (2026-12-21); the
             fixture's own replaces it below */}
         {!f && <h1 data-testid="fixture-title-pending" className="sr-only">Club friendly</h1>}
+        {!err && !d && (
+          <p data-testid="feed-loading" role="status"
+            className="font-mono text-[11px] text-ink-faint">
+            loading the match…
+          </p>
+        )}
         {err && !d && (
           <p data-testid="feed-failed" role="status"
             className="font-mono text-[11px] leading-relaxed text-warn">
