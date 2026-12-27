@@ -10,8 +10,9 @@ import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
 // every standings table carries the tournament ESPN names, and the
 // header states which tournament is being served.
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { failedRead, feedDown, noTable, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
+import { nothingSoon, paced } from "../lib/quietPace";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { CrestImage } from "./CrestImage";
 import { Eyebrow, Reveal } from "./ui";
@@ -78,6 +79,8 @@ export default function LigamxDashboard() {
     return settled();
   }, 5 * 60_000, []);
 
+  // (every 5 minutes while no match is within a day: lib/quietPace)
+  const quiet = useRef(false);
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
   // (audit F5 — this was a bare setInterval).
@@ -85,9 +88,10 @@ export default function LigamxDashboard() {
     let alive = true;
     signal.addEventListener("abort", () => { alive = false; });
     const { get, settled } = pollReads(signal);
-    get("/api/ligamx/scoreboard").then(j)
+    const board = get("/api/ligamx/scoreboard").then(j)
       .then((d) => {
         if (!alive) return;
+        quiet.current = nothingSoon(d?.fixtures ?? [], Date.now());
         setToday(settle<Fixture[]>(d?.fixtures ?? []));
         if (d.tournament) setTournament(d.tournament);
       }).catch((e) => alive && setToday(failedRead(e)));
@@ -106,7 +110,8 @@ export default function LigamxDashboard() {
         setOdds(failedRead(e));
         setModelState("unavailable");
       });
-    return settled();
+    await board;
+    return paced(await settled(), quiet.current);
   }, 60000, []);
 
   // ESPN's scoreboard bucket is a MATCHDAY, not a calendar day: when
@@ -123,7 +128,7 @@ export default function LigamxDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
-  const slate = slateHeading(today, [books, odds], allToday, "ESPN live feed");
+  const slate = slateHeading(today, allToday, "ESPN live feed");
 
   return (
     <div className="space-y-14">

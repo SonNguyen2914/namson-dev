@@ -95,8 +95,8 @@ function Days({ days: sent, limit }: { days: DayBucket[] | null; limit: number |
                     <SortTh key={k} label={h} k={k} type={t} sort={sort} onSort={press} right={i > 0}
                       className={`${TH} first:pl-0`} testid={`days-sort-${k}`} />
                   ))}
-                  {[""].map((h, i) => (
-                    <th key={h || i} scope="col" className={`${TH} first:pl-0 ${i === 0 || i === 5 ? "text-left" : "text-right"}`}>{h}</th>
+                  {["loss against the limit"].map((h) => (
+                    <th key={h} scope="col" className={`${TH} first:pl-0 text-left`}><span className="sr-only">{h}</span></th>
                   ))}
                 </tr>
               </thead>

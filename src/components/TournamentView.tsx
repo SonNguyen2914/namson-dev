@@ -11,6 +11,7 @@
 // the 404 is the feature switch, so this component mounts unconditionally
 // on the shared /comp/[key] page without per-competition frontend code.
 import { useState } from "react";
+import { CUT_OFF } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 
@@ -175,7 +176,13 @@ export default function TournamentView({ compKey, surface }: {
       setRead({ s: "failed", why: `the tournament read answered ${r.status}` });
       return failedAnswer(r);
     }
-    const j = (await r.json()) as Tournament;
+    let j: Tournament;
+    try {
+      j = await r.json();
+    } catch {
+      if (!signal.aborted) setRead({ s: "failed", why: CUT_OFF });
+      return "failed";
+    }
     if (signal.aborted) return "stop";
     setLastOk(j);
     setRead({ s: "ok", d: j });

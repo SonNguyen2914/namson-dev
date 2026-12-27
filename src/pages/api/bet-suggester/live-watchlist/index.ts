@@ -28,7 +28,7 @@
 // that into an error.
 import { relayOffline } from "../../../../lib/backendOffline";
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, readJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
+import { reach, readJson, relayJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -56,10 +56,7 @@ async function passThrough(res: NextApiResponse, r: Response) {
         + `(${String(err)}); this is not an empty watchlist`,
     });
   }
-  res.status(r.status);
-  res.setHeader("content-type",
-    r.headers.get("content-type") || "application/json");
-  return res.send(raw);
+  return relayJson(res, r, raw);
 }
 
 export default async function handler(
@@ -135,7 +132,7 @@ export default async function handler(
     if (relayOffline(res, rr)) return;
     if (!rr.ok) {
       return res.status(rr.status === 404 ? 404 : 502).json({
-        error: `match ${eventId} could not be looked up (${rr.status}) — `
+        error: `match ${eventId} could not be looked up (${rg.upstreamStatus}) — `
           + "nothing was saved",
       });
     }

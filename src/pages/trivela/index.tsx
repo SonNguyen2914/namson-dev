@@ -72,7 +72,7 @@ import {
 const useIsoLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 import { FieldRead, fetchRatings } from "../../lib/fieldApi";
-import { TZ, dayKeyOf, dayLabel, localDay } from "../../lib/matchday";
+import { TZ, TZ_WORDS, dayKeyOf, dayLabel, localDay } from "../../lib/matchday";
 import {
   BOARD_RETRY_DELAY_MS, Board, BoardTimeout, CUP_COMP_KEY, DEFAULT_DAYS,
   REFRESH_BACKOFF_MS, RetryableRead, SEASON_BLEND_K, THIN_ASK_SIZE,
@@ -193,8 +193,10 @@ function BoardAge({ readAt, generatedAt, busy, onRefresh }: {
   const age = min < 60 ? `${min} min`
     : min < 48 * 60 ? `${Math.floor(min / 60)} h` : `${Math.floor(min / 1440)} days`;
   return (
-    <span data-testid="board-age" className="text-warn">
-      {" · "}{age}{" old · "}
+    // first on a phone, whose one line is cut at the screen's edge: at its
+    // end the age and the button were what was cut (2026-12-27)
+    <span data-testid="board-age" className="text-warn max-md:mr-2 md:order-1 md:whitespace-pre">
+      <span className="max-md:hidden">{" · "}</span>{age}{" old · "}
       <button type="button" onClick={onRefresh} disabled={busy}
         className="underline hover:text-ink-hi">
         {busy ? "refreshing" : "refresh"}
@@ -1782,9 +1784,10 @@ export default function PickerBoard({
             reasoning behind it. Truncation is a decision about the
             ellipsis, not about the text — which is the distinction
             e2e/layout-audit.spec.ts already draws between a clip that
-            says so and one that eats a word. */}
+            says so and one that eats a word. Cut sideways only: the
+            refresh button's touch area is taller than the line. */}
         <div data-testid="board-provenance"
-          className="mt-5 border-t border-line pt-4 max-md:mt-3 max-md:truncate max-md:pt-2.5">
+          className="mt-5 border-t border-line pt-4 max-md:mt-3 max-md:text-ellipsis max-md:whitespace-nowrap max-md:pt-2.5 max-md:[overflow-x:clip]">
         <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-wide max-md:contents">
           {/* THE BOARD-LEVEL SORT IS GONE (operator, 2026-09-15). Every
               matchday band carries its own sort, which is the one that
@@ -1812,16 +1815,18 @@ export default function PickerBoard({
               beside skeletons is exactly the stale-dressed-as-current
               state the error branch below promises never to show. */}
           {board && !loading && (
-            <span className="ml-auto text-ink-faint">
-              built {new Date(board.generated_at).toLocaleString("en-US", {
-                timeZone: TZ, month: "short", day: "numeric",
-                hour: "numeric", minute: "2-digit", second: "2-digit",
-              })}
-              {" · slate "}{etDate(board.date)} ET · {rows.length} fixture{rows.length === 1 ? "" : "s"}
+            <span className="ml-auto text-ink-faint md:inline-flex">
               {readAt !== null && !staleBoard && (
                 <BoardAge readAt={readAt} generatedAt={board.generated_at} busy={refreshing}
                   onRefresh={() => { setRefreshing(true); setNonce((n) => n + 1); }} />
               )}
+              <span>
+                built {new Date(board.generated_at).toLocaleString("en-US", {
+                  timeZone: TZ, month: "short", day: "numeric",
+                  hour: "numeric", minute: "2-digit", second: "2-digit",
+                })}
+                {" · slate "}{etDate(board.date)} ET · {rows.length} fixture{rows.length === 1 ? "" : "s"}
+              </span>
             </span>
           )}
         </div>
@@ -1837,7 +1842,7 @@ export default function PickerBoard({
             open them. No assertion pinned either sentence. */}
         <p data-testid="board-times"
           className="mt-2 font-mono text-[10px] tracking-wide text-ink-faint max-md:mt-0 max-md:inline">
-          kickoffs in {TZ}
+          kickoffs in {TZ_WORDS}
         </p>
         </div>
 
@@ -2601,7 +2606,7 @@ export default function PickerBoard({
             <div>
               <dt className="text-ink-hi">times</dt>
               <dd className="mt-1">
-                Kickoffs are in {TZ} for everyone. &ldquo;Built&rdquo; is when the
+                Kickoffs are in {TZ_WORDS} for everyone. &ldquo;Built&rdquo; is when the
                 board was made; it is kept for up to 90 seconds.
               </dd>
             </div>

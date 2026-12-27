@@ -74,7 +74,7 @@ function Learning({ l, now }: { l: Obj; now: number }) {
       {typeof l.reward_basis === "string" && (
         <p data-testid="learning-basis" className="mt-2 truncate text-[11.5px] text-ink-low" title={l.reward_basis}>reward: {l.reward_basis}</p>
       )}
-      <div className="mt-2 grid gap-x-8 xl:grid-cols-2">
+      <div className="mt-2 grid grid-cols-1 gap-x-8 xl:grid-cols-2">
         <div>
           <ArmsInUse v={l.arms_in_use} testid="learning-arms" title="Arms in use" />
         </div>

@@ -53,6 +53,8 @@
 // drawn from a number that is missing. A live_now with no state renders
 // exactly what it rendered before this readout existed.
 import { useEffect, useRef, useState } from "react";
+import { nextCardRead } from "../lib/cardPoll";
+import { TZ } from "../lib/matchday";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 import { OFFLINE_DETAIL, saysBackendOffline } from "../lib/backendOffline";
@@ -2726,12 +2728,14 @@ function EvidenceLine({ e, resp }: { e?: EvidenceLayer; resp: CardResponse }) {
 // the reader is told when this card is behind even while this constant
 // is not tuned for it.
 //
-// Polling runs while live_now is on the payload, and while a read is
-// failing (a first read that failed must be retried), and only while
-// the tab is visible (lib/usePoll).
+// WHEN it is read again is lib/cardPoll's: on the match's own clock before
+// kickoff, every minute in play, never once finished. A failing read is
+// retried, and nothing is read in a hidden tab (lib/usePoll).
 const LIVE_REFRESH_MS = 60_000;
 
-const stampUtc = () => `${new Date().toISOString().slice(11, 19)}Z`;
+/** when the card was last read, on the site's own clock: "6:42:18 PM PT" */
+const stampNow = () => `${new Date().toLocaleTimeString("en-US", {
+  timeZone: TZ, hour: "numeric", minute: "2-digit", second: "2-digit" })} PT`;
 
 export default function SuggestionCard({ competition, eventId }: {
   competition: "mls-2026" | "epl-2026" | "la-liga-2026";
@@ -2763,8 +2767,8 @@ export default function SuggestionCard({ competition, eventId }: {
      usePoll never overlaps, aborts on unmount or a new fixture, pauses
      in a hidden tab and backs off while failing. The task decides
      whether to keep going: retry while the read fails (with or without
-     a held card), keep polling while the card broadcasts, and stop once
-     a pre or post card has been read — it cannot change on its own. */
+     a held card), keep polling while the card broadcasts, wait for the
+     lock and the kickoff before a match, and stop after it. */
   usePoll(async (signal) => {
     const fail = (status: number | "offline") => {
       if (signal.aborted) return;
@@ -2790,9 +2794,13 @@ export default function SuggestionCard({ competition, eventId }: {
     if (signal.aborted) return "stop";
     held.current = d;
     setResp(d); setErr(null); setStale(false);
-    setUpdatedAt(stampUtc()); setFetchedAt(Date.now());
-    // the broadcast switch: present only while the fixture is in play
-    return d?.card?.layers?.inplay_plan?.live_now != null ? "ok" : "stop";
+    setUpdatedAt(stampNow()); setFetchedAt(Date.now());
+    // every minute in play; before kickoff on the match's own clock; never
+    // again once it is finished (lib/cardPoll)
+    const who = d?.card?.layers?.identity as Identity | undefined;
+    return nextCardRead({
+      live: d?.card?.layers?.inplay_plan?.live_now != null,
+      status: who?.status, kickoff: who?.kickoff_utc }, Date.now());
   }, LIVE_REFRESH_MS, [competition, eventId]);
 
   // No synchronous reset here: the mount sites key this component by
@@ -2830,6 +2838,13 @@ export default function SuggestionCard({ competition, eventId }: {
           </p>
         ) : (
           <div className="space-y-4">
+            {/* the live block says this itself; without one, nothing did */}
+            {stale && layers?.inplay_plan?.live_now == null && (
+              <p data-testid="card-stale" role="status"
+                className="rounded-xl border border-warn/40 px-4 py-2.5 font-mono text-[10px] leading-relaxed text-warn">
+                the last refresh FAILED — this card is from {updatedAt}, not current. Retrying.
+              </p>
+            )}
             <HeadlineBlock h={card.headline} />
 
             <CardState layers={layers} headline={card.headline} />

@@ -33,7 +33,7 @@ import { useEffect, useState } from "react";
 import AnalystPanel from "./analyst/AnalystPanel";
 import { isAnalystLeague } from "../lib/analyst/demos";
 import { countdown, pct, signedPct } from "../lib/suggesterApi";
-import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
+import { CUT_OFF, failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 import ModelVsMarket from "./ModelVsMarket";
@@ -493,7 +493,13 @@ export default function MatchHub({ cfg }: { cfg: HubCfg }) {
       setErr(await failureOf(r));
       return failedAnswer(r);
     }
-    const d = await r.json();
+    let d;
+    try {
+      d = await r.json();
+    } catch {
+      if (!signal.aborted) setErr(CUT_OFF);
+      return "failed";
+    }
     if (signal.aborted) return "stop";
     if (!d?.match || typeof d.match !== "object") {
       setErr("no match in the answer");

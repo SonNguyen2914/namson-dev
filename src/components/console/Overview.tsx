@@ -343,7 +343,7 @@ export function CapitalPanel({ d, now, srv, stale, statusAt }: { d: Obj; now: nu
           sub={`${count(d.placed_today)} placed · ${count(d.fills_today)} fills today`} />
         <Metric size="sm" label="Risk read" value={when(d.risk_at ?? d.account_at, true)} sub="When the limits were measured." />
       </div>
-      <div className="mt-3 grid gap-x-8 gap-y-3 border-t border-tc-line pt-2.5 md:grid-cols-2">
+      <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-3 border-t border-tc-line pt-2.5 md:grid-cols-2">
         <AtRiskMeter d={d} />
         <DailyBudget d={d} />
         <RiskBar testid="meter-daily" label="Daily loss" cls="agent" used={daily.used} limit={daily.limit}
@@ -585,7 +585,7 @@ export function BookSnapshot({ reads, now, go }: {
                 {book.positions.length === 0 ? (
                   <div className="mt-2.5"><EmptyNote>No open positions{book.totals.notListedPositions > 0 ? " on tracked markets" : ""}</EmptyNote></div>
                 ) : (
-                  <div className="tc-scroll mt-2.5 overflow-x-auto">
+                  <div tabIndex={0} role="group" aria-label="open positions" className="tc-scroll mt-2.5 overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-accent">
                     <table className="w-full min-w-[520px] border-collapse text-[12.5px]">
                       <thead>
                         <tr className="text-left">
@@ -661,7 +661,7 @@ export function PerformanceSnapshot({ reads, now, go, limit }: {
         : !l ? (src.read.kind === "error" ? <ErrorNote tone="warn">Ledger not read (HTTP {src.read.status}) — {src.read.detail}</ErrorNote>
           : <InfoNote>reading…</InfoNote>)
           : !t ? <InfoNote>summary not sent</InfoNote> : (
-            <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+            <div className="grid grid-cols-1 gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
               <div className="grid grid-cols-3 gap-x-4 gap-y-3 self-start">
                 <Metric size="md" label="Settled P&L" cls="agent" value={usd(t.settled_pnl_dollars, true)} tone={pnlTone(t.settled_pnl_dollars)}
                   sub={`Over ${t.won !== null && t.lost !== null ? t.won + t.lost : "?"} settled`} />

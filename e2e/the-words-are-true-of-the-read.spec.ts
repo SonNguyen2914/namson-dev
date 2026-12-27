@@ -10,13 +10,13 @@ const json = (body: unknown, status = 200) =>
   ({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 test("the slate's heading claims a day and a pace only of a scoreboard that was read", () => {
-  const ok = { s: "ok" } as const, bad = { s: "error" } as const;
+  const ok = { s: "ok" } as const;
   for (const s of ["loading", "error"] as const) {
-    expect(slateHeading({ s }, [ok], true, "F")).toEqual({ live: "", title: "Matches", note: null });
+    expect(slateHeading({ s }, true, "F")).toEqual({ live: "", title: "Matches", note: null });
   }
-  expect(slateHeading(ok, [ok, { s: "loading" }], true, "F"))
+  expect(slateHeading(ok, true, "F"))
     .toEqual({ live: " · live data", title: "Today's slate", note: "· F" });
-  expect(slateHeading(ok, [ok, bad], false, "F")).toEqual({ live: " · live data",
+  expect(slateHeading(ok, false, "F")).toEqual({ live: " · live data",
     title: "Next matchday", note: "· F" });
 });
 

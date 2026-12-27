@@ -50,19 +50,15 @@ type AnyRead = { s: "loading" | "ok" | "error" };
 
 /** THE SLATE'S HEADING, FROM WHAT WAS READ (2026-12-22). "Today's slate ·
  *  live data · 60s poll" used to stand over a scoreboard nobody had read.
- *  The day and the pace are said only of a scoreboard on screen, and the
- *  pace only while every read of its round answers: one failing read slows
- *  the round for all of them (lib/usePoll). */
+ *  The day is said only of a scoreboard on screen, and no pace is named. */
 export function slateHeading(
-  today: AnyRead, beside: readonly AnyRead[], allToday: boolean, feed: string,
+  today: AnyRead, allToday: boolean, feed: string,
 ): { live: string; title: string; note: string | null } {
   if (today.s !== "ok") return { live: "", title: "Matches", note: null };
   return {
     live: " · live data",
     title: allToday ? "Today's slate" : "Next matchday",
-    note: beside.some((r) => r.s === "error")
-      ? `· ${feed}`
-      : `· ${feed}`,
+    note: `· ${feed}`,
   };
 }
 

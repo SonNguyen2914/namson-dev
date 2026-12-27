@@ -57,7 +57,7 @@ function Activity({ d }: { d: Obj }) {
         <Metric size="md" label="placed" value={count(d.placed_today)} sub="Today" />
         <Metric size="md" label="fills" value={count(d.fills_today)} sub="Today" />
       </div>
-      <div className="mt-3 grid gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="mt-3 grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div>
           <SubHead>Rows by kind</SubHead>
           <SimpleTable testid="by-kind" head={["kind", "rows"]} right={[1]} sortId="sys-by-kind"
@@ -169,7 +169,7 @@ function Settlements({ d, now }: { d: Obj; now: number }) {
                 {num(fr.legacy_words_disagreed) !== null && num(fr.legacy_words_disagreed)! > 0 && (
                   <p className="text-warn">◆ {count(fr.legacy_words_disagreed)} fill rows disagree with their legacy fields</p>
                 )}
-                <div className="mt-2 grid gap-x-8 md:grid-cols-2">
+                <div className="mt-2 grid grid-cols-1 gap-x-8 md:grid-cols-2">
                   <SimpleTable testid="fill-terms" head={["terms basis", "fills"]} right={[1]} sortId="sys-fill-terms"
                     values={rowsOf(fr.by_terms_basis).map(([k, n]) => [k, n])}
                     rows={rowsOf(fr.by_terms_basis).map(([k, n]) => [<Code key="k" c={k} />, n.toLocaleString("en-US")])}
@@ -210,7 +210,7 @@ function Catalogue({ d }: { d: Obj }) {
         plain(`${count(u.eligible)} eligible`), typeof u.error === "string" ? warn("coverage read failed") : null)}
       meta={`as of ${when(d.universe_at, true)} · ${text(u.version)}`}>
       {typeof u.error === "string" && <p className="mb-2 text-[12px] text-warn">◆ coverage read failed: {u.error}</p>}
-      <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
           <SubHead>Funnel</SubHead>
           <ol className="space-y-1.5">
@@ -234,7 +234,7 @@ function Catalogue({ d }: { d: Obj }) {
             rows <span className="tc-num text-ink-hi">{count(cat.rows)}</span> of {count(cat.max_rows)} · refreshed {when(cat.last_full_refresh_at)}
           </p>
         </div>
-        <div className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
           <div>
             <SubHead>Refusals by reason</SubHead>
             <SimpleTable testid="refusals" head={["reason", "markets"]} right={[1]} sortId="sys-refusals"

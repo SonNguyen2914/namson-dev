@@ -92,3 +92,9 @@ export async function failureOf(r: Response): Promise<string> {
 export const NEVER_ANSWERED =
   "no answer: the connection failed or the server "
   + "did not respond";
+
+/** A 200 whose body did not arrive whole (a phone that lost its signal
+ *  between the headers and the end). It used to escape the pollers as a bare
+ *  throw: the page then showed its old numbers with nothing said, or
+ *  "loading" for good. */
+export const CUT_OFF = "the answer was cut off";

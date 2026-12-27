@@ -62,6 +62,20 @@ test("the stamp gives the board's age from ten minutes on, and time or a return 
     expect(seen).toEqual({ board: 1, review: 1 });
   });
 
+for (const width of [320, 390, 430]) {
+  test(`at ${width} px the age and its button are inside the screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await open(page, () => board(0));
+    await pass(page, 26 * 3_600_000);
+    await expect(age(page)).toContainText("26 h old");
+    const box = (await refresh(page).boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    const line = (await page.getByTestId("board-provenance").boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(line.y + line.height);
+    expect(line.height, "still one line").toBeLessThan(40);
+  });
+}
+
 test("pressing refresh reads the board once, with the old one on screen until "
   + "the new one lands", async ({ page }) => {
     const seen = await open(page, (n) => board(n === 1 ? 0 : 11));

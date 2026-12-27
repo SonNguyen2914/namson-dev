@@ -39,6 +39,7 @@ import {
   floorNoteFor, partialFieldFor,
 } from "../lib/fieldApi";
 import { dayLabel, fmtDate, localDay } from "../lib/matchday";
+import { restLine } from "../lib/offSeason";
 import {
   ProviderFailure, announceFailure, failureSentence, readFailure,
 } from "../lib/providerFailure";
@@ -3539,7 +3540,7 @@ export function LeagueColumn({
                 {placeholder && nothingAhead ? placeholder.line : next
                   ? `next · ${(dayLabels[next.key] ?? next.key).toLowerCase()}`
                   : restNext
-                    ? `next · ${dayLabel(restNext).toLowerCase()}`
+                    ? restLine(restNext, false, dayLabel)
                     : "no more fixtures in window"}
               </span>
             </div>
@@ -3624,7 +3625,7 @@ export function LeagueColumn({
           </span>
           <span className="font-mono text-[9.5px] text-ink-low">
             {placeholder ? placeholder.line
-              : `next · ${dayLabel(restNext!).toLowerCase()}`}
+              : restLine(restNext, false, dayLabel)}
           </span>
         </div>
         );

@@ -21,8 +21,9 @@
 // still in flight, and one that FAILED. A permanent "loading…" is a lie,
 // and a failure that renders as "no fixtures" is a worse one.
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { failedRead, feedDown, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
+import { nothingSoon, paced } from "../lib/quietPace";
 import { pollReads, usePoll } from "../lib/usePoll";
 
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
@@ -124,13 +125,16 @@ export default function LaligaDashboard() {
     ]).then(([sc, stn, sts]) => {
       if (signal.aborted) return;
       setWeek(settle<Fixture[]>(sc ? sc.fixtures ?? [] : null, why["schedule?days=7"]));
-      setStandings(settle<StandingsPayload>(stn, why.standings));
+      // an answer without its tables is an empty table, never a crash
+      setStandings(settle<StandingsPayload>(stn ? { ...stn, tables: stn.tables ?? [] } : null, why.standings));
       setStatus(sts ?? null);
       setStateReadFailed((f) => ({ ...f, status: sts == null }));
     });
     return settled();
   }, 5 * 60_000, []);
 
+  // (every 5 minutes while no match is within a day: lib/quietPace)
+  const quiet = useRef(false);
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
   // (audit F5 — this was a bare setInterval).
@@ -141,7 +145,7 @@ export default function LaligaDashboard() {
     const why: Record<string, unknown> = {};
     const read = (sub: string) => get(`/api/laliga/${sub}`).then(j)
       .catch((e) => { why[sub] = e; return null; });
-    Promise.all([
+    const board = Promise.all([
       read("scoreboard"),
       read("markets"),
       // The odds board is EMPTY while the model is dark; polled anyway
@@ -150,6 +154,7 @@ export default function LaligaDashboard() {
       read("odds"),
     ]).then(([sb, mkt, od]) => {
       if (!alive) return;
+      if (sb) quiet.current = nothingSoon(sb.fixtures ?? [], Date.now());
       setToday(settle<Fixture[]>(sb ? sb.fixtures ?? [] : null, why.scoreboard));
       setBooks(settle<GameBook[]>(mkt ? mkt.games ?? [] : null, why.markets));
       setUnavail(unavailableOf(mkt));
@@ -165,7 +170,8 @@ export default function LaligaDashboard() {
         setOdds({ s: "ok", d: map });
       }
     });
-    return settled();
+    await board;
+    return paced(await settled(), quiet.current);
   }, 60000, []);
 
   // ESPN's scoreboard bucket is a MATCHDAY, not a calendar day — the
@@ -177,7 +183,7 @@ export default function LaligaDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
-  const slate = slateHeading(today, [books, odds], allToday, "ESPN live feed");
+  const slate = slateHeading(today, allToday, "ESPN live feed");
   const dark = model?.model_state === "dark" || model?.model_dark
     || status?.model_dark;
   // the odds read's own word; the status read stands in for "dark" only

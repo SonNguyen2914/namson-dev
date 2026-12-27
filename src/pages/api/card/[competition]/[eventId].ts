@@ -14,7 +14,7 @@
 // unchanged so the client can render the real status.
 import { relayOffline } from "../../../../lib/backendOffline";
 import type { NextApiRequest, NextApiResponse } from "next";
-import { reach, readJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
+import { reach, readJson, relayJson, statusForUnreadableAnswer, timeoutAnswer } from "../../../../lib/suggesterProxy";
 
 const BACKEND = process.env.SUGGESTER_BACKEND_URL || "http://localhost:8000";
 
@@ -32,9 +32,10 @@ export const CARD_PROXY_OPEN: Record<string, {
       "the wrong-fixture guard below reads "
       + "`JSON.parse(raw)?.card?.layers?.identity?.espn_event_id` and "
       + "compares it ONLY when that optional chain produces a truthy "
-      + "value. Three different situations therefore pass the guard "
-      + "without it ever running, and none of them is distinguishable "
-      + "from a card whose identity matched: the body is not JSON; the "
+      + "value. Two different situations therefore pass the guard "
+      + "without it ever running, and neither is distinguishable "
+      + "from a card whose identity matched (a third, a body that is "
+      + "not JSON, is refused by relayJson since 2026-12-21): the "
       + "backend moves or renames that path (card.py builds it at ONE "
       + "site, `\"espn_event_id\": fx.espn_event_id`); or the value is "
       + "null. A guard that is disabled by the very drift it exists to "
@@ -89,7 +90,7 @@ export default async function handler(
     if (relayOffline(res, rr)) return;
     if (!rr.ok) {
       return res.status(rr.status === 404 ? 404 : 502).json({
-        error: `match ${eventId} could not be looked up (${rr.status})`,
+        error: `match ${eventId} could not be looked up (${rg.upstreamStatus})`,
       });
     }
     const rp = await readJson(rr);
@@ -181,14 +182,13 @@ export default async function handler(
               + "retry",
           });
         }
-      } catch { /* unparseable guard input never blocks the passthrough */ }
+      } catch { /* not JSON: relayJson below names it */ }
     }
     // CARD_PROXY_OPEN["identity_guard_can_be_skipped_silently"] applies
     // to the block above and is registered rather than closed here.
-    res.status(cr.status);
-    res.setHeader("content-type",
-      cr.headers.get("content-type") || "application/json");
-    return res.send(raw);
+    // Always application/json; a body that is not JSON is wrapped, so
+    // that case never reaches the caller as a card.
+    return relayJson(res, cr, raw);
   } catch (err) {
     // Both backend reads on this route go through `reach`, so an
     // unreachable backend is answered above by name. Anything still

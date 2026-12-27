@@ -199,7 +199,7 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
         <NavChip href="#markets" active={activeSection === "markets"}>Markets</NavChip>
       </TopBar>
 
-      <div className="mx-auto max-w-4xl px-5 py-10">
+      <main className="mx-auto max-w-4xl px-5 py-10">
 
         {/* ============ HERO — the matchup ============ */}
         <header className="hero-ambient mt-8 mb-12 rounded-3xl pb-2 text-center">
@@ -385,9 +385,9 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
         <Reveal>
         <section id="markets" className="mb-14">
           <Eyebrow className="mb-2">markets</Eyebrow>
-          <h3 className="mb-3 text-lg font-medium text-ink-hi">
+          <h2 className="mb-3 text-lg font-medium text-ink-hi">
             All Kalshi markets, as locked
-          </h3>
+          </h2>
           {sortedMarkets.length === 0 ? (
             <p className="mb-4 rounded-xl border border-line p-4 text-sm text-ink-low"
                data-testid="no-frozen-markets">
@@ -468,7 +468,7 @@ export default function MatchDetail({ m }: { m: FrozenMatch }) {
           </>)}
         </section>
         </Reveal>
-      </div>
+      </main>
     </div>
   );
 }

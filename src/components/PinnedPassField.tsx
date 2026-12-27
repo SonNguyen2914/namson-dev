@@ -149,7 +149,7 @@ function Bar({ lo, hi, v, sc }: {
 /** No bar, on purpose: a hatched track and the reason. */
 function NoBar({ why }: { why: string }) {
   return (
-    <div data-testid="bar-refused" title={why} aria-label={`no interval drawn: ${why}`}
+    <div data-testid="bar-refused" role="img" title={why} aria-label={`no interval drawn: ${why}`}
       className="relative h-[15px]">
       <span className="absolute inset-x-0 top-[7px] h-px [background:repeating-linear-gradient(90deg,var(--ink-faint),var(--ink-faint)_2px,transparent_2px,transparent_5px)]" />
     </div>
@@ -311,7 +311,7 @@ export function LeaguesView({ data, modeSwitch }: {
               right ? "text-right" : "text-left"} focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent`}>
             {label}{active ? (sort.dir < 0 ? " ↓" : " ↑") : ""}
           </button>
-        ) : label}
+        ) : label || <span className="sr-only">rank</span>}
       </th>
     );
   });

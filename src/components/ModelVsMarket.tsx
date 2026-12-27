@@ -23,7 +23,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import ErrorBoundary from "./ErrorBoundary";
-import { failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
+import { CUT_OFF, failureOf, NEVER_ANSWERED } from "../lib/httpFailure";
 import { usePoll } from "../lib/usePoll";
 import { failedAnswer } from "../lib/retryAfter";
 import { TZ } from "../lib/matchday";
@@ -770,7 +770,13 @@ function Section({ api, eventId, match }: { api: string; eventId: string; match:
       return "failed";
     }
     if (!r.ok) { setErr(await failureOf(r)); return failedAnswer(r); }
-    const d = await r.json();
+    let d;
+    try {
+      d = await r.json();
+    } catch {
+      if (!signal.aborted) setErr(CUT_OFF);
+      return "failed";
+    }
     if (signal.aborted) return "stop";
     setSeries(d && typeof d === "object" ? d : null);
     const t = Date.now();

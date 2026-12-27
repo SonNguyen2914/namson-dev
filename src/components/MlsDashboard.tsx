@@ -5,8 +5,9 @@
 // observational: every model number is labeled, none is a
 // recommendation, and real-money signals stay disabled server-side.
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { failedRead, feedDown, noTable, readJson as j, slateHeading, tableAge, type FailedRead } from "../lib/feedRead";
+import { nothingSoon, paced } from "../lib/quietPace";
 import { pollReads, usePoll } from "../lib/usePoll";
 import { dayKeyOf, dayLabel, fmtDate, groupByDay, localDay } from "../lib/matchday";
 import { NO_SCORE, POSTPONED_NO_RESULT, isNotPlayed } from "../lib/notPlayed";
@@ -73,6 +74,8 @@ export default function MlsDashboard() {
     return settled();
   }, 5 * 60_000, []);
 
+  // (every 5 minutes while no match is within a day: lib/quietPace)
+  const quiet = useRef(false);
   // THE LIVE READS, every 60s through lib/usePoll: never overlapping,
   // paused in a hidden tab, backing off while they keep failing
   // (audit F5 — this was a bare setInterval).
@@ -80,8 +83,8 @@ export default function MlsDashboard() {
     let alive = true;
     signal.addEventListener("abort", () => { alive = false; });
     const { get, settled } = pollReads(signal);
-    get("/api/mls/scoreboard").then(j)
-      .then((d) => alive && setToday(settle<Fixture[]>(d?.fixtures ?? [])))
+    const board = get("/api/mls/scoreboard").then(j)
+      .then((d) => { if (!alive) return; quiet.current = nothingSoon(d?.fixtures ?? [], Date.now()); setToday(settle<Fixture[]>(d?.fixtures ?? [])); })
       .catch((e) => alive && setToday(failedRead(e)));
     get("/api/mls/markets").then(j)
       .then((d) => { if (!alive) return; setBooks(settle<GameBook[]>(d?.games ?? [])); setUnavail(unavailableOf(d)); })
@@ -93,7 +96,8 @@ export default function MlsDashboard() {
         for (const o of d.odds ?? []) map[o.espn_event_id] = o;
         setOdds({ s: "ok", d: map });
       }).catch((e) => alive && setOdds(failedRead(e)));
-    return settled();
+    await board;
+    return paced(await settled(), quiet.current);
   }, 60000, []);
 
   // ESPN's scoreboard bucket is a MATCHDAY, not a calendar day: when
@@ -112,7 +116,7 @@ export default function MlsDashboard() {
   const allToday = days.length === 0
     || days.every((g) => localDay(g.list[0].date) === dayKeyOf(new Date()));
   const showDayLabels = days.length > 1 || !allToday;
-  const slate = slateHeading(today, [books, odds], allToday, "ESPN live feed");
+  const slate = slateHeading(today, allToday, "ESPN live feed");
 
   return (
     <div className="space-y-14">

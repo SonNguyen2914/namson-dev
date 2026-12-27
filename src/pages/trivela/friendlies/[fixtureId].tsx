@@ -13,10 +13,11 @@
 import Seo, { useCanonicalPath } from "../../../components/Seo";
 import { useRouter } from "next/router";
 import { useState } from "react";
+import { isLiveStatus, liveLabel } from "../../../lib/liveStatus";
 import { usePoll } from "../../../lib/usePoll";
 import { failedAnswer } from "../../../lib/retryAfter";
 import { TZ } from "../../../lib/matchday";
-import { failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
+import { CUT_OFF, failureOf, NEVER_ANSWERED } from "../../../lib/httpFailure";
 import { FINISHED, NOT_PLAYED, afterStatus } from "../../../lib/friendlyState";
 
 import { RouteProgress, TopBar } from "../../../components/chrome";
@@ -432,14 +433,20 @@ export default function FriendlyMatchPage() {
       if (!signal.aborted) setErr(why);
       return failedAnswer(r);
     }
-    const j = await r.json();
+    let j;
+    try {
+      j = await r.json();
+    } catch {
+      if (!signal.aborted) setErr(CUT_OFF);
+      return "failed";
+    }
     if (signal.aborted) return "stop";
     setD(j); setErr(null);
     return afterStatus(j?.fixture?.status);
   }, 30000, [fixtureId]);
 
   const f = d?.fixture;
-  const live = f?.status === "1H" || f?.status === "2H" || f?.status === "HT";
+  const live = isLiveStatus(f?.status);
   const canonical = useCanonicalPath();
   const title = f ? `${f.home?.name} v ${f.away?.name}` : "Friendly";
 
@@ -505,7 +512,7 @@ export default function FriendlyMatchPage() {
               </div>
               <div className="mt-4 flex flex-wrap gap-2 font-mono text-[9px] uppercase tracking-[0.14em]">
                 <span className="rounded-md border border-line px-2 py-0.5 text-ink-faint">
-                  {live ? `live ${f.elapsed ?? ""}'`
+                  {live ? liveLabel(f.status, f.elapsed)
                     : (f.status_long || f.status || "scheduled")}
                 </span>
                 <span className="rounded-md border border-line px-2 py-0.5 text-ink-faint">
