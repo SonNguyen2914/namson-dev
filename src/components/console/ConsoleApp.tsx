@@ -7,7 +7,8 @@
 // Mounted only once the status has answered (pages/ops/trading.tsx): the
 // book, the candidates and the ledger are read from here
 // (useSectionReads), never for a plane that refused or is not ready.
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { STATUS_OLD_MS, attention, holdInForce, killRereads, type ReadState, safetyTriggers } from "../../lib/consoleModel";
 import { serverNow } from "../../lib/consoleTime";
 import { TradingKillLift } from "../TradingKillLift";
@@ -41,10 +42,13 @@ export function ConsoleApp(p: AppProps) {
   return <SortProvider><ConsoleAppInner {...p} /></SortProvider>;
 }
 
-function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bumpStatus, tokenField, emergency, touched }: {
+function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bumpStatus, slots, emergency, touched }: {
   d: Obj; statusAt: number; statusRead: Read; statusStale: boolean; now: number;
-  token: string; bumpStatus: () => void; tokenField: ReactNode; emergency: EmergencyMemory;
+  token: string; bumpStatus: () => void; emergency: EmergencyMemory;
   /** the page was touched within the last second */ touched: boolean;
+  /** the page's own places above and beside the two token fields, which stay
+   *  where they are while this opens (pages/ops/trading.tsx) */
+  slots: { bar: HTMLElement; title: HTMLElement };
 }) {
   const reads = useSectionReads(token);
   const { route, go, replaceParams } = useHashRoute();
@@ -189,14 +193,12 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
   );
 
   return (
-    <div data-testid="ops-console" data-stale={statusStale || undefined}>
-      <div className="sticky top-[var(--topbar-h,48px)] z-40">
+    <>
+      {createPortal(<div className="sticky top-[var(--topbar-h,48px)] z-40">
         <OperatorStatusBar d={d} now={srv} unread={unread} attention={items} freshness={statusFresh} controls={controls} controlsOpen={stopSaid}
           alerts={railAlerts} onAck={emergency.ack} />
-      </div>
-      <div className="border-b border-tc-line bg-tc-app">
-        <div className="mx-auto flex max-w-[1760px] flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-6">
-          <div className="min-w-0">
+      </div>, slots.bar)}
+      {createPortal(<>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-ink-hi">Trading console</h1>
               <span data-testid="ops-disclosure"
@@ -206,10 +208,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
               </span>
             </div>
             <ViewNav view={view} counts={counts} />
-          </div>
-          <div className="pb-2.5">{tokenField}</div>
-        </div>
-      </div>
+      </>, slots.title)}
 
       <main className="mx-auto max-w-[1760px] px-4 pb-24 pt-4 sm:px-6">
         {statusRead.kind === "not_ready" && (
@@ -269,7 +268,7 @@ function ConsoleAppInner({ d, statusAt, statusRead, statusStale, now, token, bum
           {typeof d.version === "string" ? d.version : "version not stated"} · generated {typeof d.generated_at === "string" ? d.generated_at : "—"}
         </p>
       </main>
-    </div>
+    </>
   );
 }
 
