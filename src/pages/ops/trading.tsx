@@ -159,6 +159,18 @@ export default function TradingConsole() {
   const [crashes, setCrashes] = useState(0);
   const [drawKey, setDrawKey] = useState(0);
   if (last && !hold && crashes < 2 && drawKey !== last.at) setDrawKey(last.at);
+  /** the `drawKey` that could not be drawn */
+  const [failedKey, setFailedKey] = useState<number | null>(null);
+  if (!shown && failedKey !== null) setFailedKey(null);
+  const failed = failedKey === drawKey;
+  // THE TOKEN FIELDS ARE DRAWN IN ONE PLACE (2026-12-28), with the console and
+  // without it. They used to be part of each, so the first status made two new
+  // fields: what was being typed then stopped arriving, and half a secret was
+  // left. Only what stands around them changes; the console puts its bar and
+  // its title into the two places kept for them
+  const [bar, setBar] = useState<HTMLElement | null>(null);
+  const [title, setTitle] = useState<HTMLElement | null>(null);
+  const open = shown !== null && !failed;
 
   const refused = read.kind === "refused";
   const { clear } = status;
@@ -235,68 +247,61 @@ export default function TradingConsole() {
     </div>
   );
 
-  /** the page without the console. `why`: the stops are offered, and why
-   *  nothing else is */
-  const gate = (why: string | null, redraw = false) => (
-    <main className="mx-auto max-w-[1760px] px-4 pb-24 pt-8 sm:px-6">
-      <div className="max-w-xl">
-        <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-ink-hi">Trading console</h1>
-        <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-ink-low">
-          Operator only
-          <span title="What the trader is doing. No edge is claimed."
-            className="rounded-[4px] border border-warn/30 px-1.5 py-[1px] text-[10.5px] font-medium uppercase tracking-[0.08em] text-warn/90">
-            experimental · unproven · not advice
+  /** without the console: why the stops are offered, and nothing else is */
+  const why = failed && shown
+    ? crashes < 2 ? "The console failed to load; it retries at the next status. This says nothing about the trader."
+      : "The console failed twice. This says nothing about the trader."
+    : !stopsOnly ? null
+      : last ? "The status is back: the console opens when your press is done."
+        : "The status could not be read: not known what the trader is doing.";
+  const redraw = failed && crashes >= 2;
+  const gate = (
+    <>
+      {why && (
+        // first, before what went wrong; in it the two buttons first
+        <section data-testid="stops-only" aria-label="emergency stops" className="mt-4 border-t border-tc-line pt-3">
+          <EmergencyControls bare d={NO_STATUS} token={armed} onDone={status.bump} now={now} memory={emergency} />
+          <p className="mt-3 text-[12.5px] leading-snug text-ink-mid">{why} KILL and HALT can still be sent.</p>
+          {redraw && (
+            <button type="button" data-testid="ops-redraw" onClick={() => setDrawKey((k) => k + 1)}
+              className="mt-2 min-h-11 min-w-11 touch-manipulation rounded-md border border-tc-line-strong px-3 text-[12.5px] text-ink-hi outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
+              Open the console again
+            </button>
+          )}
+        </section>
+      )}
+      {!why && armed !== "" && (
+        // refused, or asked again: what a stop answered is not lost
+        <div className="mt-3 space-y-2 empty:hidden"><StopAnswers memory={emergency} bare /></div>
+      )}
+      {read.kind === "refused" && (
+        <div data-testid="ops-refused" role="alert"
+          className="mt-3 rounded-md border border-neg/40 bg-neg/[0.06] px-3 py-2 text-[12.5px] text-neg">
+          token rejected ({read.detail})
+          <span className="mt-1 block text-ink-mid">
+            KILL and HALT need an accepted token. To stop the trader without one, set TRADING_KILL = true on Railway.
           </span>
-        </p>
-        <div className="mt-5 rounded-lg border border-tc-line bg-tc-panel px-4 py-4">
-          {tokenField}
-          {why && (
-            // first, before what went wrong; in it the two buttons first
-            <section data-testid="stops-only" aria-label="emergency stops" className="mt-4 border-t border-tc-line pt-3">
-              <EmergencyControls bare d={NO_STATUS} token={armed} onDone={status.bump} now={now} memory={emergency} />
-              <p className="mt-3 text-[12.5px] leading-snug text-ink-mid">{why} KILL and HALT can still be sent.</p>
-              {redraw && (
-                <button type="button" data-testid="ops-redraw" onClick={() => setDrawKey((k) => k + 1)}
-                  className="mt-2 min-h-11 min-w-11 touch-manipulation rounded-md border border-tc-line-strong px-3 text-[12.5px] text-ink-hi outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
-                  Open the console again
-                </button>
-              )}
-            </section>
-          )}
-          {!why && armed !== "" && (
-            // refused, or asked again: what a stop answered is not lost
-            <div className="mt-3 space-y-2 empty:hidden"><StopAnswers memory={emergency} bare /></div>
-          )}
-          {read.kind === "refused" && (
-            <div data-testid="ops-refused" role="alert"
-              className="mt-3 rounded-md border border-neg/40 bg-neg/[0.06] px-3 py-2 text-[12.5px] text-neg">
-              token rejected ({read.detail})
-              <span className="mt-1 block text-ink-mid">
-                KILL and HALT need an accepted token. To stop the trader without one, set TRADING_KILL = true on Railway.
-              </span>
-              <button type="button" data-testid="ops-try-again" onClick={() => { status.clear(); status.bump(); }}
-                className="mt-2 block min-h-11 min-w-11 touch-manipulation rounded-md border border-tc-line-strong px-3 text-[12.5px] text-ink-hi outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
-                Try again
-              </button>
-            </div>
-          )}
-          {read.kind === "not_ready" && (
-            <p data-testid="ops-not-ready" role="alert"
-              className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-              trading not ready — {read.detail}
-              <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
-            </p>
-          )}
-          {read.kind === "error" && !(badToken && read.status === 0) && (
-            <p data-testid="ops-error" role="alert"
-              className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
-              the status read failed{read.status ? ` (HTTP ${read.status})` : ""} — {read.detail}
-              <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
-            </p>
-          )}
+          <button type="button" data-testid="ops-try-again" onClick={() => { status.clear(); status.bump(); }}
+            className="mt-2 block min-h-11 min-w-11 touch-manipulation rounded-md border border-tc-line-strong px-3 text-[12.5px] text-ink-hi outline-none hover:bg-tc-hover focus-visible:ring-2 focus-visible:ring-accent">
+            Try again
+          </button>
         </div>
-      </div>
-    </main>
+      )}
+      {read.kind === "not_ready" && (
+        <p data-testid="ops-not-ready" role="alert"
+          className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
+          trading not ready — {read.detail}
+          <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
+        </p>
+      )}
+      {read.kind === "error" && !(badToken && read.status === 0) && (
+        <p data-testid="ops-error" role="alert"
+          className="mt-3 rounded-md border border-warn/40 px-3 py-2 text-[12.5px] text-warn">
+          the status read failed{read.status ? ` (HTTP ${read.status})` : ""} — {read.detail}
+          <span className="mt-1 block text-ink-mid">{unreadWords(read)}</span>
+        </p>
+      )}
+    </>
   );
 
   return (
@@ -323,19 +328,41 @@ export default function TradingConsole() {
         <NavChip href="/trivela/ratings">field</NavChip>
       </TopBar>
 
-      {shown ? (
-        // IF THE CONSOLE CANNOT BE DRAWN, THE STOPS STILL ARE (2026-12-22)
-        <ErrorBoundary resetKey={drawKey} onCatch={() => setCrashes((n) => n + 1)}
-          fallback={() => (crashes < 2
-            ? gate("The console failed to load; it retries at the next status. This says nothing about the trader.")
-            : gate("The console failed twice. This says nothing about the trader.", true))}>
-          <ConsoleApp d={shown.data} statusAt={shown.at} statusRead={read}
-            statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
-            tokenField={tokenField} emergency={emergency} touched={touched} />
-        </ErrorBoundary>
-      ) : gate(!stopsOnly ? null
-        : last ? "The status is back: the console opens when your press is done."
-          : "The status could not be read: not known what the trader is doing.")}
+      <div data-testid={open ? "ops-console" : undefined} data-stale={(open && stale) || undefined}>
+        <div ref={setBar} className="contents" />
+        <div role={open ? undefined : "main"}
+          className={open ? "border-b border-tc-line bg-tc-app" : "mx-auto max-w-[1760px] px-4 pb-24 pt-8 sm:px-6"}>
+          <div className={open ? "mx-auto flex max-w-[1760px] flex-wrap items-end justify-between gap-x-6 gap-y-2 px-4 pt-3 sm:px-6"
+            : "max-w-xl"}>
+            <div ref={setTitle} className={open ? "min-w-0" : "hidden"} />
+            {!open && (
+              <div>
+                <h1 className="text-[18px] font-semibold tracking-[-0.01em] text-ink-hi">Trading console</h1>
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-ink-low">
+                  Operator only
+                  <span title="What the trader is doing. No edge is claimed."
+                    className="rounded-[4px] border border-warn/30 px-1.5 py-[1px] text-[10.5px] font-medium uppercase tracking-[0.08em] text-warn/90">
+                    experimental · unproven · not advice
+                  </span>
+                </p>
+              </div>
+            )}
+            <div className={open ? "pb-2.5" : "mt-5 rounded-lg border border-tc-line bg-tc-panel px-4 py-4"}>
+              {tokenField}
+              {!open && gate}
+            </div>
+          </div>
+        </div>
+        {shown && bar && title && (
+          // IF THE CONSOLE CANNOT BE DRAWN, THE STOPS STILL ARE (2026-12-22)
+          <ErrorBoundary resetKey={drawKey} fallback={() => null}
+            onCatch={() => { setCrashes((n) => n + 1); setFailedKey(drawKey); }}>
+            <ConsoleApp d={shown.data} statusAt={shown.at} statusRead={read}
+              statusStale={stale} now={now} token={armed} bumpStatus={status.bump}
+              slots={{ bar, title }} emergency={emergency} touched={touched} />
+          </ErrorBoundary>
+        )}
+      </div>
     </div>
   );
 }
